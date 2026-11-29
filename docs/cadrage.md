@@ -23,6 +23,10 @@ flowchart LR
     DI(["Direction"]) --> U13["Consulter indicateurs et coûts"]
     RM --> U13
     AD(["Administrateur"]) --> U14["Gérer comptes, rôles, sites et appareils"]
+    PR(["Acteurs du préventif à confirmer"]) -.-> U15["Gérer les plans calendrier et compteur"]
+    PR -.-> U16["Saisir un relevé de compteur"]
+    PR -.-> U17["Consulter les échéances et retards"]
+    SI(["Siyana"]) --> U18["Générer les occurrences et les OT"]
 ```
 
 | Cas | Exigences | Scénarios |
@@ -37,12 +41,16 @@ flowchart LR
 | U8 Exécuter | INT-06, MOB-02, MOB-03, MOB-04 | R04, R19, R26 |
 | U9 Synchroniser | SYN-02, SYN-03, SYN-05, SYN-06, MOB-05 | R05, R06, R09, R12 à R14, R23 |
 | U10 Déclarer une pièce | STK-03, STK-04 | R08 |
-| U11 Valider | STK-01, STK-02, STK-06 | R36 |
+| U11 Valider | STK-01 à STK-04, STK-06 | R08, R36 |
 | U12 Demande d'achat | STK-05 | R24 |
 | U13 Pilotage | PIL-01 à PIL-04, IA-02 | R16, R17, R21, R29, R38 |
 | U14 Administration | SOC-01 à SOC-03, SOC-06, SOC-07 | R31, R32, R37 |
+| U15 Gérer les plans calendrier et compteur, y compris désactiver une règle | PRE-01, PRE-03, PRE-05 | R15, R35 |
+| U16 Saisir un relevé de compteur et signaler une valeur rétrograde | PRE-02 | R20 |
+| U17 Consulter les échéances et les retards | PRE-05 | R35 (vérification de la vue à ajouter) |
+| U18 Générer les occurrences et les OT sans doublon, y compris après une interruption | PRE-03, PRE-04 | R15, R35 |
 
-U4 (rouvrir), U5, U12 et la remise en service n'ont pas de rôle explicite, ou seulement partiel, dans la matrice des droits ; l'attribution ci-dessus est une proposition à confirmer. Le préventif n'est pas attribué pour la même raison : aucune ligne de la matrice ne dit qui gère les plans.
+Le responsable peut renvoyer un OT terminé en cours avec un motif audité (U4, INT-08). Les droits d'arbitrage (U5), d'approbation des demandes d'achat (U12), de remise en service et d'accès aux actions préventives (U15 à U17) restent à confirmer avant G1 ([#111](https://github.com/MohamedMBG/Siyana/issues/111)). U18 est automatique.
 
 ## 2. Processus cible
 
@@ -57,8 +65,11 @@ flowchart TB
     subgraph Responsable["Responsable maintenance"]
         D{"Décision"}
         OT["Créer, dater, affecter l'OT"]
-        V{"Rapport vérifiable ?"}
-        ARB["Arbitrer"]
+        V{"Rapport approuvé ?"}
+        ARB["Arbitrer le conflit de synchronisation"]
+        ARBS["Arbitrer l'écart de stock"]
+        G{"Rapport approuvé ET validations de stock réglées ET pièces jointes obligatoires reçues ou dispensées ?"}
+        AT["Attendre la résolution des blocages"]
         CL["Clôturer"]
     end
     subgraph Technicien["Technicien"]
@@ -67,23 +78,32 @@ flowchart TB
         SY["Synchroniser"]
     end
     subgraph Magasinier["Magasinier"]
+        P{"Une consommation reste à valider ou à arbitrer ?"}
         C{"Stock suffisant ?"}
         MV["Valider le mouvement"]
     end
     DI --> D
     D -->|"rejet"| REJ --> F1(("Fin"))
     D -->|"acceptation"| OT --> T --> EX --> SY
-    SY -->|"conflit"| ARB
-    SY -->|"pièces déclarées"| C
+    SY -->|"conflit ou refus"| ARB
+    ARB -->|"après résolution"| SY
     SY -->|"rapport accepté"| V
-    C -->|"oui"| MV --> V
-    C -->|"non"| ARB
-    ARB -->|"résolu"| V
+    SY --> P
+    P -->|"oui"| C
+    P -->|"non, aucun blocage de stock"| G
+    C -->|"oui"| MV --> P
+    C -->|"non"| ARBS
+    ARBS -->|"après régularisation"| P
     V -->|"non, retour motivé"| EX
-    V -->|"oui, aucun blocage"| CL --> F2(("Fin"))
+    V -->|"oui"| G
+    G -->|"non"| AT
+    AT -->|"après résolution"| G
+    G -->|"oui"| CL --> F2(("Fin"))
 ```
 
 La remise en service est un événement parallèle, enregistré séparément (PAN-02).
+
+Le rapport peut être accepté par la synchronisation alors qu'une consommation reste à valider ou à arbitrer. La clôture attend l'approbation du rapport, la résolution de toutes les validations et de tous les arbitrages de stock, et la réception des pièces jointes obligatoires ou une dispense motivée du responsable (INT-07, STK-04, R27).
 
 ## 3. Contraintes
 
@@ -126,12 +146,12 @@ La section 17 du planning reste le registre complet. Les risques suivants sont c
 | Code avant G1 | Squelette Spring Boot préparé localement, hors de `main` | Ne pas l'intégrer avant G1 ; aligner le paquet avec `backend/README.md` | A |
 | Contrôle des secrets non obligatoire | La règle active de `main` exige `conventions` mais pas `secret-scan`, contrairement à ADR-001 | Ajouter le contrôle à la règle | B |
 | Droits incomplets | Actions sans rôle dans la matrice | Trancher avant G1, car l'API en dépend | A |
-| Exigences closes sans scénario | Huit exigences terminées avant leur premier scénario | Test automatisé obligatoire ou tranche de scénario | A + B |
+| Exigences closes sans scénario | Huit exigences sont prévues avant leur premier scénario | Prévoir le test automatisé et le scénario de recette dès la livraison de l'exigence | A + B |
 | Argument hors ligne contesté | Odoo 20 et openMAINT documentent un mode hors ligne | Parler de preuve mesurée et non d'exclusivité | B |
 
 ## 6. Décisions D-01 à D-10
 
-Les propositions par défaut sont celles du planning. Les options supplémentaires servent à la discussion. Une décision devient un ADR dans `docs/decisions.md`.
+Les recommandations reprennent les propositions du planning. Chaque décision reste ouverte jusqu'à son enregistrement dans `docs/decisions.md`.
 
 | ID | Options | Recommandation | Qui décide |
 |---|---|---|---|
