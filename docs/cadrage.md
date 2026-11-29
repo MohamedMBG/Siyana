@@ -52,9 +52,9 @@ flowchart LR
 
 Le responsable peut renvoyer un OT terminé en cours avec un motif audité (U4, INT-08). Les droits d'arbitrage (U5), d'approbation des demandes d'achat (U12), de remise en service et d'accès aux actions préventives (U15 à U17) restent à confirmer avant G1 ([#111](https://github.com/MohamedMBG/Siyana/issues/111)). U18 est automatique.
 
-## 2. Processus cible
+## 2. Processus cible (logigramme de travail)
 
-Représentation du BPMN cible ; chaque sous-ensemble est un couloir.
+Ce logigramme décrit le déroulement proposé par rôle et sert de base au BPMN cible, qui reste à produire dans le [ticket #7](https://github.com/MohamedMBG/Siyana/issues/7).
 
 ```mermaid
 flowchart TB
