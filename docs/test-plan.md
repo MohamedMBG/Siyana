@@ -21,7 +21,7 @@
 
 ## 3. Matrice de traçabilité
 
-« Sprint » est celui où l'exigence est terminée. La porte du scénario est entre parenthèses.
+« Sprint » est le sprint prévu de livraison de l'exigence. Les portes de recette sont entre parenthèses. Les prérequis et les reprises particulières sont précisés en section 4.
 
 | Exigence | Priorité | Sprint | Scénarios (porte) | Test automatisé | Résultat |
 |---|---|---|---|---|---|
@@ -60,7 +60,7 @@
 | MOB-02 | P0 | 3 | R26 (G3) | À écrire | Non exécuté |
 | MOB-03 | P0 | 2 | R04 (G2 (tranche), G5) | À écrire | Non exécuté |
 | MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | À écrire | Non exécuté |
-| MOB-05 | P0 | 4 | R05 (G2), R06 (G4), R12 (G5) | À écrire | Non exécuté |
+| MOB-05 | P0 | 4 | R05 (G2 et G5), R06 (G4), R12 (G5) | À écrire | Non exécuté |
 | MOB-06 | P0 | 5 | R07 (G5) | À écrire | Non exécuté |
 | MOB-07 | P0 | 5 | R18 (G5) | À écrire | Non exécuté |
 | PIL-01 | P1 | 6 | R16 (G6) | À écrire | Non exécuté |
@@ -74,7 +74,7 @@
 | PAN-03 | P1 | 5 | R16 (G6) | À écrire | Non exécuté |
 | PAN-04 | P1 | 3 | R16 (G6), R33 (G3) | À écrire | Non exécuté |
 | SYN-01 | P0 | 3 | R40 (G3) | À écrire | Non exécuté |
-| SYN-02 | P0 | 4 | R05 (G2), R06 (G4), R07 (G5) | À écrire | Non exécuté |
+| SYN-02 | P0 | 4 | R05 (G2 et G5), R06 (G4), R07 (G5) | À écrire | Non exécuté |
 | SYN-03 | P0 | 5 | R13 (G5), R14 (G5) | À écrire | Non exécuté |
 | SYN-04 | P0 | 5 | R10 (G5) | À écrire | Non exécuté |
 | SYN-05 | P1 | 5 | R23 (G5) | À écrire | Non exécuté |
@@ -89,13 +89,23 @@
 | NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
 | NFR-QUAL-01 | P0 | 2 | R39 (G6) | À écrire | Non exécuté |
 
-## 4. Exigences sans scénario
+## 4. Prérequis et reprises de recette
 
-Chaque exigence est citée par au moins un scénario R.
+### R05 — réponse perdue après validation serveur
 
-### Exigences terminées avant la porte de leur premier scénario
+Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise avec le même identifiant d'opération doit retrouver le résultat initial et ne produire qu'un seul effet métier (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
 
-Le planning (section 14.4) termine ces exigences dans un sprint antérieur à la première porte où un scénario les vérifie. D'ici là, seul un test automatisé peut prouver le critère ; le scénario ne suffit pas à clore le ticket.
+### R35 — échéances et retards
+
+R35 vérifie la génération d'un OT puis l'arrêt de la génération après désactivation du plan. Pour couvrir également la vue PRE-05 à G4, compléter la recette en vérifiant l'affichage d'une échéance à venir et d'une échéance en retard. Les acteurs autorisés restent à confirmer dans le [ticket #111](https://github.com/MohamedMBG/Siyana/issues/111).
+
+### R37 — correction de stock et clôture à G3
+
+Le planning (sections 14.3 et 15) demande R37 à G3. Le scénario comprend une correction de stock auditée, dont le contre-mouvement dépend de STK-06 (sprint 4), et une clôture auditée, dont les règles complètes relèvent de INT-07 (sprint 5). La validation de R37 complet à G3 reste à arbitrer dans le [ticket #115](https://github.com/MohamedMBG/Siyana/issues/115). Les options sont de limiter la recette de G3 aux opérations disponibles et d'exécuter les vérifications restantes aux portes de livraison de leurs prérequis, ou de déplacer ces prérequis au sprint 3.
+
+### Exigences livrées avant la porte de leur premier scénario
+
+Le planning (section 14.4) prévoit de livrer ces exigences avant la première porte où un scénario les vérifie. Leur livraison peut être constatée par les tests automatisés, et la clôture du ticket exige aussi une preuve de recette.
 
 | Exigence | Sprint | Premier scénario |
 |---|---|---|
@@ -106,7 +116,7 @@ Le planning (section 14.4) termine ces exigences dans un sprint antérieur à la
 | PRE-01 | 3 | R35 (G4) |
 | PAN-03 | 5 | R16 (G6) |
 
-À décider : ajouter une tranche de scénario à la porte du sprint concerné, ou accepter le seul test automatisé.
+La recette peut être avancée par une tranche du scénario au sprint de livraison. Sans cette preuve anticipée, le ticket reste ouvert jusqu'à l'exécution du scénario prévu.
 
 ## 5. Jeu de calcul de référence
 

@@ -23,9 +23,10 @@ erDiagram
     EQUIPMENT ||--o{ WORK_ORDERS : concerne
     WORK_ORDERS ||--o{ WORK_ORDER_STATUS_HISTORY : trace
     WORK_ORDERS ||--o{ WORK_REPORTS : documente
-    WORK_ORDERS ||--o{ TIME_ENTRIES : impute
-    WORK_ORDERS ||--o{ CHECKLIST_RESULTS : renseigne
-    WORK_ORDERS ||--o{ PART_CONSUMPTIONS : consomme
+    WORK_REPORTS ||--o{ TIME_ENTRIES : impute
+    WORK_REPORTS ||--o{ CHECKLIST_RESULTS : renseigne
+    WORK_REPORTS ||--o{ PART_CONSUMPTIONS : consomme
+    WORK_REPORTS |o--o{ ATTACHMENTS : "photos du rapport"
     EQUIPMENT ||--o{ PREVENTIVE_PLANS : planifie
     PREVENTIVE_PLANS ||--o{ CHECKLIST_ITEMS : definit
     PREVENTIVE_PLANS ||--o{ PREVENTIVE_OCCURRENCES : produit
@@ -42,7 +43,11 @@ erDiagram
     EQUIPMENT ||--o{ ANOMALY_SCORES : concerne
 ```
 
-Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03). Le lien entre consommation et mouvement dépend de #100. `operating_windows` se rattache à un site ou à un équipement (PAN-03). `attachments` et `audit_events` référencent plusieurs types de ressources et ne sont pas tracés dans le schéma.
+`failure_episodes` est directement relié à la DI d'origine dans `intervention_requests` (PAN-01). Selon la proposition D-02, le responsable valide le début de la panne à l'acceptation de la DI, avant la création du premier OT. La cardinalité du lien DI–épisode reste à confirmer.
+
+Chaque rapport regroupe ses temps, ses résultats de checklist, ses consommations et ses photos (INT-06). Ces éléments se rattachent à l'OT par le rapport. La relation dessinée pour `attachments` concerne uniquement les photos du rapport. Les autres rattachements de `attachments` et ceux de `audit_events` restent hors du schéma.
+
+Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03). Le lien entre consommation et mouvement dépend de #100. `operating_windows` se rattache à un site ou à un équipement (PAN-03).
 
 ## 2. Tables métier
 
@@ -50,14 +55,14 @@ Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03)
 |---|---|---|
 | Identité | `users`, `roles`, `user_roles`, `user_sites`, `refresh_sessions` | Compte actif, mot de passe haché, périmètre, session révocable |
 | Structure | `sites`, `production_lines`, `equipment` | Code unique par PME, site, ligne, criticité, état, archivage |
-| Documents | `attachments` | UUID, propriétaire métier, chemin privé, taille, MIME, empreinte, état d'envoi |
+| Documents | `attachments` | UUID, propriétaire métier (rapport pour une photo d'intervention), chemin privé, taille, MIME, empreinte, état d'envoi |
 | Signalement | `intervention_requests` | Équipement, symptôme, auteur, décision, motif, dates |
-| Pannes | `failure_episodes`, `downtime_intervals`, `operating_windows`, `repair_sessions` | Début de panne, remise en service, fenêtre de production, réparation active |
+| Pannes | `failure_episodes`, `downtime_intervals`, `operating_windows`, `repair_sessions` | DI d'origine, début de panne, remise en service, fenêtre de production, réparation active |
 | Intervention | `work_orders`, `work_order_status_history` | DI facultative, épisode facultatif, type, priorité, affectation, dates, version |
-| Exécution | `work_reports`, `time_entries`, `checklist_results` | Diagnostic, actions, auteur, durée humaine, taux copié, version |
+| Exécution | `work_reports`, `time_entries`, `checklist_results` | Diagnostic, actions, auteur, durée humaine, taux copié, version, rapport lié aux temps et aux résultats de checklist |
 | Préventif | `preventive_plans`, `checklist_items`, `preventive_occurrences` | Équipement, calendrier/compteur, intervalle, occurrence unique, OT lié |
 | Compteurs | `equipment_counters`, `counter_readings` | Unité, valeur cumulative, date observée, validation |
-| Stock | `parts`, `stock_balances`, `stock_movements`, `part_consumptions` | Magasin, quantité décimale, prix copié, OT, état de validation |
+| Stock | `parts`, `stock_balances`, `stock_movements`, `part_consumptions` | Magasin, quantité décimale, prix copié, rapport et OT associé, état de validation |
 | Achats | `purchase_requests`, `purchase_request_items` | Pièce, quantité, motif, décision, lien de réception |
 | Analyse | `anomaly_runs`, `anomaly_scores` | Date des données, modèle, score, seuil, version, contexte |
 | Traçabilité | `audit_events` | Auteur, action, ressource, date serveur, résumé du changement |
@@ -95,7 +100,8 @@ Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03)
 | Point | Référence |
 |---|---|
 | Cardinalité entre consommation et mouvement | #100 |
-| Règle d'arrondi des quantités et des coûts : annoncée « définie » mais non fixée | Planning, section 8 |
-| Entité portant le taux horaire courant | PIL-02 |
+| Cardinalité entre DI et épisode de panne | PAN-01, D-02, [ticket #116](https://github.com/MohamedMBG/Siyana/issues/116) |
+| Règle d'arrondi des quantités et des coûts | Planning, section 8, [ticket #117](https://github.com/MohamedMBG/Siyana/issues/117) |
+| Entité portant le taux horaire courant | PIL-02, [ticket #112](https://github.com/MohamedMBG/Siyana/issues/112) |
 | Entité « magasin » : un magasin par site, sans table dédiée | Planning, sections 1 et 8 |
 | Rattachement de `operating_windows` à un site ou à un équipement | PAN-03 |
