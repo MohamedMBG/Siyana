@@ -34,11 +34,11 @@ Le benchmark compare Odoo Maintenance et openMAINT, comme prévu en section 3 du
 
 ### 3.1 Le hors ligne existe ailleurs : il ne suffit pas à distinguer Siyana
 
-| Point | Odoo 19.0 [O4] | Odoo 20.0 [O7] | openMAINT (application CMDBuild) [M5] | Règle provisoire de Siyana |
+| Point | Odoo 19.0 [O4] | Odoo 20.0 [O7] | openMAINT (application CMDBuild, extension Mobile Offline) [M5] [M6] | Règle provisoire de Siyana |
 |---|---|---|---|---|
-| Consultation sans réseau | Vues et fiches déjà ouvertes en ligne | Vues et fiches déjà ouvertes, recherches déjà faites | Données téléchargées à l'avance | Tournée affectée téléchargée explicitement (MOB-01) |
-| Écriture sans réseau | Non : lecture seule | Modification des fiches déjà ouvertes ; création si un enregistrement du même type a déjà été créé en ligne | Oui | OT affecté en cache, rapport complet (MOB-04) |
-| Photos sans réseau | Lecture seule | Consultation, ni ajout ni suppression | Photo en pièce jointe ; comportement hors ligne non précisé | Copie locale durable puis envoi différé (MOB-04, SYN-06) |
+| Consultation sans réseau | Vues et fiches déjà ouvertes en ligne | Vues et fiches déjà ouvertes, recherches déjà faites | Ressources incluses dans le jeu de données téléchargé | Tournée affectée téléchargée explicitement (MOB-01) |
+| Écriture sans réseau | Non : lecture seule | Modification des fiches déjà ouvertes ; création si un enregistrement du même type a déjà été créé en ligne | Classes et champs autorisés en écriture dans le jeu de données ; processus et vues en lecture seule | OT affecté en cache, rapport complet (MOB-04) |
+| Photos sans réseau | Lecture seule | Consultation, ni ajout ni suppression | Pièces jointes indisponibles en mode hors ligne, y compris les photos | Copie locale durable puis envoi différé (MOB-04, SYN-06) |
 | Retour du réseau | Sans objet | File locale synchronisée automatiquement | Modifications revues par l'administrateur avant application | Résultat par commande, conflits visibles (SYN-02, MOB-06) |
 | Limite annoncée | 2 Go, données locales effacées par un rechargement forcé | Mêmes limites ; prévu pour de courtes interruptions | Abonnement requis | 7 jours hors ligne proposés (D-05) |
 
@@ -85,15 +85,24 @@ flowchart LR
     D --> E["Technicien : exécution, avec ou sans réseau"]
     E --> F["Synchronisation"]
     F -->|"conflit ou refus"| G["Responsable : arbitrage"]
-    F -->|"consommation à valider"| H["Magasinier : validation"]
+    G -->|"après résolution"| F
+    F --> S{"Toutes les validations de stock sont traitées ?"}
+    S -->|"non"| H["Magasinier : validation des consommations"]
+    H -->|"stock suffisant"| S
+    H -->|"stock insuffisant"| A2["Responsable : arbitrage de l'écart"]
+    A2 -->|"après régularisation"| S
     F -->|"rapport accepté"| I["Responsable : vérification"]
-    G --> I
-    H --> I
     I -->|"retour motivé"| E
-    I -->|"approuvé"| J["OT clôturé"]
+    I -->|"approuvé"| K{"Rapport approuvé ET stock sans blocage ET pièces jointes obligatoires reçues ou dispensées ?"}
+    S -->|"oui ou sans consommation"| K
+    K -->|"oui"| J["OT clôturé"]
+    K -->|"non"| W["Attendre la résolution des blocages"]
+    W -->|"après résolution"| K
 ```
 
 La remise en service n'est pas une étape de cette chaîne : elle est enregistrée à part, avant ou sans clôture (PAN-02). Le retour motivé du responsable remet l'OT en cours (INT-08).
+
+Le responsable approuve le rapport et attend la résolution des blocages de stock et la réception de toutes les pièces jointes obligatoires avant de clôturer. Il peut accorder une dispense motivée pour une pièce jointe manquante (INT-07, R27).
 
 ### P1 — Opérateur : signaler et suivre
 
@@ -147,7 +156,7 @@ La direction consulte indicateurs et coûts avec période, périmètre et donné
 
 ## 5. Sources
 
-Consultées le 28 novembre 2026. La documentation Odoo a été lue dans son dépôt public (branche `19.0` ou `20.0`), dont les pages ci-dessous sont issues.
+Consultées le 28 novembre 2026, sauf [M6] consultée le 29 novembre 2026. La documentation Odoo a été lue dans son dépôt public (branche `19.0` ou `20.0`), dont les pages ci-dessous sont issues.
 
 | Réf. | Source |
 |---|---|
@@ -163,6 +172,7 @@ Consultées le 28 novembre 2026. La documentation Odoo a été lue dans son dép
 | M3 | [openMAINT, brochure](https://www.openmaint.org/en/resources/brochure) (PDF créé en mars 2017) |
 | M4 | [openMAINT, Logistic Management](https://www.openmaint.org/en/product/modules/logistic-management) |
 | M5 | [CMDBuild, Mobile App](https://www.cmdbuild.org/en/project/features/mobile-app) |
+| M6 | [CMDBuild 4.3, manuel de l'extension Mobile Offline](https://docs.cmdbuild.org/docs/plugins/generic/mobile-offline/usage-manual) |
 
 ## 6. Suites
 
