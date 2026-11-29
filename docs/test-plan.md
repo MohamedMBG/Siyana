@@ -1,0 +1,148 @@
+# Plan de tests et traçabilité
+
+**Statut : projet, non validé.** Aucun test n'est écrit et aucun scénario n'a été exécuté : le dépôt ne contient pas de code applicatif validé. La base provisoire est le [planning](Planning_GMAO_PME_14_Semaines.md), sections 5, 14.4 et 15.
+
+## 1. Règles
+
+- Chaque critère d'acceptation a un test automatisé dont le nom porte l'identifiant, par exemple `INT05_...` (AGENTS.md, section 9).
+- Un scénario R n'est noté « passé » qu'après exécution réelle, avec date, version et preuve.
+- Cette matrice est mise à jour dans la PR qui livre l'exigence.
+
+## 2. Niveaux de test
+
+| Niveau | Scénarios essentiels | Outils proposés |
+|---|---|---|
+| Domaine backend | Transitions OT, occurrences préventives, règles stock, coûts et cas KPI | JUnit et tests unitaires ciblés |
+| Intégration API/DB | Droits, contraintes, transactions, concurrence, curseur et idempotence | Spring Boot Test avec PostgreSQL de test ; Testcontainers si disponible |
+| Mobile | Transaction locale, outbox, dépendances, mapping et reprise | Tests Dart/Flutter avec SQLite de test |
+| Interface web | Formulaires métier critiques et affichage d'erreurs | Tests de composants ciblés et quelques parcours Playwright |
+| Bout en bout | DI, OT, exécution hors ligne, sync, validation stock et clôture | API + navigateur + téléphone Android réel |
+| Exploitation | Installation vide, migrations, redémarrage et restauration | Docker Compose et procédure documentée |
+
+## 3. Matrice de traçabilité
+
+« Sprint » est le sprint prévu de livraison de l'exigence. Les portes de recette sont entre parenthèses. Les prérequis et les reprises particulières sont précisés en section 4.
+
+| Exigence | Priorité | Sprint | Scénarios (porte) | Test automatisé | Résultat |
+|---|---|---|---|---|---|
+| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | À écrire | Non exécuté |
+| SOC-02 | P0 | 3 | R03 (G3), R32 (G5) | À écrire | Non exécuté |
+| SOC-03 | P0 | 3 | R37 (G3) | À écrire | Non exécuté |
+| SOC-04 | P0 | 2 | R39 (G6) | À écrire | Non exécuté |
+| SOC-05 | P0 | 3 | R37 (G3) | À écrire | Non exécuté |
+| SOC-06 | P1 | 5 | R31 (G5) | À écrire | Non exécuté |
+| SOC-07 | P0 | 3 | R31 (G5) | À écrire | Non exécuté |
+| EQ-01 | P0 | 3 | R34 (G3) | À écrire | Non exécuté |
+| EQ-02 | P0 | 3 | R34 (G3, filtres site et ligne) | À écrire | Non exécuté |
+| EQ-03 | P0 | 3 | R34 (G3) | À écrire | Non exécuté |
+| EQ-04 | P1 | 4 | R30 (G4) | À écrire | Non exécuté |
+| EQ-05 | P0 | 4 | R25 (G4) | À écrire | Non exécuté |
+| INT-01 | P0 | 3 | R01 (G3) | À écrire | Non exécuté |
+| INT-02 | P0 | 3 | R01 (G3) | À écrire | Non exécuté |
+| INT-03 | P0 | 3 | R02 (G3) | À écrire | Non exécuté |
+| INT-04 | P0 | 3 | R02 (G3) | À écrire | Non exécuté |
+| INT-05 | P0 | 3 | R03 (G3) | À écrire | Non exécuté |
+| INT-06 | P0 | 3 | R04 (G2 (tranche), G5) | À écrire | Non exécuté |
+| INT-07 | P0 | 5 | R27 (G5) | À écrire | Non exécuté |
+| INT-08 | P1 | 5 | R28 (G5) | À écrire | Non exécuté |
+| PRE-01 | P1 | 3 | R35 (G4) | À écrire | Non exécuté |
+| PRE-02 | P1 | 4 | R20 (G4) | À écrire | Non exécuté |
+| PRE-03 | P1 | 4 | R15 (G3 (calendrier), G4) | À écrire | Non exécuté |
+| PRE-04 | P0 | 3 | R15 (G3 (calendrier), G4) | À écrire | Non exécuté |
+| PRE-05 | P1 | 4 | R35 (G4) | À écrire | Non exécuté |
+| STK-01 | P1 | 4 | R36 (G4) | À écrire | Non exécuté |
+| STK-02 | P0 | 4 | R36 (G4) | À écrire | Non exécuté |
+| STK-03 | P0 | 4 | R08 (G4) | À écrire | Non exécuté |
+| STK-04 | P0 | 4 | R08 (G4) | À écrire | Non exécuté |
+| STK-05 | P1 | 4 | R24 (G4) | À écrire | Non exécuté |
+| STK-06 | P0 | 4 | R36 (G4) | À écrire | Non exécuté |
+| MOB-01 | P0 | 3 | R02 (G3) | À écrire | Non exécuté |
+| MOB-02 | P0 | 3 | R26 (G3) | À écrire | Non exécuté |
+| MOB-03 | P0 | 2 | R04 (G2 (tranche), G5) | À écrire | Non exécuté |
+| MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | À écrire | Non exécuté |
+| MOB-05 | P0 | 4 | R05 (G2 et G5), R06 (G4), R12 (G5) | À écrire | Non exécuté |
+| MOB-06 | P0 | 5 | R07 (G5) | À écrire | Non exécuté |
+| MOB-07 | P0 | 5 | R18 (G5) | À écrire | Non exécuté |
+| PIL-01 | P1 | 6 | R16 (G6) | À écrire | Non exécuté |
+| PIL-02 | P1 | 6 | R17 (G6) | À écrire | Non exécuté |
+| PIL-03 | P1 | 6 | R38 (G6) | À écrire | Non exécuté |
+| PIL-04 | P1 | 6 | R29 (G6) | À écrire | Non exécuté |
+| IA-01 | P1 | 6 | R21 (G6) | À écrire | Non exécuté |
+| IA-02 | P1 | 6 | R21 (G6, anomalie, score ancien et échec du job) | À écrire | Non exécuté |
+| PAN-01 | P0 | 3 | R33 (G3) | À écrire | Non exécuté |
+| PAN-02 | P0 | 3 | R33 (G3) | À écrire | Non exécuté |
+| PAN-03 | P1 | 5 | R16 (G6) | À écrire | Non exécuté |
+| PAN-04 | P1 | 3 | R16 (G6), R33 (G3) | À écrire | Non exécuté |
+| SYN-01 | P0 | 3 | R40 (G3) | À écrire | Non exécuté |
+| SYN-02 | P0 | 4 | R05 (G2 et G5), R06 (G4), R07 (G5) | À écrire | Non exécuté |
+| SYN-03 | P0 | 5 | R13 (G5), R14 (G5) | À écrire | Non exécuté |
+| SYN-04 | P0 | 5 | R10 (G5) | À écrire | Non exécuté |
+| SYN-05 | P1 | 5 | R23 (G5) | À écrire | Non exécuté |
+| SYN-06 | P0 | 5 | R09 (G5) | À écrire | Non exécuté |
+| NFR-SEC-01 | P0 | 5 | R32 (G5) | À écrire | Non exécuté |
+| NFR-SEC-02 | P0 | 3 | R11 (G5) | À écrire | Non exécuté |
+| NFR-SEC-03 | P0 | 2 | R39 (G6) | À écrire | Non exécuté |
+| NFR-PERF-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
+| NFR-OPS-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
+| NFR-OPS-02 | P0 | 6 | R22 (G6) | À écrire | Non exécuté |
+| NFR-UX-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
+| NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
+| NFR-QUAL-01 | P0 | 2 | R39 (G6) | À écrire | Non exécuté |
+
+## 4. Compléments, prérequis et reprises de recette
+
+### R05 — réponse perdue après validation serveur
+
+Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise avec le même identifiant d'opération doit retrouver le résultat initial et ne produire qu'un seul effet métier (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
+
+### R21 — détection, score ancien et échec du job (IA-02, G6)
+
+Après le contrôle de reproductibilité, compléter la recette par trois vérifications :
+
+- Exécuter la détection sur un jeu synthétique avec une anomalie injectée. Le tableau de bord signale l'équipement concerné et affiche le score et les limites de son interprétation.
+- Présenter un résultat devenu ancien. Le tableau de bord indique explicitement que le score est ancien.
+- Provoquer un échec du job d'analyse. Vérifier qu'un opérateur peut toujours soumettre une DI et qu'un technicien peut toujours ouvrir et renseigner un OT affecté.
+
+### R34 — filtres par site et ligne (EQ-02, G3)
+
+Après les vérifications de création et de scan, utiliser des équipements fictifs répartis sur deux sites, dont l'un comporte au moins deux lignes. Avec le même périmètre autorisé et le même jeu de données synchronisé, sélectionner le site puis une ligne sur le web et le mobile. Le filtre par site exclut les équipements de l'autre site. Le filtre par ligne ne conserve que les équipements de la ligne sélectionnée. Les deux interfaces affichent les mêmes codes d'équipement à chaque étape.
+
+### R35 — échéances et retards
+
+R35 vérifie la génération d'un OT puis l'arrêt de la génération après désactivation du plan. Pour couvrir également la vue PRE-05 à G4, compléter la recette en vérifiant l'affichage d'une échéance à venir et d'une échéance en retard. Les acteurs autorisés restent à confirmer dans le [ticket #111](https://github.com/MohamedMBG/Siyana/issues/111).
+
+### R37 — correction de stock et clôture à G3
+
+Le planning (sections 14.3 et 15) demande R37 à G3. Le scénario comprend une correction de stock auditée, dont le contre-mouvement dépend de STK-06 (sprint 4), et une clôture auditée, dont les règles complètes relèvent de INT-07 (sprint 5). La validation de R37 complet à G3 reste à arbitrer dans le [ticket #115](https://github.com/MohamedMBG/Siyana/issues/115). Les options sont de limiter la recette de G3 aux opérations disponibles et d'exécuter les vérifications restantes aux portes de livraison de leurs prérequis, ou de déplacer ces prérequis au sprint 3.
+
+### Exigences livrées avant la porte de leur premier scénario
+
+Le planning (section 14.4) prévoit de livrer ces exigences avant la première porte où un scénario les vérifie. Leur livraison peut être constatée par les tests automatisés, et la clôture du ticket exige aussi une preuve de recette.
+
+| Exigence | Sprint | Premier scénario |
+|---|---|---|
+| SOC-01 | 2 | R11, R31 (G5) |
+| SOC-04, NFR-SEC-03, NFR-QUAL-01 | 2 | R39 (G6) |
+| SOC-07 | 3 | R31 (G5) |
+| NFR-SEC-02 | 3 | R11 (G5) |
+| PRE-01 | 3 | R35 (G4) |
+| PAN-03 | 5 | R16 (G6) |
+
+La recette peut être avancée par une tranche du scénario au sprint de livraison. Sans cette preuve anticipée, le ticket reste ouvert jusqu'à l'exécution du scénario prévu.
+
+## 5. Jeu de calcul de référence
+
+Recalcul manuel des résultats attendus de la section 10 du planning :
+
+| Résultat | Calcul | Valeur |
+|---|---|---|
+| Fonctionnement | 1 000 − 100 | 900 h |
+| MTBF | 900 ÷ 10 | 90 h |
+| MTTR | 20 ÷ 10 | 2 h |
+| Disponibilité modélisée | 90 ÷ (90 + 2) | 97,83 % |
+| Disponibilité observée | 900 ÷ 1 000 | 90 % |
+| Main-d'œuvre | 30 × 80 | 2 400 MAD |
+| Pièces | 2 × 120 + 3 × 40 | 360 MAD |
+| Coût total | 2 400 + 360 | 2 760 MAD |
+
+Cas à ajouter au jeu avant PIL-01 : arrêt chevauchant, épisode ouvert, période sans panne, correction de mouvement.
