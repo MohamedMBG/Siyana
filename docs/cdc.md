@@ -26,6 +26,8 @@ Siyana doit permettre à une PME de connaître ses équipements, organiser sa ma
 | Mobile | SQLite, lecture et écriture hors ligne, photos, synchronisation | Démonstration en mode avion et après redémarrage |
 | Pilotage | MTBF, MTTR, disponibilités, coûts, exports et rapport imprimable | Comparaison avec un jeu de calcul connu |
 | IA | Option A : détection d'anomalies dans les historiques | Score, facteurs observés, évaluation et limites |
+| Qualité | Git, revues, tests, Docker et CI | Reconstruction depuis un dépôt propre |
+| Livrables académiques | Étude de l'existant, CDC, UML, MCD, BPMN, rapport et soutenance | Dossier final versionné |
 
 **Cadre retenu :** une PME, plusieurs sites possibles, un magasin par site ; application Android ; interface française ; coûts en MAD.
 
@@ -63,7 +65,7 @@ Le rôle administrateur technique n'accorde pas automatiquement les droits méti
 | Terme | Définition retenue |
 |---|---|
 | DI | Demande d'intervention : signalement d'un problème sur un équipement, soumis à décision |
-| OT | Ordre de travail : intervention corrective ou préventive planifiée, affectée et exécutée |
+| OT | Ordre de travail pour une intervention corrective ou préventive, créé à l'état `Nouveau` |
 | Épisode de panne | Défaillance comptée une seule fois, distincte des OT qui la traitent |
 | Arrêt | Intervalle pendant lequel la machine ne produit pas ; indépendant de la priorité de la DI |
 | Remise en service | Événement validé qui met fin à l'arrêt, distinct de la clôture de l'OT |
