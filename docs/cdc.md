@@ -99,7 +99,7 @@ Difficultés supposées : signalement redit plusieurs fois, historique dispersé
 
 ## 7. Exigences et critères d'acceptation
 
-**P0 :** nécessaire pour sécuriser le parcours métier ou les données. **P1 :** exigence de la version complète à terminer avant S12. **P2 :** extension après stabilisation. P1 ne signifie pas facultatif pour la soutenance. Chaque identifiant est livré dans le sprint indiqué en section 14.4 du planning et couvert par un scénario de recette ou un test automatisé (section 13). Une fonction absente de cette liste n'est pas développée sans changement du CDC.
+**P0 :** nécessaire pour sécuriser le parcours métier ou les données. **P1 :** exigence de la version complète à terminer avant S12. **P2 :** extension après stabilisation. P1 ne signifie pas facultatif pour la soutenance. Chaque exigence est livrée dans le sprint indiqué en section 14.4 du planning et couverte par un test d'acceptation automatisé et un scénario de recette (section 13). Une fonction absente de cette liste n'est pas développée sans changement du CDC.
 
 ### A. Socle et administration
 
@@ -438,15 +438,15 @@ Ces objectifs n'ont pas été mesurés au stade du planning. Un dépassement doi
 
 ## 13. Recette
 
-Chaque exigence de la section 7 est couverte par au moins un scénario R01 à R41 (planning, section 15) ou par un test automatisé nommé avec son identifiant. La correspondance est tenue dans `docs/test-plan.md`. Un scénario n'est noté « passé » qu'après exécution réelle.
+Pour chaque exigence de la section 7, le plan de tests (`docs/test-plan.md`) indique le test d'acceptation automatisé, dont le nom porte l'identifiant de l'exigence, et au moins un scénario de recette R01 à R41 (planning, section 15). Un scénario n'est noté « passé » qu'après exécution réelle.
 
 ## 14. Points ouverts
 
 ### 14.1 Décisions D-01 à D-10
 
-Ces points étaient implicites ou dispersés dans le texte. Chacun reçoit une décision enregistrée (ADR) avant son échéance ; la proposition est la valeur retenue par défaut tant qu'aucune décision n'est prise.
+Ces points restent ouverts jusqu'à l'enregistrement de la décision dans le [registre des décisions](decisions.md). Les propositions servent à la discussion avant l'échéance indiquée.
 
-| ID | Décision | Proposition par défaut | Échéance |
+| ID | Décision | Proposition | Échéance |
 |---|---|---|---|
 | D-01 | Sortie d'un OT démarré qui ne sera pas terminé | Transition `EnCours` ou `AttentePiece` vers `Annule`, réservée au responsable, avec motif ; temps, travaux et consommations conservés (section 8) | G1 |
 | D-02 | Qui valide le début d'un épisode de panne | Le responsable, à l'acceptation de la DI ; heure déclarée par l'opérateur, modifiable avec motif audité | G1 |
@@ -467,12 +467,14 @@ Ces points étaient implicites ou dispersés dans le texte. Chacun reçoit une d
 | #101 | Attente d'un créneau de production | INT-05, INT-06, PAN-02, PAN-04 |
 | #102 | Champs de la DI, suivi par l'opérateur, création hors ligne | INT-01, INT-02, INT-04 |
 
-### 14.3 Manques et contradictions relevés, sans ticket à ce jour
+### 14.3 Manques et contradictions à trancher
 
-| Réf. | Constat | Sections | Question à trancher |
-|---|---|---|---|
-| M1 | « L'annulation est autorisée avant la première exécution », alors que le diagramme prévoit une interruption après démarrage | 8, D-01 | Retenir D-01 et reformuler la phrase ? |
-| M2 | La matrice des droits n'a pas de ligne pour : plans préventifs, relevés de compteur, approbation d'une demande d'achat, remise en service, fenêtres de production, arbitrage des conflits, dispense de pièce jointe, révocation d'appareil | 3 | Quel rôle pour chaque action ? |
-| M3 | Aucune exigence ne porte la saisie du taux horaire, nécessaire à PIL-02 | 7, 8 | Où et par qui est-il défini ? |
-| M4 | Les corrections après clôture sont une règle de la section 8 sans identifiant | 8 | Rattacher à INT-07 ou INT-08, ou créer un identifiant par changement du CDC ? |
-| M5 | Le relevé de compteur hors ligne est permis en 9.1 mais absent de MOB-04 | 7, 9.1 | L'inclure dans PRE-02, dans MOB-04, ou le retirer de 9.1 ? |
+Les questions restent ouvertes jusqu'à l'enregistrement de la décision dans le [registre des décisions](decisions.md).
+
+| Réf. | Constat | Sections | Question à trancher | Ticket |
+|---|---|---|---|---|
+| M1 | « L'annulation est autorisée avant la première exécution », alors que le diagramme prévoit une interruption après démarrage | 8, D-01 | Retenir D-01 et reformuler la phrase ? | [#110](https://github.com/MohamedMBG/Siyana/issues/110) |
+| M2 | La matrice des droits n'a pas de ligne pour : plans préventifs, relevés de compteur, approbation d'une demande d'achat, remise en service, fenêtres de production, arbitrage des conflits, dispense de pièce jointe, révocation d'appareil | 3 | Quel rôle pour chaque action ? | [#111](https://github.com/MohamedMBG/Siyana/issues/111) |
+| M3 | Aucune exigence ne porte la saisie du taux horaire, nécessaire à PIL-02 | 7, 8 | Où et par qui est-il défini ? | [#112](https://github.com/MohamedMBG/Siyana/issues/112) |
+| M4 | Les corrections après clôture sont une règle de la section 8 sans identifiant | 8 | Rattacher à INT-07 ou INT-08, ou créer un identifiant par changement du CDC ? | [#113](https://github.com/MohamedMBG/Siyana/issues/113) |
+| M5 | Le relevé de compteur hors ligne est permis en 9.1 mais absent de MOB-04 | 7, 9.1 | L'inclure dans PRE-02, dans MOB-04, ou le retirer de 9.1 ? | [#114](https://github.com/MohamedMBG/Siyana/issues/114) |
