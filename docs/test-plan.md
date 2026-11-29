@@ -33,7 +33,7 @@
 | SOC-06 | P1 | 5 | R31 (G5) | À écrire | Non exécuté |
 | SOC-07 | P0 | 3 | R31 (G5) | À écrire | Non exécuté |
 | EQ-01 | P0 | 3 | R34 (G3) | À écrire | Non exécuté |
-| EQ-02 | P0 | 3 | R34 (G3) | À écrire | Non exécuté |
+| EQ-02 | P0 | 3 | R34 (G3, filtres site et ligne) | À écrire | Non exécuté |
 | EQ-03 | P0 | 3 | R34 (G3) | À écrire | Non exécuté |
 | EQ-04 | P1 | 4 | R30 (G4) | À écrire | Non exécuté |
 | EQ-05 | P0 | 4 | R25 (G4) | À écrire | Non exécuté |
@@ -68,7 +68,7 @@
 | PIL-03 | P1 | 6 | R38 (G6) | À écrire | Non exécuté |
 | PIL-04 | P1 | 6 | R29 (G6) | À écrire | Non exécuté |
 | IA-01 | P1 | 6 | R21 (G6) | À écrire | Non exécuté |
-| IA-02 | P1 | 6 | R21 (G6) | À écrire | Non exécuté |
+| IA-02 | P1 | 6 | R21 (G6, anomalie, score ancien et échec du job) | À écrire | Non exécuté |
 | PAN-01 | P0 | 3 | R33 (G3) | À écrire | Non exécuté |
 | PAN-02 | P0 | 3 | R33 (G3) | À écrire | Non exécuté |
 | PAN-03 | P1 | 5 | R16 (G6) | À écrire | Non exécuté |
@@ -89,11 +89,23 @@
 | NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
 | NFR-QUAL-01 | P0 | 2 | R39 (G6) | À écrire | Non exécuté |
 
-## 4. Prérequis et reprises de recette
+## 4. Compléments, prérequis et reprises de recette
 
 ### R05 — réponse perdue après validation serveur
 
 Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise avec le même identifiant d'opération doit retrouver le résultat initial et ne produire qu'un seul effet métier (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
+
+### R21 — détection, score ancien et échec du job (IA-02, G6)
+
+Après le contrôle de reproductibilité, compléter la recette par trois vérifications :
+
+- Exécuter la détection sur un jeu synthétique avec une anomalie injectée. Le tableau de bord signale l'équipement concerné et affiche le score et les limites de son interprétation.
+- Présenter un résultat devenu ancien. Le tableau de bord indique explicitement que le score est ancien.
+- Provoquer un échec du job d'analyse. Vérifier qu'un opérateur peut toujours soumettre une DI et qu'un technicien peut toujours ouvrir et renseigner un OT affecté.
+
+### R34 — filtres par site et ligne (EQ-02, G3)
+
+Après les vérifications de création et de scan, utiliser des équipements fictifs répartis sur deux sites, dont l'un comporte au moins deux lignes. Avec le même périmètre autorisé et le même jeu de données synchronisé, sélectionner le site puis une ligne sur le web et le mobile. Le filtre par site exclut les équipements de l'autre site. Le filtre par ligne ne conserve que les équipements de la ligne sélectionnée. Les deux interfaces affichent les mêmes codes d'équipement à chaque étape.
 
 ### R35 — échéances et retards
 
