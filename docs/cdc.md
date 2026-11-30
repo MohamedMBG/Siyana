@@ -26,6 +26,8 @@ Siyana doit permettre à une PME de connaître ses équipements, organiser sa ma
 | Mobile | SQLite, lecture et écriture hors ligne, photos, synchronisation | Démonstration en mode avion et après redémarrage |
 | Pilotage | MTBF, MTTR, disponibilités, coûts, exports et rapport imprimable | Comparaison avec un jeu de calcul connu |
 | IA | Option A : détection d'anomalies dans les historiques | Score, facteurs observés, évaluation et limites |
+| Qualité | Git, revues, tests, Docker et CI | Reconstruction depuis un dépôt propre |
+| Livrables académiques | Étude de l'existant, CDC, UML, MCD, BPMN, rapport et soutenance | Dossier final versionné |
 
 **Cadre retenu :** une PME, plusieurs sites possibles, un magasin par site ; application Android ; interface française ; coûts en MAD.
 
@@ -63,7 +65,7 @@ Le rôle administrateur technique n'accorde pas automatiquement les droits méti
 | Terme | Définition retenue |
 |---|---|
 | DI | Demande d'intervention : signalement d'un problème sur un équipement, soumis à décision |
-| OT | Ordre de travail : intervention corrective ou préventive planifiée, affectée et exécutée |
+| OT | Ordre de travail pour une intervention corrective ou préventive, créé à l'état `Nouveau` |
 | Épisode de panne | Défaillance comptée une seule fois, distincte des OT qui la traitent |
 | Arrêt | Intervalle pendant lequel la machine ne produit pas ; indépendant de la priorité de la DI |
 | Remise en service | Événement validé qui met fin à l'arrêt, distinct de la clôture de l'OT |
@@ -466,6 +468,9 @@ Ces points restent ouverts jusqu'à l'enregistrement de la décision dans le [re
 | #100 | Rapprochement d'une sortie magasin et d'une déclaration hors ligne | STK-02, STK-03, STK-04, INT-07 |
 | #101 | Attente d'un créneau de production | INT-05, INT-06, PAN-02, PAN-04 |
 | #102 | Champs de la DI, suivi par l'opérateur, création hors ligne | INT-01, INT-02, INT-04 |
+| #115 | Couverture de R37 à G3 et prérequis de stock et de clôture | SOC-03, SOC-05, INT-07, STK-06 |
+| #116 | Cardinalité entre DI et épisode de panne | PAN-01 |
+| #117 | Arrondi des quantités et des coûts | STK-01, STK-02, PIL-02 |
 
 ### 14.3 Manques et contradictions à trancher
 

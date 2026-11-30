@@ -1,0 +1,107 @@
+# Dictionnaire de données
+
+**Statut : projet, modèle conceptuel non validé.** Il reprend la section 8 du [planning](Planning_GMAO_PME_14_Semaines.md). Les colonnes, types et contraintes détaillés seront ajoutés avec les migrations. Aucune table n'existe.
+
+## 1. Modèle conceptuel
+
+Les entités et leurs relations principales ; les cardinalités sont une proposition à relire.
+
+```mermaid
+erDiagram
+    SITES ||--o{ PRODUCTION_LINES : contient
+    PRODUCTION_LINES ||--o{ EQUIPMENT : contient
+    USERS }o--o{ ROLES : "user_roles"
+    USERS }o--o{ SITES : "user_sites"
+    USERS ||--o{ REGISTERED_DEVICES : utilise
+    EQUIPMENT ||--o{ INTERVENTION_REQUESTS : concerne
+    USERS ||--o{ INTERVENTION_REQUESTS : soumet
+    EQUIPMENT ||--o{ FAILURE_EPISODES : subit
+    INTERVENTION_REQUESTS |o--o{ WORK_ORDERS : "origine facultative"
+    FAILURE_EPISODES |o--o{ WORK_ORDERS : "rattachement facultatif"
+    FAILURE_EPISODES ||--o{ DOWNTIME_INTERVALS : comporte
+    FAILURE_EPISODES ||--o{ REPAIR_SESSIONS : comporte
+    EQUIPMENT ||--o{ WORK_ORDERS : concerne
+    WORK_ORDERS ||--o{ WORK_ORDER_STATUS_HISTORY : trace
+    WORK_ORDERS ||--o{ WORK_REPORTS : documente
+    WORK_REPORTS ||--o{ TIME_ENTRIES : impute
+    WORK_REPORTS ||--o{ CHECKLIST_RESULTS : renseigne
+    WORK_REPORTS ||--o{ PART_CONSUMPTIONS : consomme
+    WORK_REPORTS |o--o{ ATTACHMENTS : "photos du rapport"
+    EQUIPMENT ||--o{ PREVENTIVE_PLANS : planifie
+    PREVENTIVE_PLANS ||--o{ CHECKLIST_ITEMS : definit
+    PREVENTIVE_PLANS ||--o{ PREVENTIVE_OCCURRENCES : produit
+    WORK_ORDERS |o--o{ PREVENTIVE_OCCURRENCES : couvre
+    EQUIPMENT ||--o{ EQUIPMENT_COUNTERS : possede
+    EQUIPMENT_COUNTERS ||--o{ COUNTER_READINGS : releve
+    PARTS ||--o{ STOCK_BALANCES : solde
+    PARTS ||--o{ STOCK_MOVEMENTS : mouvement
+    PARTS ||--o{ PART_CONSUMPTIONS : declaree
+    PART_CONSUMPTIONS |o--o{ STOCK_MOVEMENTS : "validation, voir ticket 100"
+    PURCHASE_REQUESTS ||--o{ PURCHASE_REQUEST_ITEMS : contient
+    PARTS ||--o{ PURCHASE_REQUEST_ITEMS : demandee
+    ANOMALY_RUNS ||--o{ ANOMALY_SCORES : produit
+    EQUIPMENT ||--o{ ANOMALY_SCORES : concerne
+```
+
+`failure_episodes` est directement relié à la DI d'origine dans `intervention_requests` (PAN-01). Selon la proposition D-02, le responsable valide le début de la panne à l'acceptation de la DI, avant la création du premier OT. La cardinalité du lien DI–épisode reste à confirmer.
+
+Chaque rapport regroupe ses temps, ses résultats de checklist, ses consommations et ses photos (INT-06). Ces éléments se rattachent à l'OT par le rapport. La relation dessinée pour `attachments` concerne uniquement les photos du rapport. Les autres rattachements de `attachments` et ceux de `audit_events` restent hors du schéma.
+
+Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03). Le lien entre consommation et mouvement dépend de #100. `operating_windows` se rattache à un site ou à un équipement (PAN-03).
+
+## 2. Tables métier
+
+| Groupe | Entités | Champs ou contraintes essentiels |
+|---|---|---|
+| Identité | `users`, `roles`, `user_roles`, `user_sites`, `refresh_sessions` | Compte actif, mot de passe haché, périmètre, session révocable |
+| Structure | `sites`, `production_lines`, `equipment` | Code unique par PME, site, ligne, criticité, état, archivage |
+| Documents | `attachments` | UUID, propriétaire métier (rapport pour une photo d'intervention), chemin privé, taille, MIME, empreinte, état d'envoi |
+| Signalement | `intervention_requests` | Équipement, symptôme, auteur, décision, motif, dates |
+| Pannes | `failure_episodes`, `downtime_intervals`, `operating_windows`, `repair_sessions` | DI d'origine, début de panne, remise en service, fenêtre de production, réparation active |
+| Intervention | `work_orders`, `work_order_status_history` | DI facultative, épisode facultatif, type, priorité, affectation, dates, version |
+| Exécution | `work_reports`, `time_entries`, `checklist_results` | Diagnostic, actions, auteur, durée humaine, taux copié, version, rapport lié aux temps et aux résultats de checklist |
+| Préventif | `preventive_plans`, `checklist_items`, `preventive_occurrences` | Équipement, calendrier/compteur, intervalle, occurrence unique, OT lié |
+| Compteurs | `equipment_counters`, `counter_readings` | Unité, valeur cumulative, date observée, validation |
+| Stock | `parts`, `stock_balances`, `stock_movements`, `part_consumptions` | Magasin, quantité décimale, prix copié, rapport et OT associé, état de validation |
+| Achats | `purchase_requests`, `purchase_request_items` | Pièce, quantité, motif, décision, lien de réception |
+| Analyse | `anomaly_runs`, `anomaly_scores` | Date des données, modèle, score, seuil, version, contexte |
+| Traçabilité | `audit_events` | Auteur, action, ressource, date serveur, résumé du changement |
+
+## 3. Tables de synchronisation
+
+| Serveur | Fonction |
+|---|---|
+| `registered_devices` | Relier un appareil à un compte et pouvoir le révoquer |
+| `processed_operations` | Mémoriser l'identifiant, l'empreinte du contenu et le résultat d'une opération reçue |
+| `sync_changes` | Journal durable des mises à jour, suppressions logiques et retraits d'accès |
+| `sync_clock` | Produire un ordre de changement compatible avec les commits |
+
+| SQLite | Fonction |
+|---|---|
+| Tables métier locales | Copie autorisée des OT, équipements, checklists, pièces et documents sélectionnés |
+| `local_drafts` | Saisie de l'utilisateur distincte de la copie serveur |
+| `pending_operations` | File durable : UUID, dépendances, commande, version attendue, statut et tentatives |
+| `pending_attachments` | Chemin privé de photo, empreinte, parent et état d'envoi |
+| `sync_state` | Curseur appliqué, compte/appareil et version du schéma |
+| `sync_conflicts` | Copie locale, version serveur et résolution choisie |
+
+## 4. Contraintes communes
+
+- Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.
+- Utiliser `version` pour les entités éditables et `created_at`, `updated_at` côté serveur. Conserver séparément `observed_at` pour la date métier issue du téléphone.
+- Stocker les dates serveur en UTC et afficher le fuseau du site, initialement `Africa/Casablanca`. Ne pas coder un décalage fixe.
+- Utiliser `NUMERIC` et `BigDecimal` pour quantités et coûts, avec règles d'arrondi définies. Conserver MAD comme devise du pilote.
+- Définir les clés étrangères et unicités en base, notamment celles des occurrences préventives et des opérations idempotentes.
+- Archiver les référentiels utilisés. Conserver les tombstones nécessaires à la suppression des copies mobiles.
+- Indexer les accès réellement utilisés : OT par technicien/état, équipement par site/code, épisodes par équipement/date et journal de sync par révision.
+
+## 5. Points à confirmer avant les migrations
+
+| Point | Référence |
+|---|---|
+| Cardinalité entre consommation et mouvement | #100 |
+| Cardinalité entre DI et épisode de panne | PAN-01, D-02, [ticket #116](https://github.com/MohamedMBG/Siyana/issues/116) |
+| Règle d'arrondi des quantités et des coûts | Planning, section 8, [ticket #117](https://github.com/MohamedMBG/Siyana/issues/117) |
+| Entité portant le taux horaire courant | PIL-02, [ticket #112](https://github.com/MohamedMBG/Siyana/issues/112) |
+| Entité « magasin » : un magasin par site, sans table dédiée | Planning, sections 1 et 8 |
+| Rattachement de `operating_windows` à un site ou à un équipement | PAN-03 |
