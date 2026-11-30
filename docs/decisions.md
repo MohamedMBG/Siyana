@@ -22,6 +22,33 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR | Titre | Statut | Date |
 |---|---|---|---|
 | ADR-001 | Analyse des secrets en CI avec gitleaks | proposée | 2026-11-14 |
+| ADR-002 | Abandon d'un OT démarré (D-01, #110) | proposée | 2026-11-30 |
+| ADR-003 | Début et rattachement d'un épisode de panne (D-02, #116) | proposée | 2026-11-30 |
+| ADR-004 | Échéance préventive avec un OT du plan déjà ouvert (D-03) | proposée | 2026-11-30 |
+| ADR-005 | Fenêtre hors ligne et rétention du journal (D-05) | proposée | 2026-11-30 |
+| ADR-006 | Limites des photos (D-10) | proposée | 2026-11-30 |
+| ADR-007 | Données fictives (D-09) | proposée | 2026-11-30 |
+| ADR-008 | Rapprochement d'une sortie magasin et d'une déclaration (#100) | proposée | 2026-11-30 |
+| ADR-009 | Attente d'un créneau de production (#101) | proposée | 2026-11-30 |
+| ADR-010 | Champs et suivi d'une DI (#102) | proposée | 2026-11-30 |
+| ADR-011 | Droits absents de la matrice (#111) | proposée | 2026-11-30 |
+| ADR-012 | Origine du taux horaire (#112) | proposée | 2026-11-30 |
+| ADR-013 | Corrections après clôture (#113) | proposée | 2026-11-30 |
+| ADR-014 | Relevé de compteur hors ligne (#114) | proposée | 2026-11-30 |
+| ADR-015 | Passage de R37 par étapes (#115) | proposée | 2026-11-30 |
+| ADR-016 | Arrondi des quantités et des coûts (#117) | proposée | 2026-11-30 |
+
+Les entrées ADR-002 à ADR-016 sont des propositions : aucune règle du CDC, de la matrice des droits ou du modèle de données ne change avant leur acceptation. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
+
+## Décisions planifiées
+
+| Décision | Qui répond | Échéance |
+|---|---|---|
+| D-04 Chiffrement de la base locale | Développeur B, ADR du sprint 2 | G2 |
+| D-06 Politique de l'établissement sur l'usage d'outils génératifs | Encadrant | G1 |
+| D-07 Licence du code et visibilité du dépôt | Développeurs A et B | G1 |
+| D-08 Langue de l'interface (français par défaut) | Terrain ou encadrant | G1 |
+| Périmètre, capacité ou calendrier ([estimation](estimation-backlog.md) : 604 h pour une limite de 360 h) | Encadrant, avec les développeurs A et B | G1, avant tout code |
 
 ## Entrées
 
@@ -38,3 +65,183 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
   - Analyse native GitHub seule : utile en complément mais ne produit pas de contrôle bloquant propre au dépôt et ne couvre pas les règles ajoutées par l'équipe.
 - Conséquences : un faux positif bloque la PR jusqu'à son traitement par une exception ciblée dans le dépôt. La montée de version se fait par PR, avec nouvelle somme SHA-256. Les secrets déjà publiés sur un autre canal ne sont pas détectés.
 - Condition de réexamen : nouvelle version corrective de sécurité de gitleaks, faux positif ne pouvant être traité par une exception ciblée, ou passage du dépôt en privé.
+
+### ADR-002 — Abandon d'un OT démarré (D-01, #110)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : INT-05, R03
+- Contexte : le planning (section 6) autorise l'annulation avant la première exécution et prévoit une interruption après démarrage, sans nommer deux transitions distinctes.
+- Décision : distinguer deux transitions vers `Annule`, réservées au responsable et motivées : l'annulation depuis `Nouveau` ou `Planifie`, et l'interruption depuis `EnCours` ou `AttentePiece`. Après une interruption, travaux, temps et consommations restent conservés et comptés. Une consommation encore à valider suit le circuit normal du magasinier ; seule une consommation validée entre dans le coût.
+- Alternatives écartées : interdire l'abandon (OT bloqués indéfiniment) ; état « interrompu » dédié (état supplémentaire sans besoin démontré).
+- Conséquences : la phrase du CDC est reformulée ; R03 vérifie les deux transitions et leur refus aux autres rôles.
+- Condition de réexamen : besoin de terrain de distinguer les OT interrompus des OT annulés.
+
+### ADR-003 — Début et rattachement d'un épisode de panne (D-02, #116)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : PAN-01, INT-02, R33
+- Contexte : le début d'un épisode doit être validé ; la cardinalité entre DI et épisode n'est pas fixée.
+- Décision : le responsable valide le début à l'acceptation de la DI ; l'heure déclarée est modifiable avec un motif audité. Une DI est liée à zéro ou un épisode ; un épisode peut regrouper plusieurs DI d'un même arrêt. Un nouvel arrêt indépendant demande une nouvelle DI.
+- Alternatives écartées : heure déclarée sans validation (indicateurs non fiables) ; plusieurs épisodes par DI (début et décision ambigus).
+- Conséquences : le lien facultatif est porté par la DI ; R33 ajoute deux DI du même arrêt, comptées comme une panne.
+- Condition de réexamen : exemple réel d'une DI couvrant des arrêts indépendants.
+
+### ADR-004 — Échéance préventive avec un OT du plan déjà ouvert (D-03)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : PRE-01, PRE-03, PRE-04, R15
+- Contexte : une échéance peut survenir alors qu'un OT du même plan est ouvert.
+- Décision : rattacher l'occurrence à l'OT ouvert, sans créer de second OT ; un OT peut couvrir plusieurs occurrences.
+- Alternatives écartées : second OT (doublon de travail) ; ignorer l'échéance (perte de trace).
+- Conséquences : chaque occurrence garde sa clé unique et la référence de l'OT qui la couvre.
+- Condition de réexamen : retour de terrain demandant un OT par échéance.
+
+### ADR-005 — Fenêtre hors ligne et rétention du journal (D-05)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : SYN-03, SYN-05, MOB-05, R23
+- Contexte : la durée hors ligne supportée borne la rétention du journal et des identifiants d'opérations.
+- Décision : 7 jours hors ligne depuis la dernière validation en ligne et 90 jours de rétention ; au-delà, resynchronisation contrôlée.
+- Alternatives écartées : fenêtre plus courte (moins tolérante, sans mesure qui la justifie).
+- Conséquences : R23 vérifie le dépassement ; une révocation n'est reçue qu'au contact suivant.
+- Condition de réexamen : durée réelle sans réseau supérieure à 7 jours, ou volume du journal excessif à la mesure.
+
+### ADR-006 — Limites des photos (D-10)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : MOB-04, SYN-06, R09, R19
+- Contexte : les photos différées consomment stockage et réseau.
+- Décision : JPEG d'environ 1 600 px sur le grand côté, 5 Mo par image au serveur et 5 photos par rapport. Les documents techniques suivent une limite distincte, à fixer avec EQ-04.
+- Alternatives écartées : limites plus basses, sans mesure qui les justifie.
+- Conséquences : les limites sont contrôlées sur le mobile et sur le serveur.
+- Condition de réexamen : photos illisibles ou envoi trop long sur l'appareil de test.
+
+### ADR-007 — Données fictives (D-09)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : NFR-DATA-01
+- Contexte : le dépôt est public et aucun terrain réel n'est documenté.
+- Décision : utiliser uniquement des données fictives, marquées comme telles.
+- Alternatives écartées : données réelles anonymisées, qui demandent une vérification légale préalable (notamment loi 09-08 et CNDP).
+- Conséquences : le rapport indique la limite de représentativité.
+- Condition de réexamen : accord d'une PME pour partager des données.
+
+### ADR-008 — Rapprochement d'une sortie magasin et d'une déclaration (#100)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : STK-02, STK-03, STK-04, INT-07, R08, R27
+- Contexte : une pièce remise au technicien peut être saisie par le magasin et par le mobile.
+- Décision : une sortie destinée à un OT passe par la validation de la consommation déclarée, qui produit un seul mouvement lié. Le magasinier valide la quantité réellement remise ; si elle diffère de la déclaration, la consommation passe à arbitrer et le responsable décide avec motif. Deux déclarations de la même pièce restent distinctes.
+- Alternatives écartées : sortie d'abord puis rapprochement (deux écritures à relier) ; rapprochement automatique par pièce et OT (n'identifie pas une sortie).
+- Conséquences : R08 et R27 couvrent les quantités égales, divergentes, répétées et rejouées.
+- Condition de réexamen : procédure de magasin réelle imposant la sortie avant toute déclaration.
+
+### ADR-009 — Attente d'un créneau de production (#101)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : INT-05, INT-06, PAN-02, PAN-04
+- Contexte : le cycle prévoit `AttentePiece`, pas l'attente d'un créneau.
+- Décision : ne pas créer d'état ; le technicien l'indique dans les actions du rapport. Cette attente n'ouvre jamais de session de réparation active.
+- Alternatives écartées : motif ou état dédié, qui change le CDC.
+- Conséquences : cette attente n'est pas mesurée séparément dans la première version.
+- Condition de réexamen : besoin confirmé par la maintenance et la production.
+
+### ADR-010 — Champs et suivi d'une DI (#102)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : INT-01, INT-02, R01
+- Contexte : les champs obligatoires et les informations visibles par l'opérateur ne sont pas fixés.
+- Décision : équipement, symptôme, gravité et présence d'un arrêt sont obligatoires, avec l'heure en cas d'arrêt ; la photo est facultative. L'opérateur voit l'état de ses DI, la décision, son auteur et son motif. La création hors ligne d'une DI reste hors périmètre.
+- Alternatives écartées : photo obligatoire (bloque un signalement) ; suivi étendu ou DI hors ligne (changement du CDC).
+- Conséquences : le canal d'urgence du site reste indépendant de l'application.
+- Condition de réexamen : entretien avec un opérateur contredisant ces champs.
+
+### ADR-011 — Droits absents de la matrice (#111)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : SOC-02, SOC-06, PRE-01, PRE-02, PRE-03, PRE-05, STK-04, STK-05, PAN-02, PAN-03, SYN-02, INT-07, NFR-SEC-01, R32
+- Contexte : la matrice du CDC (section 3) n'attribue pas les actions ci-dessous.
+- Décision : attribuer les droits suivants, limités aux sites autorisés.
+
+  | Action | Rôle proposé |
+  |---|---|
+  | Créer, modifier ou désactiver un plan préventif | Responsable |
+  | Saisir un relevé de compteur | Responsable ; technicien sur l'équipement de ses OT affectés |
+  | Autoriser une correction de compteur | Responsable |
+  | Consulter échéances et retards | Responsable |
+  | Préparer, soumettre et traiter une demande d'achat | Magasinier |
+  | Approuver ou rejeter une demande d'achat | Responsable |
+  | Valider la remise en service | Responsable |
+  | Gérer les fenêtres de production | Responsable |
+  | Arbitrer un conflit de synchronisation ou un écart de stock | Responsable |
+  | Dispenser d'une pièce jointe obligatoire | Responsable |
+  | Lister et révoquer un appareil | Administrateur |
+
+- Alternatives écartées : attribution à plusieurs rôles par défaut (droits trop larges) ; nouveaux rôles (hors CDC).
+- Conséquences : la matrice reçoit ces lignes après acceptation ; R32 vérifie chaque refus. Un cumul de rôles explicite reste possible.
+- Condition de réexamen : organisation de terrain différente.
+
+### ADR-012 — Origine du taux horaire (#112)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : PIL-02, R17
+- Contexte : un taux est copié dans chaque temps validé, sans source définie.
+- Décision : un taux de référence unique en MAD, modifié par l'administrateur dans les paramètres métier, avec audit. Il est copié à la validation et ne modifie pas l'historique.
+- Alternatives écartées : taux par technicien (donnée personnelle et saisie supplémentaires) ; référence externe (dépendance).
+- Conséquences : R17 modifie le taux et vérifie que les coûts validés ne changent pas.
+- Condition de réexamen : coût par qualification demandé par l'encadrant.
+
+### ADR-013 — Corrections après clôture (#113)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : INT-07, INT-08, PIL-02, STK-06
+- Contexte : la règle de la section 6 du planning n'a pas d'identifiant ; INT-08 concerne un OT `Termine`.
+- Décision : rattacher la correction à INT-07, distincte de la réouverture. Le responsable corrige avec motif ; une version et un audit sont créés, l'OT reste `Cloture` et les agrégats sont recalculés. Une quantité se corrige par contre-mouvement.
+- Alternatives écartées : étendre INT-08 (change son sens) ; nouvel identifiant (changement du CDC).
+- Conséquences : un critère d'acceptation est ajouté à INT-07 et son estimation est révisée.
+- Condition de réexamen : charge incompatible avec le sprint 5.
+
+### ADR-014 — Relevé de compteur hors ligne (#114)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : PRE-02, MOB-04, R20
+- Contexte : la section 9.1 du planning permet le relevé hors ligne, MOB-04 ne le cite pas.
+- Décision : le rattacher à PRE-02. La déclaration locale garde sa date observée et le serveur la contrôle ; un relevé rejeté ne déclenche rien.
+- Alternatives écartées : l'ajouter à MOB-04 (change son critère) ; le retirer (changement du CDC).
+- Conséquences : R20 est joué en ligne et après synchronisation ; l'estimation de PRE-02 est révisée.
+- Condition de réexamen : charge incompatible avec le sprint 4.
+
+### ADR-015 — Passage de R37 par étapes (#115)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : SOC-03, SOC-05, STK-06, INT-07, R37
+- Contexte : R37 est demandé à G3, alors que STK-06 relève du sprint 4 et INT-07 du sprint 5.
+- Décision : vérifier création et affectation à G3, correction de stock à G4 et clôture à G5, puis rejouer R37 complet à G5. L'ordre de livraison ne change pas.
+- Alternatives écartées : avancer STK-06 et INT-07 au sprint 3, déjà surchargé.
+- Conséquences : la porte G3 du planning et le plan de tests sont corrigés après acceptation.
+- Condition de réexamen : livraison anticipée des prérequis.
+
+### ADR-016 — Arrondi des quantités et des coûts (#117)
+- Date : 2026-11-30
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à recueillir
+- Exigences concernées : STK-01, STK-02, PIL-02, R17, R36
+- Contexte : le planning demande un arrondi défini, sans précision ni étape de calcul.
+- Décision : quantités à 3 décimales au plus, temps en minutes entières, prix, taux et montants en MAD à 2 décimales. Une saisie plus précise est refusée. Le montant de chaque mouvement ou temps validé est arrondi une fois (`HALF_UP`) et conservé ; les totaux additionnent ces montants. Un contre-mouvement reprend l'opposé exact du montant conservé.
+- Alternatives écartées : arrondir seulement le total (le détail peut différer du total affiché).
+- Conséquences : le jeu de référence reste inchangé (2 400, 360 et 2 760 MAD) ; un cas d'arrondi est ajouté aux tests.
+- Condition de réexamen : unité ou tarif exigeant plus de décimales.
