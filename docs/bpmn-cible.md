@@ -78,6 +78,8 @@ flowchart TB
 
 Un retour motivé (G7) ramène le rapport à T7. La branche stock est réévaluée à la synchronisation suivante ; G9 attend l'approbation de la dernière version du rapport et l'absence de consommation à valider ou à arbitrer. Le passage par `AttentePiece` et l'interruption sont des transitions contrôlées par le serveur (INT-05) : hors ligne, la déclaration reste locale jusqu'à T9.
 
+Le planning ne précise pas le traitement d'une consommation encore à valider quand un OT est interrompu (E4) ; ce point est à trancher avec D-01 ([#110](https://github.com/MohamedMBG/Siyana/issues/110)).
+
 ## 2. Éléments
 
 | Élément | Type BPMN 2.0 | Exigences | Scénarios |
