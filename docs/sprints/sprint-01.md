@@ -23,7 +23,7 @@ Les heures consommées et la réserve utilisée n'ont pas été consignées. La 
 
 ## Défauts et écarts
 
-- Les PR fusionnées, #106 et #118 à #120 comprises, n'ont pas d'approbation enregistrée de l'autre développeur sur GitHub. Elles utilisent la dérogation de règle du dépôt ; la relecture du second développeur reste due.
+- Les PR fusionnées au 30 novembre ([#1](https://github.com/MohamedMBG/Siyana/pull/1), [#2](https://github.com/MohamedMBG/Siyana/pull/2), [#103](https://github.com/MohamedMBG/Siyana/pull/103) à #109 et #118 à [#121](https://github.com/MohamedMBG/Siyana/pull/121)) n'ont pas d'approbation enregistrée de l'autre développeur sur GitHub. La protection de `main` date du 15 novembre : #1 a été fusionnée avant, et les suivantes l'ont été par la dérogation de règle du dépôt. La relecture du second développeur reste due.
 - `secret-scan` s'exécute sur les PR, mais n'est pas un contrôle obligatoire de `main`, contrairement à ce que propose ADR-001.
 - Aucun entretien réel n'est documenté ; le cadrage utilise une entreprise fictive.
 - Les contradictions et manques du CDC sont suivis par [#100](https://github.com/MohamedMBG/Siyana/issues/100) à [#102](https://github.com/MohamedMBG/Siyana/issues/102) et [#110](https://github.com/MohamedMBG/Siyana/issues/110) à [#117](https://github.com/MohamedMBG/Siyana/issues/117).
