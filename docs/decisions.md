@@ -72,7 +72,7 @@ Les entrées ADR-002 à ADR-016 sont des propositions : aucune règle du CDC, de
 - Décideurs : développeurs A et B, accord à recueillir
 - Exigences concernées : INT-05, R03
 - Contexte : le planning (section 6) autorise l'annulation avant la première exécution et prévoit une interruption après démarrage, sans nommer deux transitions distinctes.
-- Décision : distinguer deux transitions vers `Annule`, réservées au responsable et motivées : l'annulation depuis `Nouveau` ou `Planifie`, et l'interruption depuis `EnCours` ou `AttentePiece`. Après une interruption, travaux, temps et consommations restent conservés et comptés.
+- Décision : distinguer deux transitions vers `Annule`, réservées au responsable et motivées : l'annulation depuis `Nouveau` ou `Planifie`, et l'interruption depuis `EnCours` ou `AttentePiece`. Après une interruption, travaux, temps et consommations restent conservés et comptés. Une consommation encore à valider suit le circuit normal du magasinier ; seule une consommation validée entre dans le coût.
 - Alternatives écartées : interdire l'abandon (OT bloqués indéfiniment) ; état « interrompu » dédié (état supplémentaire sans besoin démontré).
 - Conséquences : la phrase du CDC est reformulée ; R03 vérifie les deux transitions et leur refus aux autres rôles.
 - Condition de réexamen : besoin de terrain de distinguer les OT interrompus des OT annulés.
