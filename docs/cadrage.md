@@ -1,6 +1,6 @@
 # Dossier de cadrage
 
-**Statut : projet, non validé.** Ce dossier prépare la porte G1 (ticket #7). Il ne modifie ni les exigences ni les règles du [planning](Planning_GMAO_PME_14_Semaines.md). Les acteurs et situations sont fictifs. Les maquettes ne sont pas incluses.
+**Statut : projet, non validé.** Ce dossier prépare la porte G1 (ticket #7). Il ne modifie ni les exigences ni les règles du [planning](Planning_GMAO_PME_14_Semaines.md). Les acteurs et situations sont fictifs. Les [maquettes](maquettes.md) et le [BPMN cible](bpmn-cible.md) sont dans des documents séparés.
 
 ## 1. Cas d'utilisation par acteur
 
@@ -54,7 +54,7 @@ Le responsable peut renvoyer un OT terminé en cours avec un motif audité (U4, 
 
 ## 2. Processus cible (logigramme de travail)
 
-Ce logigramme décrit le déroulement proposé par rôle et sert de base au BPMN cible, qui reste à produire dans le [ticket #7](https://github.com/MohamedMBG/Siyana/issues/7).
+Ce logigramme décrit le déroulement proposé par rôle et sert de base au [BPMN cible](bpmn-cible.md).
 
 ```mermaid
 flowchart TB
