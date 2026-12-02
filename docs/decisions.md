@@ -176,17 +176,18 @@ Les entrées ADR-002 à ADR-016 sont des propositions : aucune règle du CDC, de
   | Action | Rôle proposé |
   |---|---|
   | Créer, modifier ou désactiver un plan préventif | Responsable |
-  | Saisir un relevé de compteur | Responsable ; technicien sur l'équipement de ses OT affectés |
+  | Saisir un relevé de compteur | Responsable ou technicien, ce dernier uniquement pour un équipement lié à un OT qui lui est affecté |
   | Autoriser une correction de compteur | Responsable |
   | Consulter échéances et retards | Responsable |
   | Préparer, soumettre et traiter une demande d'achat | Magasinier |
   | Approuver ou rejeter une demande d'achat | Responsable |
-  | Valider la remise en service | Responsable |
+  | Valider la remise en service, qui fixe la fin de l'arrêt machine | Responsable |
   | Gérer les fenêtres de production | Responsable |
   | Arbitrer un conflit de synchronisation ou un écart de stock | Responsable |
   | Dispenser d'une pièce jointe obligatoire | Responsable |
   | Lister et révoquer un appareil | Administrateur |
 
+- Pour STK-05, la séparation proposée confie la soumission et l'approbation à deux personnes distinctes lorsqu'elles sont disponibles. Si aucune autre personne habilitée sur le site n'est disponible pour assurer cette séparation, y compris en cas d'absence temporaire, une personne qui cumule les rôles de magasinier et de responsable maintenance peut approuver sa propre demande. Elle indique le motif de l'indisponibilité, conservé dans l'historique d'audit de la demande. Cette règle requiert un ticket `cdc-change` approuvé avant d'être intégrée au CDC ou implémentée.
 - Alternatives écartées : attribution à plusieurs rôles par défaut (droits trop larges) ; nouveaux rôles (hors CDC).
 - Conséquences : la matrice reçoit ces lignes après acceptation ; R32 vérifie chaque refus. Un cumul de rôles explicite reste possible.
 - Condition de réexamen : organisation de terrain différente.
