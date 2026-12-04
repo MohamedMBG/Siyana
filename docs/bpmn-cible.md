@@ -78,7 +78,7 @@ flowchart TB
 
 Un retour motivé (G7) ramène le rapport à T7. La branche stock est réévaluée à la synchronisation suivante ; G9 attend l'approbation de la dernière version du rapport et l'absence de consommation à valider ou à arbitrer. Le passage par `AttentePiece` et l'interruption sont des transitions contrôlées par le serveur (INT-05) : hors ligne, la déclaration reste locale jusqu'à T9.
 
-Le planning ne précise pas le traitement d'une consommation encore à valider quand un OT est interrompu (E4) ; ce point est à trancher avec D-01 ([#110](https://github.com/MohamedMBG/Siyana/issues/110)).
+Quand un OT est interrompu (E4), une consommation encore à valider suit le circuit normal du magasinier ; seule une consommation validée entre dans le coût (ADR-002).
 
 ## 2. Éléments
 
@@ -87,27 +87,27 @@ Le planning ne précise pas le traitement d'une consommation encore à valider q
 | E1 | Événement de début | INT-01 | R01 |
 | T1, T3 | Tâche utilisateur | INT-01, INT-02 | R01 |
 | T2, G1 | Tâche utilisateur, passerelle exclusive | INT-02 | R01 |
-| T4 | Tâche utilisateur | PAN-01, D-02, [#116](https://github.com/MohamedMBG/Siyana/issues/116) | R33 |
+| T4 | Tâche utilisateur | PAN-01, ADR-003 | R33 |
 | T5 | Tâche utilisateur | INT-03, INT-04 | R02 |
 | T6 | Tâche utilisateur | SYN-01, MOB-01 | R02, R40 |
 | T7, T8 | Tâche utilisateur | INT-05, INT-06, MOB-02 à MOB-04 | R04, R19, R26 |
-| G2, I1, G3 | Passerelle exclusive, événement intermédiaire, passerelle exclusive | INT-05, état `AttentePiece`, [#101](https://github.com/MohamedMBG/Siyana/issues/101) | R03 |
+| G2, I1, G3 | Passerelle exclusive, événement intermédiaire, passerelle exclusive | INT-05, état `AttentePiece`, ADR-009 | R03 |
 | I2, T9 | Événement intermédiaire, tâche utilisateur | MOB-05, SYN-06 | R05, R09, R12 |
 | T10, G4 | Tâche de service, passerelle exclusive | SYN-02, NFR-SEC-01 | R05 à R07, R32 |
-| T12 | Tâche utilisateur | SYN-04, MOB-06, [#111](https://github.com/MohamedMBG/Siyana/issues/111) | R07, R10 |
+| T12 | Tâche utilisateur | SYN-04, MOB-06, ADR-011 | R07, R10 |
 | G5, G9 | Passerelle parallèle | INT-07 | R27 |
 | T13, G7 | Tâche utilisateur, passerelle exclusive | INT-07, INT-08 | R27, R28 |
-| G6, T14, G8 | Passerelle exclusive, tâche utilisateur, passerelle exclusive | STK-03, STK-04, [#100](https://github.com/MohamedMBG/Siyana/issues/100) | R08, R36 |
+| G6, T14, G8 | Passerelle exclusive, tâche utilisateur, passerelle exclusive | STK-03, STK-04, ADR-008 | R08, R36 |
 | T15 | Tâche utilisateur | STK-04 | R08, R27 |
 | G10, T16, T17 | Passerelle exclusive, tâches utilisateur | INT-07, SYN-06 | R27 |
 | E2, E3 | Événement de fin | INT-02, INT-07 | R01, R27 |
-| E4 | Événement de fin | INT-05, D-01, [#110](https://github.com/MohamedMBG/Siyana/issues/110) | R03 |
+| E4 | Événement de fin | INT-05, ADR-002 | R03 |
 
 ## 3. Hors du flux principal
 
 | Processus | Déclencheur | Déroulement | Exigences |
 |---|---|---|---|
-| Remise en service | Machine de nouveau disponible | Événement enregistré à tout moment après T4, avant ou sans clôture ; il arrête l'intervalle d'arrêt. Le rôle est à confirmer (#111) | PAN-02, R33 |
+| Remise en service | Machine de nouveau disponible | Événement enregistré à tout moment après T4, avant ou sans clôture ; il arrête l'intervalle d'arrêt. Le responsable la valide (ADR-011) | PAN-02, R33 |
 | Annulation avant exécution | Décision du responsable | De `Nouveau` ou `Planifie` vers `Annule`, avec motif | INT-05, R03 |
 | Préventif | Échéance ou seuil | Siyana crée l'occurrence et l'OT sans doublon, puis le flux reprend à T5 pour dater et affecter | PRE-01 à PRE-04, R15, R35 |
 | Réapprovisionnement | Seuil de stock | Alerte, puis demande en brouillon, soumise, approuvée ou rejetée, traitée | STK-05, R24 |
