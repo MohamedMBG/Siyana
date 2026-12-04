@@ -68,6 +68,7 @@ Siyana doit permettre à une PME de connaître ses équipements, organiser sa ma
 | Arbitrer un conflit de synchronisation ou un écart de stock | Selon rôle cumulé | Oui | Non | Non | Non | Non |
 | Dispenser d'une pièce jointe obligatoire | Selon rôle cumulé | Oui | Non | Non | Non | Non |
 | Lister et révoquer un appareil | Oui | Non | Non | Non | Non | Non |
+| Modifier le taux horaire de référence | Oui | Non | Non | Non | Non | Non |
 
 Le rôle administrateur technique n'accorde pas automatiquement les droits métier. Pour une petite équipe, un utilisateur peut cumuler des rôles explicitement attribués. Toutes les autorisations sont contrôlées dans l'API, y compris sur les téléchargements et les endpoints de synchronisation. Les droits sont aussi limités aux sites autorisés.
 
@@ -142,22 +143,22 @@ Difficultés supposées : signalement redit plusieurs fois, historique dispersé
 
 | ID | Priorité | Travail | Critère d'acceptation |
 |---|---|---|---|
-| INT-01 | P0 | DI : équipement, symptôme, gravité, arrêt éventuel et photo | L'opérateur retrouve ses demandes et leur décision |
+| INT-01 | P0 | DI créée en ligne : équipement, symptôme, gravité et présence d'un arrêt obligatoires, heure de l'arrêt le cas échéant, photo facultative | Une DI incomplète est refusée ; l'opérateur retrouve ses demandes, leur état, la décision, son auteur et son motif |
 | INT-02 | P0 | Acceptation/rejet motivé | La décision conserve responsable et motif |
 | INT-03 | P0 | OT correctif/préventif, priorité et échéance | Un OT préventif peut exister sans DI |
 | INT-04 | P0 | Planification et affectation | Le technicien reçoit l'OT à sa prochaine synchronisation |
 | INT-05 | P0 | Transitions d'états autorisées | Une transition interdite est refusée côté serveur |
 | INT-06 | P0 | Checklist, diagnostic, actions et temps ; les pièces utilisées (STK-03, STK-04) et les photos (MOB-04, SYN-06) se rattachent au même rapport | Le rapport reste modifiable localement avant envoi |
-| INT-07 | P0 | Vérification et clôture | Clôture impossible tant qu'un problème bloquant de stock ou rapport subsiste |
+| INT-07 | P0 | Vérification et clôture | Clôture impossible tant qu'un problème bloquant de stock ou rapport subsiste ; une correction après clôture, motivée par le responsable, crée une version et un audit, laisse l'OT `Cloture` et recalcule les agrégats |
 | INT-08 | P1 | Réouverture contrôlée | Le responsable renvoie un OT terminé en cours avec motif audité |
 
 ### D. Préventif
 
 | ID | Priorité | Travail | Critère d'acceptation |
 |---|---|---|---|
-| PRE-01 | P1 | Plan calendrier avec fréquence, date d'ancrage et checklist | Une échéance produit un OT et conserve sa référence de plan |
-| PRE-02 | P1 | Compteur cumulatif et relevés manuels | Un relevé inférieur au précédent est signalé, pas accepté silencieusement |
-| PRE-03 | P1 | Plan par compteur et seuil | Franchir un seuil déclenche un OT sans doublon |
+| PRE-01 | P1 | Plan calendrier avec fréquence, date d'ancrage et checklist | Une échéance produit un OT, ou se rattache à l'OT du plan déjà ouvert, et conserve sa référence de plan |
+| PRE-02 | P1 | Compteur cumulatif et relevés manuels | Un relevé inférieur au précédent est signalé, pas accepté silencieusement ; un relevé saisi hors ligne garde sa date observée et le serveur le contrôle à la synchronisation (ADR-014) |
+| PRE-03 | P1 | Plan par compteur et seuil | Franchir un seuil déclenche un OT sans doublon, ou se rattache à l'OT du plan déjà ouvert |
 | PRE-04 | P0 | Génération idempotente, reprise après interruption | Deux exécutions du job ne créent qu'une occurrence |
 | PRE-05 | P1 | Vue des échéances et retards | Une règle désactivée cesse de produire de nouveaux OT |
 
@@ -165,10 +166,10 @@ Difficultés supposées : signalement redit plusieurs fois, historique dispersé
 
 | ID | Priorité | Travail | Critère d'acceptation |
 |---|---|---|---|
-| STK-01 | P1 | Pièce, unité, référence, prix et seuil | Les quantités et les unités incompatibles sont refusées |
-| STK-02 | P0 | Entrée, sortie, retour et ajustement motivé | Chaque mouvement a un auteur et une référence |
+| STK-01 | P1 | Pièce, unité, référence, prix et seuil | Les quantités et les unités incompatibles sont refusées, de même qu'une quantité de plus de 3 décimales ou un prix de plus de 2 décimales (ADR-016) |
+| STK-02 | P0 | Entrée, sortie, retour et ajustement motivé | Chaque mouvement a un auteur et une référence ; son montant est arrondi une fois au centime (`HALF_UP`) et conservé |
 | STK-03 | P0 | Consommation liée à un OT | Une répétition réseau ne retire pas deux fois la quantité |
-| STK-04 | P0 | Gestion des consommations hors ligne | Une pénurie conserve la déclaration et crée un cas à arbitrer |
+| STK-04 | P0 | Gestion des consommations hors ligne | Une pénurie, ou une quantité remise différente de la déclaration, conserve la déclaration et crée un cas à arbitrer |
 | STK-05 | P1 | Alerte seuil et demande d'achat | La demande passe par brouillon, soumise, approuvée/rejetée puis traitée |
 | STK-06 | P0 | Annulation/correction par contre-mouvement | Un mouvement validé n'est pas effacé de l'historique |
 
@@ -189,7 +190,7 @@ Difficultés supposées : signalement redit plusieurs fois, historique dispersé
 | ID | Priorité | Travail | Critère d'acceptation |
 |---|---|---|---|
 | PIL-01 | P1 | MTBF, MTTR et disponibilités | Les résultats correspondent au jeu de référence décrit en section 10 |
-| PIL-02 | P1 | Coûts par équipement et période | Les coûts historiques restent stables si un tarif courant change |
+| PIL-02 | P1 | Coûts par équipement et période | Les coûts historiques restent stables si un tarif courant change ; les totaux additionnent les montants conservés de chaque mouvement et de chaque temps validé |
 | PIL-03 | P1 | OT en retard, taux de préventif et seuils stock | Chaque carte affiche sa période et son périmètre |
 | PIL-04 | P1 | CSV et rapport imprimable en PDF depuis le navigateur | L'export respecte les filtres et droits de la vue |
 | IA-01 | P1 | Générateur de données synthétiques et extraction de variables | Deux générations avec la même graine sont reproductibles |
@@ -199,7 +200,7 @@ Difficultés supposées : signalement redit plusieurs fois, historique dispersé
 
 | ID | Priorité | Travail | Critère d'acceptation |
 |---|---|---|---|
-| PAN-01 | P0 | Épisode de panne : début validé, lié à la DI et aux OT | Plusieurs OT rattachés au même épisode comptent une seule panne |
+| PAN-01 | P0 | Épisode de panne : début validé par le responsable à l'acceptation de la DI, heure déclarée modifiable avec motif audité ; une DI est liée à zéro ou un épisode, un épisode regroupe les DI et les OT d'un même arrêt | Plusieurs DI ou OT rattachés au même épisode comptent une seule panne |
 | PAN-02 | P0 | Remise en service enregistrée séparément de la clôture de l'OT | La remise en service arrête l'arrêt machine ; la clôture de l'OT plus tard ne modifie pas les durées |
 | PAN-03 | P1 | Fenêtres de production et arrêts planifiés par site ou équipement | Sans calendrier, les indicateurs affichent « données insuffisantes » |
 | PAN-04 | P1 | Sessions de réparation active et intervalles d'arrêt | Deux techniciens simultanés ne doublent pas la durée de réparation de la machine, les arrêts qui se chevauchent sont dédupliqués |
@@ -226,7 +227,7 @@ Difficultés supposées : signalement redit plusieurs fois, historique dispersé
 | NFR-OPS-01 | P0 | Déploiement reproductible par Docker Compose | Une installation depuis un dépôt propre démarre avec migrations et données de démonstration |
 | NFR-OPS-02 | P0 | Sauvegarde et restauration de la base et des fichiers | Objectifs proposés : perte maximale de 24 h, reprise en moins de 4 h, à confirmer ; restauration prouvée |
 | NFR-UX-01 | P1 | États vide, chargement, hors ligne et erreur ; couleur toujours doublée d'un texte ou d'une icône ; actions fréquentes à une main | Chaque écran critique expose ces états |
-| NFR-DATA-01 | P0 | Données de démonstration fictives ou anonymisées, marquées comme telles | Aucune donnée personnelle réelle dans le dépôt ni dans les jeux de démonstration |
+| NFR-DATA-01 | P0 | Données de démonstration fictives uniquement, marquées comme telles (ADR-007) | Aucune donnée personnelle réelle dans le dépôt ni dans les jeux de démonstration |
 | NFR-QUAL-01 | P0 | Git, revues, tests, Docker et CI conformes à AGENTS.md | Reconstruction depuis un dépôt propre, CI verte, aucune dette connue fusionnée |
 
 ## 8. Règles métier et processus
@@ -253,7 +254,7 @@ stateDiagram-v2
     Annule --> [*]
 ```
 
-« Affecté » est un attribut et un événement, pas un état supplémentaire. Un OT est planifié lorsque l'affectation et la date sont définies. L'annulation est autorisée avant la première exécution. Après démarrage, l'abandon d'un OT passe par une transition d'interruption réservée au responsable, avec motif obligatoire : les travaux, temps et consommations déjà saisis sont conservés et leurs coûts restent comptés, la décision est tracée plutôt qu'une suppression (proposition D-01, à valider au CDC).
+« Affecté » est un attribut et un événement, pas un état supplémentaire. Un OT est planifié lorsque l'affectation et la date sont définies. Deux transitions mènent à `Annule`, réservées au responsable et motivées (ADR-002) : l'annulation depuis `Nouveau` ou `Planifie`, avant toute exécution, et l'interruption depuis `EnCours` ou `AttentePiece`. Après une interruption, les travaux, temps et consommations déjà saisis sont conservés et leurs coûts restent comptés ; la décision est tracée plutôt qu'une suppression. Une consommation encore à valider suit le circuit normal du magasinier ; seule une consommation validée entre dans le coût.
 
 Règles à appliquer côté serveur :
 
@@ -262,14 +263,14 @@ Règles à appliquer côté serveur :
 - Une machine peut avoir plusieurs OT sans créer plusieurs pannes pour le même arrêt.
 - Un rapport contient les champs nécessaires à son type d'intervention. Les temps ne peuvent être négatifs ni se chevaucher pour un même technicien.
 - Le temps humain, le temps de réparation de la machine et le temps d'arrêt restent trois notions séparées.
-- Les corrections après clôture sont motivées, versionnées et auditées. Elles entraînent un recalcul traçable des agrégats.
+- Les corrections après clôture relèvent d'INT-07 et restent distinctes de la réouverture : le responsable corrige avec motif, une version et un audit sont créés, l'OT reste `Cloture` et les agrégats sont recalculés de façon traçable. Une quantité se corrige par contre-mouvement (ADR-013).
 - Priorité critique ne signifie pas automatiquement arrêt de production. Ce fait doit être déclaré séparément.
 
 ### Préventif
 
 Pour le PFA, proposer des intervalles simples en jours et des compteurs cumulatifs d'heures ou de cycles. La règle calendrier reste ancrée à ses échéances prévues. Une occurrence a une clé unique `(plan_id, due_date)` ou `(plan_id, threshold_value)`.
 
-Si une même règle accumule plusieurs échéances manquées, créer un OT de rattrapage listant les occurrences concernées et consigner celles couvertes. Si un OT du plan est déjà ouvert, rattacher l'échéance à cet OT suivant la règle validée au CDC. Un saut de compteur de 950 à 1 250 sur un intervalle de 100 doit être traité explicitement, pas créer une quantité incontrôlée d'OT.
+Si une même règle accumule plusieurs échéances manquées, créer un OT de rattrapage listant les occurrences concernées et consigner celles couvertes. Si un OT du plan est déjà ouvert, l'occurrence est rattachée à cet OT sans créer de second OT ; un OT peut couvrir plusieurs occurrences, et chaque occurrence garde sa clé unique et la référence de l'OT qui la couvre (ADR-004). Un saut de compteur de 950 à 1 250 sur un intervalle de 100 doit être traité explicitement, pas créer une quantité incontrôlée d'OT.
 
 Le compteur peut être relevé hors ligne. Les relevés sont conservés individuellement avec leur date observée et leur réception serveur. Une valeur rétrograde, une remise à zéro ou un remplacement de compteur demande une correction autorisée. Le job ne déclenche pas une échéance sur un relevé rejeté.
 
@@ -277,9 +278,9 @@ Le compteur peut être relevé hors ligne. Les relevés sont conservés individu
 
 Le solde validé est calculé à partir de mouvements traçables, éventuellement avec un solde matérialisé mis à jour dans la même transaction. Les contrôles de disponibilité utilisent un verrou ou une mise à jour conditionnelle pour éviter deux sorties concurrentes sur le même stock.
 
-Le technicien peut déclarer une utilisation hors ligne mais ne peut garantir la disponibilité globale depuis son téléphone. Une déclaration crée une consommation **à valider**. Le magasinier la valide en ligne si le stock le permet ; sinon elle passe en **à arbitrer**. Le rapport est conservé, le stock validé reste inchangé, et un écart potentiel est visible. La régularisation se fait par réception, correction justifiée ou modification de la déclaration. La clôture attend la résolution. Cela couvre explicitement la limite d'une saisie physique faite sans connexion.
+Le technicien peut déclarer une utilisation hors ligne mais ne peut garantir la disponibilité globale depuis son téléphone. Une déclaration crée une consommation **à valider**. Une sortie destinée à un OT passe par la validation de cette consommation, qui produit un seul mouvement lié (ADR-008). Le magasinier valide en ligne la quantité réellement remise si le stock le permet ; sinon, ou si cette quantité diffère de la déclaration, la consommation passe en **à arbitrer** et le responsable décide avec motif. Deux déclarations de la même pièce restent distinctes. Le rapport est conservé, le stock validé reste inchangé, et un écart potentiel est visible. La régularisation se fait par réception, correction justifiée ou modification de la déclaration. La clôture attend la résolution. Cela couvre explicitement la limite d'une saisie physique faite sans connexion.
 
-Pour le PFA, retenir un prix unitaire de référence copié dans chaque mouvement validé. Ce choix est plus simple qu'une valorisation FIFO ou comptable complète. Le taux horaire est également copié dans les lignes de temps validées. Les retours et corrections ont leur effet signé sur le coût.
+Pour le PFA, retenir un prix unitaire de référence copié dans chaque mouvement validé. Ce choix est plus simple qu'une valorisation FIFO ou comptable complète. Le taux horaire de référence, unique et exprimé en MAD, est modifié par l'administrateur dans les paramètres métier, avec audit ; il est copié dans chaque ligne de temps validée et sa modification ne change pas l'historique (ADR-012). Les retours et corrections ont leur effet signé sur le coût. Les quantités ont au plus 3 décimales, les temps sont en minutes entières, les prix, taux et montants sont en MAD à 2 décimales ; une saisie plus précise est refusée. Le montant de chaque mouvement ou temps validé est arrondi une fois (`HALF_UP`) et conservé ; les totaux additionnent ces montants et un contre-mouvement reprend l'opposé exact du montant conservé (ADR-016).
 
 ## 9. Mode hors ligne
 
@@ -321,7 +322,7 @@ Le compte authentifié détermine l'auteur et les droits ; le serveur ne fait pa
 
 Les commandes d'un même OT restent séquentielles. Les commandes de création précèdent celles de leurs enfants. Une commande non encore envoyée peut recevoir la version issue de l'acquittement de sa dépendance ; après le premier envoi, son contenu et sa version sont figés pour les reprises. Si une commande de l'OT est en conflit, ses dépendantes attendent ; les autres OT peuvent continuer.
 
-Prévoir une rétention des identifiants d'opérations supérieure à la durée maximale hors ligne et à la période de reprise : pour le pilote, proposer 90 jours de journal pour une utilisation hors ligne supportée de 7 jours. Un client trop ancien passe par une procédure de resynchronisation contrôlée qui conserve ses brouillons. Il ne renvoie pas automatiquement tout son historique avec de nouveaux identifiants.
+Prévoir une rétention des identifiants d'opérations supérieure à la durée maximale hors ligne et à la période de reprise : pour le pilote, 90 jours de journal pour une utilisation hors ligne supportée de 7 jours depuis la dernière validation en ligne (ADR-005). Un client trop ancien passe par une procédure de resynchronisation contrôlée qui conserve ses brouillons. Il ne renvoie pas automatiquement tout son historique avec de nouveaux identifiants.
 
 ### 9.5 Téléchargement des changements
 
@@ -365,11 +366,11 @@ La présence de Wi-Fi ne prouve pas que l'API est accessible. Gérer timeouts, r
 
 Une photo suit les états `LOCAL`, `PENDING`, `UPLOADING`, `UPLOADED`, `FAILED`. L'API vérifie propriétaire, type réel, taille et empreinte. L'upload est idempotent par identifiant de pièce jointe. Pour la V1, une coupure reprend le fichier entier avec le même identifiant ; aucun protocole de transfert par blocs n'est nécessaire au volume prévu.
 
-Proposition à confirmer : compression JPEG à environ 1 600 px sur le grand côté, limite serveur de 5 Mo par image et 5 photos par rapport. Les documents techniques suivent une limite distincte. Une photo en attente apparaît aussi sur le web comme telle. La clôture attend les pièces jointes annoncées comme obligatoires, ou une dispense motivée du responsable. Une photo n'est effacée localement qu'après confirmation de stockage serveur et application de la politique de conservation.
+Les photos sont compressées en JPEG à environ 1 600 px sur le grand côté, avec une limite de 5 Mo par image et de 5 photos par rapport, contrôlée sur le mobile et sur le serveur (ADR-006). Les documents techniques suivent une limite distincte, fixée avec EQ-04. Une photo en attente apparaît aussi sur le web comme telle. La clôture attend les pièces jointes annoncées comme obligatoires, ou une dispense motivée du responsable. Une photo n'est effacée localement qu'après confirmation de stockage serveur et application de la politique de conservation.
 
 ### 9.9 Sessions hors ligne et protection locale
 
-La première connexion et la récupération des droits exigent le réseau. Ensuite, le technicien peut retrouver son espace local sur son appareil autorisé, selon une fenêtre hors ligne convenue, par exemple 7 jours depuis la dernière validation en ligne. Ce déverrouillage local ne transforme pas un JWT expiré en autorisation serveur.
+La première connexion et la récupération des droits exigent le réseau. Ensuite, le technicien peut retrouver son espace local sur son appareil autorisé, pendant une fenêtre hors ligne de 7 jours depuis la dernière validation en ligne (ADR-005). Ce déverrouillage local ne transforme pas un JWT expiré en autorisation serveur.
 
 Protéger les jetons par le stockage sécurisé du système, isoler la base et les photos par compte et activer le verrouillage du téléphone. Le pilote utilise le stockage privé de l'application ; si la PME exige un chiffrement applicatif au repos, valider en S3 une solution SQLite chiffrée compatible. Ne pas annoncer une base chiffrée sans l'avoir effectivement mise en œuvre et testée.
 
@@ -433,7 +434,7 @@ Ajouter à ce jeu un arrêt chevauchant, un épisode encore ouvert, une période
 - Limitation des tentatives de connexion, validation des entrées, messages d'erreur contrôlés et journaux sans mots de passe ni jetons.
 - Fichiers privés, contrôle du contenu, taille limitée, nom de stockage généré, absence d'exécution et autorisation avant téléchargement.
 - Secrets hors du dépôt, fournis par configuration d'environnement et mécanisme de secrets CI.
-- Audits des actions sensibles et conservation limitée des données personnelles. Utiliser des personnes fictives et des documents anonymisés pour la soutenance. Si des données réelles étaient utilisées, vérifier d'abord les obligations légales applicables (décision D-09).
+- Audits des actions sensibles et conservation limitée des données personnelles. Utiliser uniquement des personnes et des documents fictifs, y compris pour la soutenance (ADR-007). Des données réelles demanderaient une vérification légale préalable et un changement du CDC.
 - Chaîne d'approvisionnement : versions et fichiers de verrouillage figés, dépendances et secrets analysés à chaque PR, mises à jour revues comme du code, toute nouvelle dépendance justifiée par un ADR.
 
 ## 12. Volumétrie et performance

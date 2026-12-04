@@ -48,7 +48,7 @@ Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, ac
 | D-06 Politique de l'établissement sur l'usage d'outils génératifs | Encadrant | G1 |
 | D-07 Licence du code et visibilité du dépôt | Développeurs A et B | G1 |
 | D-08 Langue de l'interface (français par défaut) | Terrain ou encadrant | G1 |
-| Périmètre, capacité ou calendrier ([estimation](estimation-backlog.md) : 604 h pour une limite de 360 h) | Encadrant, avec les développeurs A et B | G1, avant tout code |
+| Périmètre, capacité ou calendrier ([estimation](estimation-backlog.md) : 609 h pour une limite de 360 h) | Encadrant, avec les développeurs A et B | G1, avant tout code |
 
 ## Entrées
 

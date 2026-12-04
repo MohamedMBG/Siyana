@@ -16,6 +16,7 @@ erDiagram
     EQUIPMENT ||--o{ INTERVENTION_REQUESTS : concerne
     USERS ||--o{ INTERVENTION_REQUESTS : soumet
     EQUIPMENT ||--o{ FAILURE_EPISODES : subit
+    FAILURE_EPISODES |o--o{ INTERVENTION_REQUESTS : regroupe
     INTERVENTION_REQUESTS |o--o{ WORK_ORDERS : "origine facultative"
     FAILURE_EPISODES |o--o{ WORK_ORDERS : "rattachement facultatif"
     FAILURE_EPISODES ||--o{ DOWNTIME_INTERVALS : comporte
@@ -36,18 +37,18 @@ erDiagram
     PARTS ||--o{ STOCK_BALANCES : solde
     PARTS ||--o{ STOCK_MOVEMENTS : mouvement
     PARTS ||--o{ PART_CONSUMPTIONS : declaree
-    PART_CONSUMPTIONS |o--o{ STOCK_MOVEMENTS : "validation, voir ticket 100"
+    PART_CONSUMPTIONS |o--o| STOCK_MOVEMENTS : validation
     PURCHASE_REQUESTS ||--o{ PURCHASE_REQUEST_ITEMS : contient
     PARTS ||--o{ PURCHASE_REQUEST_ITEMS : demandee
     ANOMALY_RUNS ||--o{ ANOMALY_SCORES : produit
     EQUIPMENT ||--o{ ANOMALY_SCORES : concerne
 ```
 
-`failure_episodes` est directement relié à la DI d'origine dans `intervention_requests` (PAN-01). Selon la proposition D-02, le responsable valide le début de la panne à l'acceptation de la DI, avant la création du premier OT. La cardinalité du lien DI–épisode reste à confirmer.
+Une DI est liée à zéro ou un épisode de panne, et un épisode peut regrouper plusieurs DI d'un même arrêt ; le lien facultatif est porté par `intervention_requests` (PAN-01, ADR-003). Le responsable valide le début de la panne à l'acceptation de la DI, avant la création du premier OT ; l'heure déclarée reste modifiable avec un motif audité.
 
 Chaque rapport regroupe ses temps, ses résultats de checklist, ses consommations et ses photos (INT-06). Ces éléments se rattachent à l'OT par le rapport. La relation dessinée pour `attachments` concerne uniquement les photos du rapport. Les autres rattachements de `attachments` et ceux de `audit_events` restent hors du schéma.
 
-Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03). Le lien entre consommation et mouvement dépend de #100. `operating_windows` se rattache à un site ou à un équipement (PAN-03).
+Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou lorsque l'OT du plan est déjà ouvert (ADR-004). Une consommation validée produit au plus un mouvement de stock lié (ADR-008). `operating_windows` se rattache à un site ou à un équipement (PAN-03).
 
 ## 2. Tables métier
 
@@ -56,8 +57,8 @@ Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03)
 | Identité | `users`, `roles`, `user_roles`, `user_sites`, `refresh_sessions` | Compte actif, mot de passe haché, périmètre, session révocable |
 | Structure | `sites`, `production_lines`, `equipment` | Code unique par PME, site, ligne, criticité, état, archivage |
 | Documents | `attachments` | UUID, propriétaire métier (rapport pour une photo d'intervention), chemin privé, taille, MIME, empreinte, état d'envoi |
-| Signalement | `intervention_requests` | Équipement, symptôme, auteur, décision, motif, dates |
-| Pannes | `failure_episodes`, `downtime_intervals`, `operating_windows`, `repair_sessions` | DI d'origine, début de panne, remise en service, fenêtre de production, réparation active |
+| Signalement | `intervention_requests` | Équipement, symptôme, gravité, arrêt et son heure, auteur, état, décision, motif, dates |
+| Pannes | `failure_episodes`, `downtime_intervals`, `operating_windows`, `repair_sessions` | DI regroupées, début de panne validé, remise en service, fenêtre de production, réparation active |
 | Intervention | `work_orders`, `work_order_status_history` | DI facultative, épisode facultatif, type, priorité, affectation, dates, version |
 | Exécution | `work_reports`, `time_entries`, `checklist_results` | Diagnostic, actions, auteur, durée humaine, taux copié, version, rapport lié aux temps et aux résultats de checklist |
 | Préventif | `preventive_plans`, `checklist_items`, `preventive_occurrences` | Équipement, calendrier/compteur, intervalle, occurrence unique, OT lié |
@@ -90,7 +91,7 @@ Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03)
 - Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.
 - Utiliser `version` pour les entités éditables et `created_at`, `updated_at` côté serveur. Conserver séparément `observed_at` pour la date métier issue du téléphone.
 - Stocker les dates serveur en UTC et afficher le fuseau du site, initialement `Africa/Casablanca`. Ne pas coder un décalage fixe.
-- Utiliser `NUMERIC` et `BigDecimal` pour quantités et coûts, avec règles d'arrondi définies. Conserver MAD comme devise du pilote.
+- Utiliser `NUMERIC` et `BigDecimal` pour quantités et coûts, avec la règle d'arrondi d'ADR-016. Conserver MAD comme devise du pilote.
 - Définir les clés étrangères et unicités en base, notamment celles des occurrences préventives et des opérations idempotentes.
 - Archiver les référentiels utilisés. Conserver les tombstones nécessaires à la suppression des copies mobiles.
 - Indexer les accès réellement utilisés : OT par technicien/état, équipement par site/code, épisodes par équipement/date et journal de sync par révision.
@@ -99,9 +100,6 @@ Plusieurs occurrences peuvent être couvertes par un même OT (rattrapage, D-03)
 
 | Point | Référence |
 |---|---|
-| Cardinalité entre consommation et mouvement | #100 |
-| Cardinalité entre DI et épisode de panne | PAN-01, D-02, [ticket #116](https://github.com/MohamedMBG/Siyana/issues/116) |
-| Règle d'arrondi des quantités et des coûts | Planning, section 8, [ticket #117](https://github.com/MohamedMBG/Siyana/issues/117) |
-| Entité portant le taux horaire courant | PIL-02, [ticket #112](https://github.com/MohamedMBG/Siyana/issues/112) |
+| Entité portant le taux horaire de référence défini par ADR-012 | PIL-02 |
 | Entité « magasin » : un magasin par site, sans table dédiée | Planning, sections 1 et 8 |
 | Rattachement de `operating_windows` à un site ou à un équipement | PAN-03 |
