@@ -31,14 +31,14 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-008 | Rapprochement d'une sortie magasin et d'une déclaration (#100) | proposée | 2026-11-30 |
 | ADR-009 | Attente d'un créneau de production (#101) | proposée | 2026-11-30 |
 | ADR-010 | Champs et suivi d'une DI (#102) | proposée | 2026-11-30 |
-| ADR-011 | Droits absents de la matrice (#111) | proposée | 2026-11-30 |
+| ADR-011 | Droits absents de la matrice (#111) | acceptée | 2026-11-30 |
 | ADR-012 | Origine du taux horaire (#112) | proposée | 2026-11-30 |
 | ADR-013 | Corrections après clôture (#113) | proposée | 2026-11-30 |
 | ADR-014 | Relevé de compteur hors ligne (#114) | proposée | 2026-11-30 |
 | ADR-015 | Passage de R37 par étapes (#115) | proposée | 2026-11-30 |
 | ADR-016 | Arrondi des quantités et des coûts (#117) | proposée | 2026-11-30 |
 
-Les entrées ADR-002 à ADR-016 sont des propositions : aucune règle du CDC, de la matrice des droits ou du modèle de données ne change avant leur acceptation. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
+Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune règle du CDC, de la matrice des droits ou du modèle de données ne change avant leur acceptation. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
 ## Décisions planifiées
 
@@ -167,8 +167,8 @@ Les entrées ADR-002 à ADR-016 sont des propositions : aucune règle du CDC, de
 
 ### ADR-011 — Droits absents de la matrice (#111)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B (approbation en revue de PR)
 - Exigences concernées : SOC-02, SOC-06, PRE-01, PRE-02, PRE-03, PRE-05, STK-04, STK-05, PAN-02, PAN-03, SYN-02, INT-07, NFR-SEC-01, R32
 - Contexte : la matrice du CDC (section 3) n'attribue pas les actions ci-dessous.
 - Décision : attribuer les droits suivants, limités aux sites autorisés.
@@ -187,9 +187,9 @@ Les entrées ADR-002 à ADR-016 sont des propositions : aucune règle du CDC, de
   | Dispenser d'une pièce jointe obligatoire | Responsable |
   | Lister et révoquer un appareil | Administrateur |
 
-- Pour STK-05, la séparation proposée confie la soumission et l'approbation à deux personnes distinctes lorsqu'elles sont disponibles. Si aucune autre personne habilitée sur le site n'est disponible pour assurer cette séparation, y compris en cas d'absence temporaire, une personne qui cumule les rôles de magasinier et de responsable maintenance peut approuver sa propre demande. Elle indique le motif de l'indisponibilité, conservé dans l'historique d'audit de la demande. Cette règle requiert un ticket `cdc-change` approuvé avant d'être intégrée au CDC ou implémentée.
+- Pour STK-05, la séparation confie la soumission et l'approbation à deux personnes distinctes lorsqu'elles sont disponibles. Si aucune autre personne habilitée sur le site n'est disponible pour assurer cette séparation, y compris en cas d'absence temporaire, une personne qui cumule les rôles de magasinier et de responsable maintenance peut approuver sa propre demande. Elle indique le motif de l'indisponibilité, conservé dans l'historique d'audit de la demande. Cette règle est intégrée au CDC par le ticket `cdc-change` [#126](https://github.com/MohamedMBG/Siyana/issues/126).
 - Alternatives écartées : attribution à plusieurs rôles par défaut (droits trop larges) ; nouveaux rôles (hors CDC).
-- Conséquences : la matrice reçoit ces lignes après acceptation ; R32 vérifie chaque refus. Un cumul de rôles explicite reste possible.
+- Conséquences : la matrice du CDC (section 3) et du planning (section 4) contient ces lignes ; R32 vérifie chaque refus. Un cumul de rôles explicite reste possible.
 - Condition de réexamen : organisation de terrain différente.
 
 ### ADR-012 — Origine du taux horaire (#112)

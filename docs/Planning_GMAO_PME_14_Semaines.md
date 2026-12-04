@@ -165,8 +165,21 @@ Ces points étaient implicites ou dispersés dans le texte. Chacun reçoit une d
 | Valider mouvements de stock | Selon rôle cumulé | Lecture/arbitrage | Déclarer utilisation | Non | Oui | Lecture |
 | Clôturer un OT | Selon rôle cumulé | Oui | Non | Non | Non | Non |
 | Consulter indicateurs et coûts | Selon rôle cumulé | Oui | Historique autorisé | Non | Vue stock | Oui |
+| Gérer les plans préventifs (créer, modifier, désactiver) | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Saisir un relevé de compteur | Selon rôle cumulé | Oui | Équipements de ses OT affectés | Non | Non | Non |
+| Autoriser une correction de compteur | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Consulter échéances et retards préventifs | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Préparer, soumettre et traiter une demande d'achat | Selon rôle cumulé | Non | Non | Non | Oui | Non |
+| Approuver ou rejeter une demande d'achat | Selon rôle cumulé | Oui, hors sa propre demande sauf exception | Non | Non | Non | Non |
+| Valider la remise en service (fin de l'arrêt) | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Gérer les fenêtres de production | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Arbitrer un conflit de synchronisation ou un écart de stock | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Dispenser d'une pièce jointe obligatoire | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Lister et révoquer un appareil | Oui | Non | Non | Non | Non | Non |
 
 Le rôle administrateur technique n'accorde pas automatiquement les droits métier. Pour une petite équipe, un utilisateur peut cumuler des rôles explicitement attribués. Toutes les autorisations sont contrôlées dans l'API, y compris sur les téléchargements et les endpoints de synchronisation. Les droits sont aussi limités aux sites autorisés.
+
+Une demande d'achat est soumise et approuvée par deux personnes distinctes. Si aucune autre personne habilitée sur le site n'est disponible, y compris en cas d'absence temporaire, une personne qui cumule les rôles de magasinier et de responsable maintenance peut approuver sa propre demande ; elle indique le motif de l'indisponibilité, conservé dans l'historique d'audit de la demande ([ADR-011](decisions.md), [#126](https://github.com/MohamedMBG/Siyana/issues/126)).
 
 ## 5. Backlog fonctionnel et critères d'acceptation
 
