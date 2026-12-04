@@ -137,20 +137,20 @@ Dès sa validation, le CDC est versionné par une étiquette Git (`cdc-v1.0`) et
 
 ### Décisions ouvertes à trancher
 
-Ces points étaient implicites ou dispersés dans le texte. Chacun reçoit une décision enregistrée (ADR) avant son échéance ; la proposition est la valeur retenue par défaut tant qu'aucune décision n'est prise.
+Ces points étaient implicites ou dispersés dans le texte. Chacun reçoit une décision enregistrée (ADR) avant son échéance ; la proposition est la valeur retenue par défaut tant qu'aucune décision n'est prise. Une décision tranchée cite son ADR.
 
 | ID | Décision | Proposition par défaut | Échéance |
 |---|---|---|---|
-| D-01 | Sortie d'un OT démarré qui ne sera pas terminé | Transition `EnCours` ou `AttentePiece` vers `Annule`, réservée au responsable, avec motif ; temps, travaux et consommations conservés (section 6) | G1 |
-| D-02 | Qui valide le début d'un épisode de panne | Le responsable, à l'acceptation de la DI ; heure déclarée par l'opérateur, modifiable avec motif audité | G1 |
-| D-03 | Échéance préventive alors qu'un OT du plan est déjà ouvert | Rattacher l'échéance à l'OT ouvert (section 6) | G1 |
+| D-01 | Sortie d'un OT démarré qui ne sera pas terminé | Décidé (ADR-002) : transition `EnCours` ou `AttentePiece` vers `Annule`, réservée au responsable, avec motif ; temps, travaux et consommations conservés (section 6) | G1 |
+| D-02 | Qui valide le début d'un épisode de panne | Décidé (ADR-003) : le responsable, à l'acceptation de la DI ; heure déclarée par l'opérateur, modifiable avec motif audité | G1 |
+| D-03 | Échéance préventive alors qu'un OT du plan est déjà ouvert | Décidé (ADR-004) : rattacher l'échéance à l'OT ouvert (section 6) | G1 |
 | D-04 | Chiffrement de la base locale | Stockage privé de l'application par défaut ; chiffrement seulement si la PME l'exige, solution validée au sprint 2 | G2 |
-| D-05 | Fenêtre hors ligne et rétention du journal de synchronisation | 7 jours hors ligne, 90 jours de journal | G1 |
+| D-05 | Fenêtre hors ligne et rétention du journal de synchronisation | Décidé (ADR-005) : 7 jours hors ligne, 90 jours de journal | G1 |
 | D-06 | Politique de l'établissement sur l'usage d'outils d'IA générative et sur leur déclaration dans le rapport | À demander à l'encadrant ; la déclaration éventuelle est rédigée par les développeurs | G1 |
 | D-07 | Licence du code et visibilité du dépôt | À choisir avant d'ajouter des dépendances dont la licence pourrait contraindre ce choix | G1 |
 | D-08 | Langue de l'interface | Français ; l'arabe n'est ajouté que si le terrain l'exige, par changement de périmètre | G1 |
-| D-09 | Données personnelles | Données fictives pour le PFA ; si des données réelles sont utilisées, vérifier les obligations légales applicables, notamment la loi marocaine 09-08 et la CNDP | G1 |
-| D-10 | Limites des photos et des documents (1 600 px, 5 Mo, 5 par rapport) | Valeurs de la section 9.8 | G1 |
+| D-09 | Données personnelles | Décidé (ADR-007) : données fictives uniquement, marquées comme telles ; des données réelles demanderaient de vérifier les obligations légales applicables, notamment la loi marocaine 09-08 et la CNDP | G1 |
+| D-10 | Limites des photos et des documents (1 600 px, 5 Mo, 5 par rapport) | Décidé (ADR-006) : valeurs de la section 9.8 ; la limite des documents techniques est fixée avec EQ-04 | G1 |
 
 ## 4. Acteurs et droits
 
@@ -988,7 +988,7 @@ Le planning exprime une charge en heures, pas une facture. Les licences et servi
 | Dette technique accumulée sous la pression du calendrier | Instabilité et réécriture tardive | Dette zéro (AGENTS.md §3), portes qualité bloquantes, réduction du périmètre plutôt que de la qualité, aucun défaut bloquant à la clôture d'un sprint | A + B |
 | Code produit avec l'aide d'agents IA non compris ou non vérifié | Défauts cachés, perte de maîtrise | Le développeur auteur explique chaque ligne, relecture humaine obligatoire, tests traçables, contrôle automatique des conventions | A + B |
 | Relecteur indisponible (équipe de deux) | PR bloquées, intégration tardive | Délai de revue d'un jour ouvré, PR petites, signalement au point quotidien, exception limitée aux blocages de démonstration avec revue sous 24 h | A + B |
-| Règles de l'établissement sur l'usage d'outils d'IA ou sur les données personnelles non connues | Remise en cause du rapport ou du jeu de données | Décisions D-06 et D-09 à obtenir de l'encadrant avant la porte G1 | A |
+| Règles de l'établissement sur l'usage d'outils d'IA ou sur les données personnelles non connues | Remise en cause du rapport ou du jeu de données | Décision D-06 à obtenir de l'encadrant avant la porte G1 ; D-09 tranchée par ADR-007 (données fictives) | A |
 | Démo sans réseau ou serveur indisponible | Soutenance interrompue | Version locale Docker, APK préparé, données figées et vidéo de secours | B |
 | Sauvegarde inutilisable | Perte d'historique et pièces jointes | Restauration réelle base + fichiers avant livraison | A |
 

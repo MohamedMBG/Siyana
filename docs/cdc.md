@@ -5,9 +5,9 @@
 | Version | 0.1 |
 | Statut | **Projet, non validé.** La base provisoire reste le [planning](Planning_GMAO_PME_14_Semaines.md), sections 5 et 6, jusqu'à l'étiquette `cdc-v1.0` (porte G1) |
 | Origine | Reprise du planning 2.0 du 14 novembre 2026, sections 2 à 6, 7 (volumétrie), 9, 10, 15 (performance) et 16 (sécurité) |
-| Relecture | Développeurs A et B, puis encadrant : non réalisée |
+| Relecture | Développeurs A et B : décisions du registre acceptées hors GitHub le 4 décembre 2026 ; encadrant : non réalisée |
 
-Les sections 3 et 7 à 12 reprennent le texte du planning ; seuls les titres et les renvois de section changent. Aucune règle n'y est ajoutée. Les manques et contradictions relevés pendant la reprise sont listés en section 14 et ne sont pas tranchés ici.
+Les sections 3 et 7 à 12 reprennent le texte du planning ; seuls les titres et les renvois de section changent. Aucune règle n'y est ajoutée. Les manques et contradictions relevés pendant la reprise sont listés en section 14, avec l'ADR qui les tranche.
 
 ## 1. Problème et objectif
 
@@ -460,40 +460,40 @@ Pour chaque exigence de la section 7, le plan de tests (`docs/test-plan.md`) ind
 
 ### 14.1 Décisions D-01 à D-10
 
-Ces points restent ouverts jusqu'à l'enregistrement de la décision dans le [registre des décisions](decisions.md). Les propositions servent à la discussion avant l'échéance indiquée.
+Une décision tranchée cite son ADR dans le [registre des décisions](decisions.md). Les autres restent ouvertes jusqu'à l'échéance indiquée.
 
 | ID | Décision | Proposition | Échéance |
 |---|---|---|---|
-| D-01 | Sortie d'un OT démarré qui ne sera pas terminé | Transition `EnCours` ou `AttentePiece` vers `Annule`, réservée au responsable, avec motif ; temps, travaux et consommations conservés (section 8) | G1 |
-| D-02 | Qui valide le début d'un épisode de panne | Le responsable, à l'acceptation de la DI ; heure déclarée par l'opérateur, modifiable avec motif audité | G1 |
-| D-03 | Échéance préventive alors qu'un OT du plan est déjà ouvert | Rattacher l'échéance à l'OT ouvert (section 8) | G1 |
+| D-01 | Sortie d'un OT démarré qui ne sera pas terminé | Décidé (ADR-002) : transition `EnCours` ou `AttentePiece` vers `Annule`, réservée au responsable, avec motif ; temps, travaux et consommations conservés (section 8) | G1 |
+| D-02 | Qui valide le début d'un épisode de panne | Décidé (ADR-003) : le responsable, à l'acceptation de la DI ; heure déclarée par l'opérateur, modifiable avec motif audité | G1 |
+| D-03 | Échéance préventive alors qu'un OT du plan est déjà ouvert | Décidé (ADR-004) : rattacher l'échéance à l'OT ouvert (section 8) | G1 |
 | D-04 | Chiffrement de la base locale | Stockage privé de l'application par défaut ; chiffrement seulement si la PME l'exige, solution validée au sprint 2 | G2 |
-| D-05 | Fenêtre hors ligne et rétention du journal de synchronisation | 7 jours hors ligne, 90 jours de journal | G1 |
+| D-05 | Fenêtre hors ligne et rétention du journal de synchronisation | Décidé (ADR-005) : 7 jours hors ligne, 90 jours de journal | G1 |
 | D-06 | Politique de l'établissement sur l'usage d'outils d'IA générative et sur leur déclaration dans le rapport | À demander à l'encadrant ; la déclaration éventuelle est rédigée par les développeurs | G1 |
 | D-07 | Licence du code et visibilité du dépôt | À choisir avant d'ajouter des dépendances dont la licence pourrait contraindre ce choix | G1 |
 | D-08 | Langue de l'interface | Français ; l'arabe n'est ajouté que si le terrain l'exige, par changement de périmètre | G1 |
-| D-09 | Données personnelles | Données fictives pour le PFA ; si des données réelles sont utilisées, vérifier les obligations légales applicables, notamment la loi marocaine 09-08 et la CNDP | G1 |
-| D-10 | Limites des photos et des documents (1 600 px, 5 Mo, 5 par rapport) | Valeurs de la section 9.8 | G1 |
+| D-09 | Données personnelles | Décidé (ADR-007) : données fictives uniquement, marquées comme telles ; des données réelles demanderaient de vérifier les obligations légales applicables, notamment la loi marocaine 09-08 et la CNDP | G1 |
+| D-10 | Limites des photos et des documents (1 600 px, 5 Mo, 5 par rapport) | Décidé (ADR-006) : valeurs de la section 9.8 ; la limite des documents techniques est fixée avec EQ-04 | G1 |
 
 ### 14.2 Questions déjà ouvertes
 
 | Ticket | Sujet | Exigences |
 |---|---|---|
-| #100 | Rapprochement d'une sortie magasin et d'une déclaration hors ligne | STK-02, STK-03, STK-04, INT-07 |
-| #101 | Attente d'un créneau de production | INT-05, INT-06, PAN-02, PAN-04 |
-| #102 | Champs de la DI, suivi par l'opérateur, création hors ligne | INT-01, INT-02, INT-04 |
-| #115 | Couverture de R37 à G3 et prérequis de stock et de clôture | SOC-03, SOC-05, INT-07, STK-06 |
-| #116 | Cardinalité entre DI et épisode de panne | PAN-01 |
-| #117 | Arrondi des quantités et des coûts | STK-01, STK-02, PIL-02 |
+| #100 | Rapprochement d'une sortie magasin et d'une déclaration hors ligne, tranché par ADR-008 | STK-02, STK-03, STK-04, INT-07 |
+| #101 | Attente d'un créneau de production, tranchée par ADR-009 | INT-05, INT-06, PAN-02, PAN-04 |
+| #102 | Champs de la DI, suivi par l'opérateur, création hors ligne, tranchés par ADR-010 | INT-01, INT-02, INT-04 |
+| #115 | Couverture de R37 à G3 et prérequis de stock et de clôture, tranchés par ADR-015 | SOC-03, SOC-05, INT-07, STK-06 |
+| #116 | Cardinalité entre DI et épisode de panne, tranchée par ADR-003 | PAN-01 |
+| #117 | Arrondi des quantités et des coûts, tranché par ADR-016 | STK-01, STK-02, PIL-02 |
 
 ### 14.3 Manques et contradictions à trancher
 
-Les questions restent ouvertes jusqu'à l'enregistrement de la décision dans le [registre des décisions](decisions.md).
+Chaque question est tranchée par l'ADR indiqué, enregistré dans le [registre des décisions](decisions.md).
 
 | Réf. | Constat | Sections | Question à trancher | Ticket |
 |---|---|---|---|---|
-| M1 | « L'annulation est autorisée avant la première exécution », alors que le diagramme prévoit une interruption après démarrage | 8, D-01 | Retenir D-01 et reformuler la phrase ? | [#110](https://github.com/MohamedMBG/Siyana/issues/110) |
+| M1 | « L'annulation est autorisée avant la première exécution », alors que le diagramme prévoit une interruption après démarrage | 8, D-01 | Tranché par ADR-002 | [#110](https://github.com/MohamedMBG/Siyana/issues/110) |
 | M2 | La matrice des droits n'a pas de ligne pour : plans préventifs, relevés de compteur, approbation d'une demande d'achat, remise en service, fenêtres de production, arbitrage des conflits, dispense de pièce jointe, révocation d'appareil | 3 | Tranché par ADR-011 | [#111](https://github.com/MohamedMBG/Siyana/issues/111) |
-| M3 | Aucune exigence ne porte la saisie du taux horaire, nécessaire à PIL-02 | 7, 8 | Où et par qui est-il défini ? | [#112](https://github.com/MohamedMBG/Siyana/issues/112) |
-| M4 | Les corrections après clôture sont une règle de la section 8 sans identifiant | 8 | Rattacher à INT-07 ou INT-08, ou créer un identifiant par changement du CDC ? | [#113](https://github.com/MohamedMBG/Siyana/issues/113) |
-| M5 | Le relevé de compteur hors ligne est permis en 9.1 mais absent de MOB-04 | 7, 9.1 | L'inclure dans PRE-02, dans MOB-04, ou le retirer de 9.1 ? | [#114](https://github.com/MohamedMBG/Siyana/issues/114) |
+| M3 | Aucune exigence ne porte la saisie du taux horaire, nécessaire à PIL-02 | 7, 8 | Tranché par ADR-012 | [#112](https://github.com/MohamedMBG/Siyana/issues/112) |
+| M4 | Les corrections après clôture sont une règle de la section 8 sans identifiant | 8 | Tranché par ADR-013 | [#113](https://github.com/MohamedMBG/Siyana/issues/113) |
+| M5 | Le relevé de compteur hors ligne est permis en 9.1 mais absent de MOB-04 | 7, 9.1 | Tranché par ADR-014 | [#114](https://github.com/MohamedMBG/Siyana/issues/114) |

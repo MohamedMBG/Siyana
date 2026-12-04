@@ -21,24 +21,24 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 
 | ADR | Titre | Statut | Date |
 |---|---|---|---|
-| ADR-001 | Analyse des secrets en CI avec gitleaks | proposée | 2026-11-14 |
-| ADR-002 | Abandon d'un OT démarré (D-01, #110) | proposée | 2026-11-30 |
-| ADR-003 | Début et rattachement d'un épisode de panne (D-02, #116) | proposée | 2026-11-30 |
-| ADR-004 | Échéance préventive avec un OT du plan déjà ouvert (D-03) | proposée | 2026-11-30 |
-| ADR-005 | Fenêtre hors ligne et rétention du journal (D-05) | proposée | 2026-11-30 |
-| ADR-006 | Limites des photos (D-10) | proposée | 2026-11-30 |
-| ADR-007 | Données fictives (D-09) | proposée | 2026-11-30 |
-| ADR-008 | Rapprochement d'une sortie magasin et d'une déclaration (#100) | proposée | 2026-11-30 |
-| ADR-009 | Attente d'un créneau de production (#101) | proposée | 2026-11-30 |
-| ADR-010 | Champs et suivi d'une DI (#102) | proposée | 2026-11-30 |
+| ADR-001 | Analyse des secrets en CI avec gitleaks | acceptée | 2026-11-14 |
+| ADR-002 | Abandon d'un OT démarré (D-01, #110) | acceptée | 2026-11-30 |
+| ADR-003 | Début et rattachement d'un épisode de panne (D-02, #116) | acceptée | 2026-11-30 |
+| ADR-004 | Échéance préventive avec un OT du plan déjà ouvert (D-03) | acceptée | 2026-11-30 |
+| ADR-005 | Fenêtre hors ligne et rétention du journal (D-05) | acceptée | 2026-11-30 |
+| ADR-006 | Limites des photos (D-10) | acceptée | 2026-11-30 |
+| ADR-007 | Données fictives (D-09) | acceptée | 2026-11-30 |
+| ADR-008 | Rapprochement d'une sortie magasin et d'une déclaration (#100) | acceptée | 2026-11-30 |
+| ADR-009 | Attente d'un créneau de production (#101) | acceptée | 2026-11-30 |
+| ADR-010 | Champs et suivi d'une DI (#102) | acceptée | 2026-11-30 |
 | ADR-011 | Droits absents de la matrice (#111) | acceptée | 2026-11-30 |
-| ADR-012 | Origine du taux horaire (#112) | proposée | 2026-11-30 |
-| ADR-013 | Corrections après clôture (#113) | proposée | 2026-11-30 |
-| ADR-014 | Relevé de compteur hors ligne (#114) | proposée | 2026-11-30 |
-| ADR-015 | Passage de R37 par étapes (#115) | proposée | 2026-11-30 |
-| ADR-016 | Arrondi des quantités et des coûts (#117) | proposée | 2026-11-30 |
+| ADR-012 | Origine du taux horaire (#112) | acceptée | 2026-11-30 |
+| ADR-013 | Corrections après clôture (#113) | acceptée | 2026-11-30 |
+| ADR-014 | Relevé de compteur hors ligne (#114) | acceptée | 2026-11-30 |
+| ADR-015 | Passage de R37 par étapes (#115) | acceptée | 2026-11-30 |
+| ADR-016 | Arrondi des quantités et des coûts (#117) | acceptée | 2026-11-30 |
 
-Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune règle du CDC, de la matrice des droits ou du modèle de données ne change avant leur acceptation. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
+Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
 ## Décisions planifiées
 
@@ -54,8 +54,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-001 — Analyse des secrets en CI avec gitleaks
 - Date : 2026-11-14
-- Statut : proposée
-- Décideurs : développeurs A et B (approbation en revue de PR)
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : NFR-SEC-03, NFR-QUAL-01
 - Contexte : NFR-SEC-03 exige qu'un secret ajouté au dépôt fasse échouer la CI. Le dépôt est public : tout secret commité est immédiatement exposé. Aucun code applicatif n'existe encore, donc seule l'analyse des secrets peut être mise en place ; l'analyse des dépendances viendra avec les premiers manifestes.
 - Décision : exécuter gitleaks 8.30.1 (licence MIT, projet maintenu, archive Linux x64 de 8,2 Mo) dans le workflow `secret-scan`, sur les commits de chaque PR vers `main`. Le binaire est téléchargé depuis la publication officielle et vérifié par sa somme SHA-256 épinglée avant exécution. Les secrets détectés sont masqués dans les journaux. Le job `secret-scan` est ajouté aux contrôles obligatoires de `main`.
@@ -68,8 +68,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-002 — Abandon d'un OT démarré (D-01, #110)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : INT-05, R03
 - Contexte : le planning (section 6) autorise l'annulation avant la première exécution et prévoit une interruption après démarrage, sans nommer deux transitions distinctes.
 - Décision : distinguer deux transitions vers `Annule`, réservées au responsable et motivées : l'annulation depuis `Nouveau` ou `Planifie`, et l'interruption depuis `EnCours` ou `AttentePiece`. Après une interruption, travaux, temps et consommations restent conservés et comptés. Une consommation encore à valider suit le circuit normal du magasinier ; seule une consommation validée entre dans le coût.
@@ -79,8 +79,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-003 — Début et rattachement d'un épisode de panne (D-02, #116)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : PAN-01, INT-02, R33
 - Contexte : le début d'un épisode doit être validé ; la cardinalité entre DI et épisode n'est pas fixée.
 - Décision : le responsable valide le début à l'acceptation de la DI ; l'heure déclarée est modifiable avec un motif audité. Une DI est liée à zéro ou un épisode ; un épisode peut regrouper plusieurs DI d'un même arrêt. Un nouvel arrêt indépendant demande une nouvelle DI.
@@ -90,8 +90,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-004 — Échéance préventive avec un OT du plan déjà ouvert (D-03)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : PRE-01, PRE-03, PRE-04, R15
 - Contexte : une échéance peut survenir alors qu'un OT du même plan est ouvert.
 - Décision : rattacher l'occurrence à l'OT ouvert, sans créer de second OT ; un OT peut couvrir plusieurs occurrences.
@@ -101,8 +101,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-005 — Fenêtre hors ligne et rétention du journal (D-05)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : SYN-03, SYN-05, MOB-05, R23
 - Contexte : la durée hors ligne supportée borne la rétention du journal et des identifiants d'opérations.
 - Décision : 7 jours hors ligne depuis la dernière validation en ligne et 90 jours de rétention ; au-delà, resynchronisation contrôlée.
@@ -112,8 +112,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-006 — Limites des photos (D-10)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : MOB-04, SYN-06, R09, R19
 - Contexte : les photos différées consomment stockage et réseau.
 - Décision : JPEG d'environ 1 600 px sur le grand côté, 5 Mo par image au serveur et 5 photos par rapport. Les documents techniques suivent une limite distincte, à fixer avec EQ-04.
@@ -123,8 +123,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-007 — Données fictives (D-09)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : NFR-DATA-01
 - Contexte : le dépôt est public et aucun terrain réel n'est documenté.
 - Décision : utiliser uniquement des données fictives, marquées comme telles.
@@ -134,8 +134,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-008 — Rapprochement d'une sortie magasin et d'une déclaration (#100)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : STK-02, STK-03, STK-04, INT-07, R08, R27
 - Contexte : une pièce remise au technicien peut être saisie par le magasin et par le mobile.
 - Décision : une sortie destinée à un OT passe par la validation de la consommation déclarée, qui produit un seul mouvement lié. Le magasinier valide la quantité réellement remise ; si elle diffère de la déclaration, la consommation passe à arbitrer et le responsable décide avec motif. Deux déclarations de la même pièce restent distinctes.
@@ -145,8 +145,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-009 — Attente d'un créneau de production (#101)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : INT-05, INT-06, PAN-02, PAN-04
 - Contexte : le cycle prévoit `AttentePiece`, pas l'attente d'un créneau.
 - Décision : ne pas créer d'état ; le technicien l'indique dans les actions du rapport. Cette attente n'ouvre jamais de session de réparation active.
@@ -156,8 +156,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-010 — Champs et suivi d'une DI (#102)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : INT-01, INT-02, R01
 - Contexte : les champs obligatoires et les informations visibles par l'opérateur ne sont pas fixés.
 - Décision : équipement, symptôme, gravité et présence d'un arrêt sont obligatoires, avec l'heure en cas d'arrêt ; la photo est facultative. L'opérateur voit l'état de ses DI, la décision, son auteur et son motif. La création hors ligne d'une DI reste hors périmètre.
@@ -168,7 +168,7 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 ### ADR-011 — Droits absents de la matrice (#111)
 - Date : 2026-11-30
 - Statut : acceptée
-- Décideurs : développeurs A et B (approbation en revue de PR)
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : SOC-02, SOC-06, PRE-01, PRE-02, PRE-03, PRE-05, STK-04, STK-05, PAN-02, PAN-03, SYN-02, INT-07, NFR-SEC-01, R32
 - Contexte : la matrice du CDC (section 3) n'attribue pas les actions ci-dessous.
 - Décision : attribuer les droits suivants, limités aux sites autorisés.
@@ -194,8 +194,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-012 — Origine du taux horaire (#112)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : PIL-02, R17
 - Contexte : un taux est copié dans chaque temps validé, sans source définie.
 - Décision : un taux de référence unique en MAD, modifié par l'administrateur dans les paramètres métier, avec audit. Il est copié à la validation et ne modifie pas l'historique.
@@ -205,8 +205,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-013 — Corrections après clôture (#113)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : INT-07, INT-08, PIL-02, STK-06
 - Contexte : la règle de la section 6 du planning n'a pas d'identifiant ; INT-08 concerne un OT `Termine`.
 - Décision : rattacher la correction à INT-07, distincte de la réouverture. Le responsable corrige avec motif ; une version et un audit sont créés, l'OT reste `Cloture` et les agrégats sont recalculés. Une quantité se corrige par contre-mouvement.
@@ -216,8 +216,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-014 — Relevé de compteur hors ligne (#114)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : PRE-02, MOB-04, R20
 - Contexte : la section 9.1 du planning permet le relevé hors ligne, MOB-04 ne le cite pas.
 - Décision : le rattacher à PRE-02. La déclaration locale garde sa date observée et le serveur la contrôle ; un relevé rejeté ne déclenche rien.
@@ -227,8 +227,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-015 — Passage de R37 par étapes (#115)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : SOC-03, SOC-05, STK-06, INT-07, R37
 - Contexte : R37 est demandé à G3, alors que STK-06 relève du sprint 4 et INT-07 du sprint 5.
 - Décision : vérifier création et affectation à G3, correction de stock à G4 et clôture à G5, puis rejouer R37 complet à G5. L'ordre de livraison ne change pas.
@@ -238,8 +238,8 @@ Les entrées ADR-002 à ADR-016, sauf ADR-011, sont des propositions : aucune r�
 
 ### ADR-016 — Arrondi des quantités et des coûts (#117)
 - Date : 2026-11-30
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à recueillir
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-04
 - Exigences concernées : STK-01, STK-02, PIL-02, R17, R36
 - Contexte : le planning demande un arrondi défini, sans précision ni étape de calcul.
 - Décision : quantités à 3 décimales au plus, temps en minutes entières, prix, taux et montants en MAD à 2 décimales. Une saisie plus précise est refusée. Le montant de chaque mouvement ou temps validé est arrondi une fois (`HALF_UP`) et conservé ; les totaux additionnent ces montants. Un contre-mouvement reprend l'opposé exact du montant conservé.
