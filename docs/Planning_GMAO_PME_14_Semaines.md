@@ -89,7 +89,7 @@ L'ordre détaillé avance une première tranche de synchronisation vers S3–S4 
 
 ### Extensions après le PFA
 
-Notifications FCM, Metabase, iOS, fournisseurs et bons de commande complets, facturation, gestion de plusieurs entreprises clientes, IoT en temps réel et prédiction probabiliste de panne sont des extensions. Le support propose notamment FCM et Metabase dans sa stack ; leur utilité sera réévaluée après la couverture des exigences fonctionnelles. Le module de détection d'anomalies, lui, fait partie de la version complète.
+Notifications FCM, Metabase, iOS, fournisseurs et bons de commande complets, facturation, gestion de plusieurs entreprises clientes, IoT en temps réel, prédiction probabiliste de panne et intégration avec les logiciels existants de l'entreprise sont des extensions. Cette intégration comprend des clés d'API pour les appels de logiciels tiers et l'import de données de référence (équipements, pièces, sites) par fichier CSV ; elle ne prévoit pas de connexion directe à la base d'un autre logiciel. Le support propose notamment FCM et Metabase dans sa stack ; leur utilité sera réévaluée après la couverture des exigences fonctionnelles. Le module de détection d'anomalies, lui, fait partie de la version complète.
 
 ## 3. Étude de terrain et cahier des charges
 

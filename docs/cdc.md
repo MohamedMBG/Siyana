@@ -31,7 +31,7 @@ Siyana doit permettre à une PME de connaître ses équipements, organiser sa ma
 
 **Cadre retenu :** une PME, plusieurs sites possibles, un magasin par site ; application Android ; interface française ; coûts en MAD.
 
-**Exclusions (extensions après le PFA) :** notifications FCM, Metabase, iOS, fournisseurs et bons de commande complets, facturation, gestion de plusieurs entreprises clientes, IoT en temps réel et prédiction probabiliste de panne.
+**Exclusions (extensions après le PFA) :** notifications FCM, Metabase, iOS, fournisseurs et bons de commande complets, facturation, gestion de plusieurs entreprises clientes, IoT en temps réel, prédiction probabiliste de panne et intégration avec les logiciels existants de l'entreprise (clés d'API pour les appels de logiciels tiers, import CSV des données de référence).
 
 ### Scénario de réussite
 
