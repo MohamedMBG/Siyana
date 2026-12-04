@@ -220,7 +220,7 @@ Le rapprochement avec une sortie magasin dépend de [#100](https://github.com/Mo
 +----------------------------------------------------------------+
 ```
 
-Le bouton reflète le refus du serveur, il ne le remplace pas (R27). Le planning accorde la dispense motivée au responsable (section 9.8) ; son inscription dans la matrice des droits est suivie par [#111](https://github.com/MohamedMBG/Siyana/issues/111).
+Le bouton reflète le refus du serveur, il ne le remplace pas (R27). Le planning accorde la dispense motivée au responsable (section 9.8), comme l'inscrit la matrice des droits ([ADR-011](decisions.md)).
 
 ## 3. États des écrans critiques
 

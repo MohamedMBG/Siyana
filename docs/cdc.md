@@ -57,8 +57,21 @@ Siyana doit permettre à une PME de connaître ses équipements, organiser sa ma
 | Valider mouvements de stock | Selon rôle cumulé | Lecture/arbitrage | Déclarer utilisation | Non | Oui | Lecture |
 | Clôturer un OT | Selon rôle cumulé | Oui | Non | Non | Non | Non |
 | Consulter indicateurs et coûts | Selon rôle cumulé | Oui | Historique autorisé | Non | Vue stock | Oui |
+| Gérer les plans préventifs (créer, modifier, désactiver) | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Saisir un relevé de compteur | Selon rôle cumulé | Oui | Équipements de ses OT affectés | Non | Non | Non |
+| Autoriser une correction de compteur | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Consulter échéances et retards préventifs | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Préparer, soumettre et traiter une demande d'achat | Selon rôle cumulé | Non | Non | Non | Oui | Non |
+| Approuver ou rejeter une demande d'achat | Selon rôle cumulé | Oui, hors sa propre demande sauf exception | Non | Non | Non | Non |
+| Valider la remise en service (fin de l'arrêt) | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Gérer les fenêtres de production | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Arbitrer un conflit de synchronisation ou un écart de stock | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Dispenser d'une pièce jointe obligatoire | Selon rôle cumulé | Oui | Non | Non | Non | Non |
+| Lister et révoquer un appareil | Oui | Non | Non | Non | Non | Non |
 
 Le rôle administrateur technique n'accorde pas automatiquement les droits métier. Pour une petite équipe, un utilisateur peut cumuler des rôles explicitement attribués. Toutes les autorisations sont contrôlées dans l'API, y compris sur les téléchargements et les endpoints de synchronisation. Les droits sont aussi limités aux sites autorisés.
+
+Une demande d'achat est soumise et approuvée par deux personnes distinctes. Si aucune autre personne habilitée sur le site n'est disponible, y compris en cas d'absence temporaire, une personne qui cumule les rôles de magasinier et de responsable maintenance peut approuver sa propre demande ; elle indique le motif de l'indisponibilité, conservé dans l'historique d'audit de la demande ([ADR-011](decisions.md), [#126](https://github.com/MohamedMBG/Siyana/issues/126)).
 
 ## 4. Vocabulaire
 
@@ -479,7 +492,7 @@ Les questions restent ouvertes jusqu'à l'enregistrement de la décision dans le
 | Réf. | Constat | Sections | Question à trancher | Ticket |
 |---|---|---|---|---|
 | M1 | « L'annulation est autorisée avant la première exécution », alors que le diagramme prévoit une interruption après démarrage | 8, D-01 | Retenir D-01 et reformuler la phrase ? | [#110](https://github.com/MohamedMBG/Siyana/issues/110) |
-| M2 | La matrice des droits n'a pas de ligne pour : plans préventifs, relevés de compteur, approbation d'une demande d'achat, remise en service, fenêtres de production, arbitrage des conflits, dispense de pièce jointe, révocation d'appareil | 3 | Quel rôle pour chaque action ? | [#111](https://github.com/MohamedMBG/Siyana/issues/111) |
+| M2 | La matrice des droits n'a pas de ligne pour : plans préventifs, relevés de compteur, approbation d'une demande d'achat, remise en service, fenêtres de production, arbitrage des conflits, dispense de pièce jointe, révocation d'appareil | 3 | Tranché par ADR-011 | [#111](https://github.com/MohamedMBG/Siyana/issues/111) |
 | M3 | Aucune exigence ne porte la saisie du taux horaire, nécessaire à PIL-02 | 7, 8 | Où et par qui est-il défini ? | [#112](https://github.com/MohamedMBG/Siyana/issues/112) |
 | M4 | Les corrections après clôture sont une règle de la section 8 sans identifiant | 8 | Rattacher à INT-07 ou INT-08, ou créer un identifiant par changement du CDC ? | [#113](https://github.com/MohamedMBG/Siyana/issues/113) |
 | M5 | Le relevé de compteur hors ligne est permis en 9.1 mais absent de MOB-04 | 7, 9.1 | L'inclure dans PRE-02, dans MOB-04, ou le retirer de 9.1 ? | [#114](https://github.com/MohamedMBG/Siyana/issues/114) |
