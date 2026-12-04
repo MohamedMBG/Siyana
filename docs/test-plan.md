@@ -27,9 +27,9 @@
 |---|---|---|---|---|---|
 | SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | À écrire | Non exécuté |
 | SOC-02 | P0 | 3 | R03 (G3), R32 (G5) | À écrire | Non exécuté |
-| SOC-03 | P0 | 3 | R37 (G3) | À écrire | Non exécuté |
+| SOC-03 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
 | SOC-04 | P0 | 2 | R39 (G6) | À écrire | Non exécuté |
-| SOC-05 | P0 | 3 | R37 (G3) | À écrire | Non exécuté |
+| SOC-05 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
 | SOC-06 | P1 | 5 | R31 (G5) | À écrire | Non exécuté |
 | SOC-07 | P0 | 3 | R31 (G5) | À écrire | Non exécuté |
 | EQ-01 | P0 | 3 | R34 (G3) | À écrire | Non exécuté |
@@ -109,11 +109,11 @@ Après les vérifications de création et de scan, utiliser des équipements fic
 
 ### R35 — échéances et retards
 
-R35 vérifie la génération d'un OT puis l'arrêt de la génération après désactivation du plan. Pour couvrir également la vue PRE-05 à G4, compléter la recette en vérifiant l'affichage d'une échéance à venir et d'une échéance en retard. Les acteurs autorisés restent à confirmer dans le [ticket #111](https://github.com/MohamedMBG/Siyana/issues/111).
+R35 vérifie la génération d'un OT puis l'arrêt de la génération après désactivation du plan. Pour couvrir également la vue PRE-05 à G4, compléter la recette en vérifiant l'affichage d'une échéance à venir et d'une échéance en retard. Le responsable est le seul acteur autorisé (matrice des droits, ADR-011).
 
-### R37 — correction de stock et clôture à G3
+### R37 — passage par étapes
 
-Le planning (sections 14.3 et 15) demande R37 à G3. Le scénario comprend une correction de stock auditée, dont le contre-mouvement dépend de STK-06 (sprint 4), et une clôture auditée, dont les règles complètes relèvent de INT-07 (sprint 5). La validation de R37 complet à G3 reste à arbitrer dans le [ticket #115](https://github.com/MohamedMBG/Siyana/issues/115). Les options sont de limiter la recette de G3 aux opérations disponibles et d'exécuter les vérifications restantes aux portes de livraison de leurs prérequis, ou de déplacer ces prérequis au sprint 3.
+R37 est vérifié par étapes, sans changer l'ordre de livraison (ADR-015) : création et affectation à G3, correction de stock auditée à G4 avec STK-06, clôture auditée à G5 avec INT-07. Le scénario complet est rejoué à G5.
 
 ### Exigences livrées avant la porte de leur premier scénario
 
@@ -145,4 +145,4 @@ Recalcul manuel des résultats attendus de la section 10 du planning :
 | Pièces | 2 × 120 + 3 × 40 | 360 MAD |
 | Coût total | 2 400 + 360 | 2 760 MAD |
 
-Cas à ajouter au jeu avant PIL-01 : arrêt chevauchant, épisode ouvert, période sans panne, correction de mouvement.
+Cas à ajouter au jeu avant PIL-01 : arrêt chevauchant, épisode ouvert, période sans panne, correction de mouvement, montant à arrondir au centime (ADR-016).

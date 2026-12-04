@@ -23,9 +23,10 @@ flowchart LR
     DI(["Direction"]) --> U13["Consulter indicateurs et coûts"]
     RM --> U13
     AD(["Administrateur"]) --> U14["Gérer comptes, rôles, sites et appareils"]
-    PR(["Acteurs du préventif à confirmer"]) -.-> U15["Gérer les plans calendrier et compteur"]
-    PR -.-> U16["Saisir un relevé de compteur"]
-    PR -.-> U17["Consulter les échéances et retards"]
+    RM --> U15["Gérer les plans calendrier et compteur"]
+    RM --> U16["Saisir un relevé de compteur"]
+    TE --> U16
+    RM --> U17["Consulter les échéances et retards"]
     SI(["Siyana"]) --> U18["Générer les occurrences et les OT"]
 ```
 
@@ -50,7 +51,7 @@ flowchart LR
 | U17 Consulter les échéances et les retards | PRE-05 | R35 (vérification de la vue à ajouter) |
 | U18 Générer les occurrences et les OT sans doublon, y compris après une interruption | PRE-03, PRE-04 | R15, R35 |
 
-Le responsable peut renvoyer un OT terminé en cours avec un motif audité (U4, INT-08). Les droits d'arbitrage (U5), d'approbation des demandes d'achat (U12), de remise en service et d'accès aux actions préventives (U15 à U17) restent à confirmer avant G1 ([#111](https://github.com/MohamedMBG/Siyana/issues/111)). U18 est automatique.
+Le responsable peut renvoyer un OT terminé en cours avec un motif audité (U4, INT-08). Les droits d'arbitrage (U5), d'approbation des demandes d'achat (U12), de remise en service et d'accès aux actions préventives (U15 à U17) sont fixés par la matrice des droits (ADR-011) ; le technicien ne saisit un relevé que pour un équipement lié à un OT qui lui est affecté. U18 est automatique.
 
 ## 2. Processus cible (logigramme de travail)
 

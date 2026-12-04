@@ -7,7 +7,7 @@
 - Une ligne par exigence du [planning](Planning_GMAO_PME_14_Semaines.md), section 5. A et B suivent la répartition de la section 14.
 - Chaque valeur comprend code, tests automatisés et documentation. Elle exclut les cérémonies et la revue des PR, déjà déduites de la production nette.
 - Exclus : le sprint 1, le rapport, la soutenance, la documentation finale et les défauts. Le détail indique le sprint où l'exigence se termine. Le bilan par sprint impute chaque tranche au sprint qui la livre.
-- Les questions #100, #101 et #102 peuvent modifier ces valeurs.
+- ADR-013 et ADR-014 révisent INT-07 et PRE-02 ; les décisions ADR-008 à ADR-010 (#100 à #102) ne demandent pas de révision.
 
 ## 2. Capacité
 
@@ -24,10 +24,10 @@ Les 75 h d'équipe sont l'hypothèse moyenne du planning (§14.1). Le plafond in
 
 | Charge (h) | A | B | Équipe |
 |---|---:|---:|---:|
-| P0 | 244 | 174 | 418 |
-| P1 | 102 | 84 | 186 |
-| **Total** | **346** | **258** | **604** |
-| Écart aux plafonds de 190 h par développeur et de 360 h à G1 | +156 | +68 | +244 |
+| P0 | 246 | 175 | 421 |
+| P1 | 103 | 85 | 188 |
+| **Total** | **349** | **260** | **609** |
+| Écart aux plafonds de 190 h par développeur et de 360 h à G1 | +159 | +70 | +249 |
 
 La ventilation proposée ci-dessous reprend les travaux anticipés du planning (§14.3). Les heures avancées sont déduites du sprint de fin, sans changer le total de l'exigence. Les deux développeurs doivent réviser cette ventilation avant engagement.
 
@@ -45,13 +45,13 @@ La ventilation proposée ci-dessous reprend les travaux anticipés du planning (
 |---|---:|---:|---:|---:|---:|---:|
 | 2 | 45 | +7 | 36 | -2 | 81 | +6 |
 | 3 | 118 | +80 | 80 | +42 | 198 | +123 |
-| 4 | 60 | +22 | 50 | +12 | 110 | +35 |
-| 5 | 63 | +25 | 55 | +17 | 118 | +43 |
+| 4 | 61 | +23 | 51 | +13 | 112 | +37 |
+| 5 | 65 | +27 | 56 | +18 | 121 | +46 |
 | 6 | 60 | +22 | 37 | -1 | 97 | +22 |
 
 La proposition dépasse la limite de G1. Selon le planning, une réduction de périmètre acceptée par l'encadrant est alors nécessaire avant tout code. Les exigences P0 seules dépassent déjà 360 h : retirer tous les P1 ne suffirait pas.
 
-**Sensibilité.** Si l'estimation dépasse de 25 % la charge réelle, celle-ci vaut `604 / 1,25`, soit environ 483 h. Si l'estimation est inférieure de 25 % à la charge réelle, celle-ci vaut `604 / 0,75`, soit environ 805 h.
+**Sensibilité.** Si l'estimation dépasse de 25 % la charge réelle, celle-ci vaut `609 / 1,25`, soit environ 487 h. Si l'estimation est inférieure de 25 % à la charge réelle, celle-ci vaut `609 / 0,75`, soit environ 812 h.
 
 ## 4. Pistes à soumettre à l'encadrant
 
@@ -59,11 +59,11 @@ Les écarts ci-dessous sont la charge moins le plafond du scénario. Un écart p
 
 | Piste | Hypothèse chiffrée | Écart équipe à G1 (h) | Écart A au gel (h) | Écart B au gel (h) |
 |---|---|---:|---:|---:|
-| Renforcer la capacité au calendrier actuel | 70 h nettes par sprint sur le périmètre A et 56 h sur le périmètre B, renfort compris. Seuil G1 de 604,8 h sur six sprints et plafonds de 350 h et 280 h au gel. | -0,8 | -4 | -22 |
-| Prolonger le calendrier à capacité constante | 11 sprints après G1, dont 10 avant le gel et un de stabilisation. Seuil G1 de 660 h et plafonds de 380 h chacun au gel. | -56 | -34 | -122 |
-| Simplifier six P1 (SOC-06, EQ-04, PRE-03, STK-05, PIL-04, SYN-05) | Gain maximal en cas de retrait intégral de 34 h sur A et de 21 h sur B. | +189 | +122 | +47 |
-| Conserver les P0 seuls | 244 h sur A et 174 h sur B. | +58 | +54 | -16 |
-| Réduire les écrans web au parcours nécessaire | Gain à chiffrer par ticket. Il faut retirer au moins 244 h au total, dont au moins 156 h sur A et 68 h sur B, à répartition inchangée. | À chiffrer | À chiffrer | À chiffrer |
+| Renforcer la capacité au calendrier actuel | 70 h nettes par sprint sur le périmètre A et 56 h sur le périmètre B, renfort compris. Seuil G1 de 604,8 h sur six sprints et plafonds de 350 h et 280 h au gel. | +4,2 | -1 | -20 |
+| Prolonger le calendrier à capacité constante | 11 sprints après G1, dont 10 avant le gel et un de stabilisation. Seuil G1 de 660 h et plafonds de 380 h chacun au gel. | -51 | -31 | -120 |
+| Simplifier six P1 (SOC-06, EQ-04, PRE-03, STK-05, PIL-04, SYN-05) | Gain maximal en cas de retrait intégral de 34 h sur A et de 21 h sur B. | +194 | +125 | +49 |
+| Conserver les P0 seuls | 246 h sur A et 175 h sur B. | +61 | +56 | -15 |
+| Réduire les écrans web au parcours nécessaire | Gain à chiffrer par ticket. Il faut retirer au moins 249 h au total, dont au moins 159 h sur A et 70 h sur B, à répartition inchangée. | À chiffrer | À chiffrer | À chiffrer |
 
 Les scénarios de capacité et de calendrier demandent une nouvelle ventilation par sprint qui préserve les dépendances et les critères de recette. Les écarts cumulés ne suffisent pas à garantir le passage de chaque porte.
 
@@ -89,10 +89,10 @@ Les scénarios de capacité et de calendrier demandent une nouvelle ventilation 
 | INT-04 | P0 | 3 | 5 | 5 | 10 |
 | INT-05 | P0 | 3 | 8 | 2 | 10 |
 | INT-06 | P0 | 3 | 8 | 12 | 20 |
-| INT-07 | P0 | 5 | 6 | 4 | 10 |
+| INT-07 | P0 | 5 | 8 | 5 | 13 |
 | INT-08 | P1 | 5 | 3 | 2 | 5 |
 | PRE-01 | P1 | 3 | 6 | 5 | 11 |
-| PRE-02 | P1 | 4 | 5 | 4 | 9 |
+| PRE-02 | P1 | 4 | 6 | 5 | 11 |
 | PRE-03 | P1 | 4 | 6 | 2 | 8 |
 | PRE-04 | P0 | 3 | 8 | 0 | 8 |
 | PRE-05 | P1 | 4 | 2 | 4 | 6 |
@@ -137,13 +137,14 @@ Les scénarios de capacité et de calendrier demandent une nouvelle ventilation 
 
 ### Découpage proposé avant engagement
 
-Le plafond de 12 h porte sur l'ensemble d'un ticket. Les huit exigences qui le dépassent sont à découper selon les tranches suivantes. Avant engagement, chaque ticket doit préciser ses critères de recette, ses dépendances, son responsable et son relecteur, ainsi que son effet sur la synchronisation, les données hors ligne et les droits.
+Le plafond de 12 h porte sur l'ensemble d'un ticket. Les neuf exigences qui le dépassent sont à découper selon les tranches suivantes. Avant engagement, chaque ticket doit préciser ses critères de recette, ses dépendances, son responsable et son relecteur, ainsi que son effet sur la synchronisation, les données hors ligne et les droits.
 
 | Exigence | Tranches (heures par ticket) |
 |---|---|
 | SOC-01 | Session serveur, renouvellement et révocation (A, 12 h). Connexion et fin de session dans les clients (B, 6 h). |
 | SOC-03 | Gestion des sites, lignes, utilisateurs et affectations dans l'API (A, 8 h). Écrans d'administration associés (B, 5 h). |
 | INT-06 | Contrat et persistance du rapport, temps et checklist (A, 8 h). Saisie locale et édition du rapport avant envoi (B, 12 h). |
+| INT-07 | Contrôles bloquants, clôture et correction après clôture avec version, audit et recalcul dans l'API (A, 8 h). Écrans de vérification, de clôture et de correction (B, 5 h). |
 | MOB-03 | Persistance atomique du brouillon et de sa commande (B, 8 h). Relecture de la file et reprise du brouillon par l'écran après redémarrage (B, 6 h). |
 | MOB-04 | Intégration du parcours de saisie INT-06 sans appel réseau obligatoire et recette en mode avion (B, 8 h). Capture et conservation locale des photos associées au rapport (B, 6 h). |
 | IA-02 | Comparaison des modèles et vérification sur anomalies injectées (B, 10 h). Publication des scores et isolation du traitement (A, 4 h). Affichage des scores, de leur ancienneté et des limites (B, 6 h). |

@@ -132,7 +132,7 @@ Le message apparaît après la validation de la transaction SQLite. « Terminé 
 +----------------------------------+
 ```
 
-Pour un OT réaffecté, l'écran n'expose plus la fiche retirée ni la version serveur : il garde seulement la saisie locale et le motif (SYN-04). Le rôle qui arbitre reste à confirmer : [#111](https://github.com/MohamedMBG/Siyana/issues/111).
+Pour un OT réaffecté, l'écran n'expose plus la fiche retirée ni la version serveur : il garde seulement la saisie locale et le motif (SYN-04). Le responsable arbitre (matrice des droits, ADR-011).
 
 ## 2. Web : opérateur, responsable et magasinier
 
@@ -153,7 +153,7 @@ Pour un OT réaffecté, l'écran n'expose plus la fiche retirée ni la version s
 +----------------------------------------------------------------+
 ```
 
-Champs obligatoires, photo et informations visibles par l'opérateur : [#102](https://github.com/MohamedMBG/Siyana/issues/102).
+Équipement, symptôme, gravité et présence d'un arrêt sont obligatoires, avec l'heure en cas d'arrêt ; la photo est facultative. L'opérateur voit l'état de ses DI, la décision, son auteur et son motif (ADR-010).
 
 ### W2 — Décision du responsable (INT-02, PAN-01)
 
@@ -169,7 +169,7 @@ Champs obligatoires, photo et informations visibles par l'opérateur : [#102](ht
 +----------------------------------------------------------------+
 ```
 
-Validation du début : D-02. Rattachement à un épisode : [#116](https://github.com/MohamedMBG/Siyana/issues/116).
+Le responsable valide le début à l'acceptation de la DI ; une DI est liée à zéro ou un épisode, qui peut regrouper plusieurs DI d'un même arrêt (ADR-003).
 
 ### W3 — Planification et affectation (INT-03, INT-04)
 
@@ -198,7 +198,7 @@ Validation du début : D-02. Rattachement à un épisode : [#116](https://github
 +----------------------------------------------------------------+
 ```
 
-Le rapprochement avec une sortie magasin dépend de [#100](https://github.com/MohamedMBG/Siyana/issues/100).
+Une sortie destinée à l'OT passe par la validation de la consommation déclarée ; une quantité remise différente passe à arbitrer (ADR-008).
 
 ### W5 — Vérification et clôture (INT-07, INT-08)
 
