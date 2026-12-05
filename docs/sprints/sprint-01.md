@@ -37,7 +37,7 @@ Le 4 décembre 2026, les développeurs A et B ont accepté hors GitHub ADR-001 �
 | Critère | État | Preuve ou manque |
 |---|---|---|
 | CDC `cdc-v1.0` relu avec l'encadrant | Non atteint | Projet de CDC sur `main` ; relecture non tenue, étiquette absente |
-| Backlog estimé, au plus 80 % de la capacité | Non atteint | 604 h proposées pour une limite de 360 h ([estimation](../estimation-backlog.md)) ; réduction à accepter par l'encadrant avant tout code |
+| Backlog estimé, au plus 80 % de la capacité | Non atteint | 609 h proposées pour une limite de 360 h ([estimation](../estimation-backlog.md)) ; réduction à accepter par l'encadrant avant tout code |
 | D-01 à D-10 tranchées ou planifiées | Atteint | Six décisions tranchées par ADR, quatre planifiées dans le registre |
 | Protection de `main`, hook et modèles | Partiel | Règles, hook et modèles présents ; `secret-scan` n'est pas encore un contrôle obligatoire de `main` (ADR-001) |
 
