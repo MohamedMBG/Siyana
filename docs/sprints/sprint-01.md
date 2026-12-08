@@ -1,6 +1,6 @@
 # Journal du sprint 1 — cadrer (S1–S2)
 
-**État au 30 novembre 2026, mis à jour le 4 décembre 2026 : porte G1 non franchie.** Ce journal consigne seulement ce que le dépôt et GitHub permettent de vérifier.
+**Situation au 8 décembre 2026 — porte G1 ouverte.**
 
 ## Objectif
 
@@ -25,7 +25,7 @@ Les heures consommées et la réserve utilisée n'ont pas été consignées. La 
 
 - Les PR fusionnées au 4 décembre ([#1](https://github.com/MohamedMBG/Siyana/pull/1), [#2](https://github.com/MohamedMBG/Siyana/pull/2), [#103](https://github.com/MohamedMBG/Siyana/pull/103) à #109, #118 à #123, #125 et [#127](https://github.com/MohamedMBG/Siyana/pull/127)) n'ont pas d'approbation enregistrée de l'autre développeur sur GitHub. La protection de `main` date du 15 novembre : #1 a été fusionnée avant, et les suivantes l'ont été par la dérogation de règle du dépôt. Les deux développeurs les ont acceptées hors GitHub le 4 décembre 2026 ; l'historique GitHub reste sans revue.
 - `secret-scan` s'exécute sur les PR, mais n'est pas un contrôle obligatoire de `main`, contrairement à ce que propose ADR-001.
-- Aucun entretien réel n'est documenté ; le cadrage utilise une entreprise fictive.
+- L’équipe confirme qu’aucun entretien métier autorisé ni aucune diffusion du questionnaire n’ont eu lieu. Le modèle de la PME de conditionnement repose sur des hypothèses. La [demande de validation du cas fictif](../validation-terrain-g1.md) est prête à transmettre. Les tickets #4 et #5 restent en attente. Pour chacun, consigner soit la décision datée de l’encadrant acceptant l’alternative et la réalisation de ses conditions éventuelles, soit la preuve du travail terrain correspondant. Pour #4, cette preuve est une synthèse anonymisée de l’entretien. Pour #5, consigner la date d’envoi, le type de canal autorisé et les rôles destinataires.
 - Les contradictions et manques du CDC suivis par [#100](https://github.com/MohamedMBG/Siyana/issues/100) à [#102](https://github.com/MohamedMBG/Siyana/issues/102) et [#110](https://github.com/MohamedMBG/Siyana/issues/110) à [#117](https://github.com/MohamedMBG/Siyana/issues/117) sont tranchés par ADR-002, ADR-003 et ADR-008 à ADR-016.
 
 ## Décisions
@@ -44,10 +44,12 @@ Le 4 décembre 2026, les développeurs A et B ont accepté hors GitHub ADR-001 �
 ## Demandes à l'encadrant
 
 1. Accepter une réduction de périmètre, plus de capacité ou un nouveau calendrier, sur la base de l'estimation.
-2. Accepter l'entreprise fictive, ou faciliter un entretien avec une PME.
+2. Se prononcer séparément sur les alternatives proposées pour l’entretien (#4) et la diffusion du questionnaire (#5).
 3. Répondre à D-06 et confirmer D-08.
 4. Relire le CDC avant l'étiquette `cdc-v1.0`.
 
 ## Cérémonies
 
 Aucun compte rendu de revue ni de rétrospective n'est disponible. Les actions de rétrospective seront ajoutées après sa tenue.
+
+À la revue, présenter le processus fictif et les limites du benchmark, examiner les deux demandes terrain puis arbitrer l’écart de 249 h entre le backlog et le plafond de G1. À la rétrospective, examiner le suivi des heures et les revues de PR. Consigner les actions effectivement convenues, leur responsable et leur échéance.

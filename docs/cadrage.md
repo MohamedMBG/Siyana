@@ -142,7 +142,7 @@ La section 17 du planning reste le registre complet. Les risques suivants sont c
 
 | Risque | Signal observé | Mesure proposée | Responsable |
 |---|---|---|---|
-| Pas de terrain réel | Les réponses au questionnaire sont fictives | Entreprise fictive marquée, ou entretien avant G1 | A |
+| Absence de validation terrain | Aucun entretien autorisé, aucune diffusion du questionnaire et aucune réponse recueillie au 8 décembre | Soumettre les hypothèses de la PME fictive à l’encadrant ou recueillir des éléments de terrain autorisés | A |
 | Périmètre supérieur à la capacité | 63 exigences pour une limite de 360 h | Estimation ascendante, réduction soumise à l'encadrant avant tout code | A + B |
 | Code avant G1 | Squelette Spring Boot préparé localement, hors de `main` | Ne pas l'intégrer avant G1 ; aligner le paquet avec `backend/README.md` | A |
 | Contrôle des secrets non obligatoire | La règle active de `main` exige `conventions` mais pas `secret-scan`, contrairement à ADR-001 | Ajouter le contrôle à la règle | B |

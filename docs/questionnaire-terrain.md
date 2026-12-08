@@ -1,6 +1,6 @@
 # Questionnaire de terrain
 
-**Statut : prêt à diffuser, aucune réponse réelle recueillie.** Aucun entretien n'est documenté à ce jour : le cadrage s'appuie sur l'entreprise fictive décrite dans le [CDC](cdc.md), section 5. Une réponse simulée n'est jamais citée comme une preuve de terrain.
+**État au 8 décembre 2026 — questionnaire prêt à diffuser.** Aucun entretien métier autorisé n’a eu lieu. Le questionnaire n’a pas été diffusé et aucune réponse n’a été recueillie. Le cadrage repose sur les hypothèses de l’entreprise fictive décrite dans le [CDC](cdc.md), section 5.
 
 ## 1. Conduite de l'entretien
 

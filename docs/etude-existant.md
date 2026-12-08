@@ -14,6 +14,36 @@ Le benchmark compare Odoo Maintenance et openMAINT, comme prévu en section 3 du
 - **Lecture de « non décrit ».** La fonction n'apparaît pas dans les sources consultées. Cela ne prouve pas son absence du produit, d'un module complémentaire ou d'une édition payante.
 - **Terrain.** Le [CDC](cdc.md) décrit l'entreprise fictive qui sert de base au cadrage. Ses hypothèses restent à confirmer par un entretien ou par l'encadrant (ticket #4).
 
+### BPMN de l’existant supposé
+
+Ce modèle reprend le scénario fictif de la section 6 du [CDC](cdc.md). La piscine représente la PME de conditionnement. Chaque couloir indique qui exécute la tâche. Les cercles marquent les événements de début et de fin, les losanges le choix exclusif du passage au magasin et la réunion des deux chemins.
+
+```mermaid
+flowchart TB
+    subgraph production["Production"]
+        debut(("Arrêt constaté")) --> signaler["Opérateur : noter l’arrêt au cahier de quart et appeler"]
+        reprise["Confirmer la remise en service"]
+    end
+    subgraph maintenance["Responsable maintenance"]
+        affecter["Fixer la priorité et appeler le technicien"]
+        classer["Classer le compte rendu"] --> finProjet(("Compte rendu classé"))
+    end
+    subgraph intervention["Technicien"]
+        diagnostic["Diagnostiquer"] --> besoin{"Pièce nécessaire ?"}
+        jonction{"×"} --> reparer["Réparer et essayer"]
+        notes["Retranscrire les notes"]
+    end
+    subgraph magasin["Magasinier"]
+        remettre["Remettre la pièce et noter la sortie sur le tableur"]
+    end
+    signaler --> affecter --> diagnostic
+    besoin -->|Oui| remettre --> jonction
+    besoin -->|Non| jonction
+    reparer --> reprise --> notes --> classer
+```
+
+Dans ce scénario, l’heure de reprise et l’heure de transcription peuvent différer. Le questionnaire permet de vérifier qui consigne chacune et sur quel support. Aucun délai de ressaisie, écart de stock ou temps d’arrêt n’a été mesuré en atelier.
+
 ## 2. Comparaison
 
 | Critère | Odoo Maintenance (19.0) | openMAINT | Conséquence pour Siyana |

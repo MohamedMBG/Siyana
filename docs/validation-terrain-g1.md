@@ -1,0 +1,34 @@
+# Demande de validation du cas fictif de Siyana
+
+**Projet de courrier du 8 décembre 2026, à transmettre à l’encadrant. Décision en attente.**
+
+**Objet — Sprint 1 de Siyana : utilisation d’une PME fictive pour l’étude de l’existant**
+
+Bonjour,
+
+Dans le cadre du PFA Siyana à l’EMSI Rabat, nous préparons un système de gestion de maintenance pour PME industrielles. Au 8 décembre, nous n’avons mené aucun entretien métier autorisé, ni diffusé le questionnaire. Nous n’avons donc recueilli aucune réponse ni observé de pratique en atelier. Nous sollicitons votre accord pour utiliser le cas fictif prévu à la section 3 du planning.
+
+**Hypothèses du cas étudié**
+
+| Étape | Hypothèse de travail | Point à vérifier si un terrain devient accessible |
+|---|---|---|
+| Signalement | Dans une PME fictive de conditionnement, l’opérateur note l’arrêt dans le cahier de quart et appelle le responsable maintenance. Celui-ci fixe la priorité et contacte le technicien. | Quel support fait foi, qui décide de la priorité et à quel moment ? |
+| Intervention | Le technicien diagnostique la panne. Si une pièce est nécessaire, le magasinier la remet et consigne la sortie dans un tableur. | Qui remet la pièce et quand la quantité est-elle mise à jour ? |
+| Reprise | La production confirme la remise en service. Le technicien retranscrit ses notes et le responsable classe le compte rendu. | Qui confirme la reprise et comment son heure se distingue-t-elle de celle du compte rendu ? |
+
+Les ressaisies, retards de mise à jour du stock et confusions d’horodatage sont des difficultés **supposées**. Leur fréquence et leurs effets restent inconnus. Le modèle par rôle précise qui prend la main à chaque étape. [CDC, sections 5 et 6](cdc.md) · [BPMN de l’existant supposé](etude-existant.md#bpmn-de-lexistant-supposé)
+
+**Éléments vérifiables à ce jour**
+
+L’étude documentaire cite les fonctions décrites par Odoo Maintenance et openMAINT, avec leurs sources et leurs limites. L’équipe a également préparé un questionnaire par rôle, le processus cible et des maquettes. Ces travaux permettent d’examiner la cohérence du projet. La représentativité du scénario auprès d’une PME reste à établir. [Étude de l’existant](etude-existant.md) · [Questionnaire](questionnaire-terrain.md) · [BPMN cible](bpmn-cible.md) · [Maquettes](maquettes.md)
+
+**Décision sollicitée**
+
+1. Pour le ticket #4, acceptez-vous la description explicite du processus fictif et de ses hypothèses comme alternative à l’entretien métier pour ce sprint ?
+2. Pour le ticket #5, acceptez-vous la remise du questionnaire prêt à diffuser comme alternative à sa distribution pour ce sprint ?
+
+Merci de préciser, pour chacun des deux points, votre décision, sa date et les éventuelles conditions. Si une vérification terrain reste nécessaire, pourriez-vous indiquer les rôles à consulter et le canal autorisé ? Le journal du sprint consignera votre décision et les conditions à satisfaire. La revue du CDC et l’arbitrage de capacité feront l’objet de décisions distinctes à G1.
+
+Merci pour votre retour,
+
+L’équipe Siyana
