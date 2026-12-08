@@ -4,6 +4,8 @@
 
 > La maintenance connectée, même sans réseau.
 
+![Maquettes de Siyana montrant le tableau de bord web et la tournée du technicien sur Android](docs/images/siyana-ui-banner.png)
+
 Siyana est un projet de **Gestion de Maintenance Assistée par Ordinateur** destiné aux petites et moyennes entreprises industrielles. Il vise à centraliser le suivi des équipements, organiser les interventions correctives et préventives, gérer les pièces de rechange et mesurer les performances du service maintenance.
 
 Son application mobile doit permettre aux techniciens de consulter leurs interventions et saisir leurs rapports dans les ateliers sans couverture réseau, puis de synchroniser leur travail à la reconnexion.
