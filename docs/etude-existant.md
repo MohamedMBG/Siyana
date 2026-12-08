@@ -12,7 +12,7 @@ Le benchmark compare Odoo Maintenance et openMAINT, comme prévu en section 3 du
 - **Nature des sources.** Les pages d'openMAINT sont surtout commerciales et la brochure [M3] date de 2017. Elles décrivent une intention de l'éditeur, pas un comportement vérifié.
 - **Aucune prise en main.** Aucune des deux solutions n'a été installée ni essayée. Le benchmark ne contient donc ni mesure, ni capture, ni jugement d'ergonomie.
 - **Lecture de « non décrit ».** La fonction n'apparaît pas dans les sources consultées. Cela ne prouve pas son absence du produit, d'un module complémentaire ou d'une édition payante.
-- **Terrain.** Le [CDC](cdc.md) décrit la PME industrielle fictive de référence. Les hypothèses du scénario restent distinctes des résultats de l’étude documentaire. La dispense d’entretien est soumise à l’acceptation de l’encadrant (#4).
+- **Terrain.** Le [CDC](cdc.md) décrit la PME industrielle fictive de référence. Les hypothèses du scénario restent distinctes des résultats de l’étude documentaire. L’encadrant a accepté la dispense d’entretien (#4). [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133)
 
 ### BPMN de l’existant supposé
 
@@ -208,8 +208,6 @@ Consultées le 28 novembre 2026, sauf [M6] consultée le 29 novembre 2026. La do
 
 | Suite | Ticket |
 |---|---|
-| Obtenir la décision de l’encadrant sur la dispense d’entretien | #4 |
 | Essayer une démo des deux solutions si elle est accessible, et corriger ce document en conséquence | #5 |
-| Obtenir la décision de l’encadrant sur la dispense de diffusion du questionnaire | #5 |
 
 Les [maquettes](maquettes.md) et le [BPMN cible](bpmn-cible.md) détaillent les parcours du ticket #7.

@@ -215,17 +215,17 @@ La procédure finale devra couvrir la configuration d'environnement, le démarra
 
 ## Feuille de route
 
-Le calendrier de référence couvre **14 semaines**, organisées en **7 sprints de 2 semaines**. L'hypothèse de charge est de deux développeurs, chacun avec 24 h de travail planifié et 6 h de réserve par semaine. Les dates seront adaptées au calendrier officiel du PFA.
+Le calendrier approuvé à G1 couvre **24 semaines**. Après le cadrage, dix créneaux de deux semaines portent les lots de réalisation, puis un créneau est réservé à la stabilisation et à la soutenance. Deux lots peuvent partager un créneau, dans l’ordre de leurs dépendances. [Répartition des 609 h estimées](docs/estimation-backlog.md)
 
-| Sprint | Semaines | Travail prévu | Porte |
+| Lot | Semaines | Travail prévu | Porte |
 |---|---|---|---|
-| **1** | S1–S2 | Étude de l'existant, entretiens, besoins, règles métier, critères de recette et préparation du dépôt | G1 : cahier des charges validé et backlog estimé |
-| **2** | S3–S4 | Socle technique, CI et première tranche de synchronisation | G2 : preuve de persistance et de reprise hors ligne |
-| **3** | S5–S6 | Équipements, DI/OT, affectation, rapport local et premier plan préventif | G3 : parcours correctif de bout en bout |
-| **4** | S7–S8 | Stock, préventif par compteur, file d'envoi mobile et web intégré | G4 : démonstration web intégrée |
-| **5** | S9–S10 | Photos, conflits, retraits d'accès, sécurité et recette sur appareil réel | G5 : démonstration hors ligne complète |
-| **6** | S11–S12 | Indicateurs, coûts, IA, recette, déploiement et restauration | G6 : version fonctionnelle complète |
-| **7** | S13–S14 | Stabilisation, documentation, rapport et répétitions | G7 : livraison et soutenance |
+| **1** | S1–S2 | Étude documentaire, hypothèses de la PME fictive, besoins, règles métier, critères de recette et préparation du dépôt | G1 : cahier des charges validé et backlog estimé |
+| **2** | S3–S6 | Socle technique, CI et première tranche de synchronisation | G2 : preuve de persistance et de reprise hors ligne |
+| **3** | S5–S12 | Équipements, DI/OT, affectation, rapport local et premier plan préventif | G3 : parcours correctif de bout en bout |
+| **4** | S11–S16 | Stock, préventif par compteur, file d'envoi mobile et web intégré | G4 : démonstration web intégrée |
+| **5** | S15–S20 | Photos, conflits, retraits d'accès, sécurité et recette sur appareil réel | G5 : démonstration hors ligne complète |
+| **6** | S19–S22 | Indicateurs, coûts, IA, recette, déploiement et restauration | G6 : version fonctionnelle complète |
+| **7** | S23–S24 | Stabilisation, documentation, rapport et répétitions | G7 : livraison et soutenance |
 
 Les notifications push, iOS, Metabase, l'IoT et la gestion de plusieurs entreprises clientes constituent des évolutions possibles après la couverture du périmètre initial.
 
@@ -260,7 +260,7 @@ Les résultats de tests et les performances seront publiés après mesure. Ce do
 
 ## Documentation prévue
 
-Le [planning complet sur 14 semaines](docs/Planning_GMAO_PME_14_Semaines.md) détaille les sprints, les tâches, l'architecture et les critères de validation du projet. Les règles de travail des développeurs et des agents IA sont dans [AGENTS.md](AGENTS.md) ; les décisions sont consignées dans le [registre des décisions](docs/decisions.md).
+Le [planning du projet](docs/Planning_GMAO_PME_14_Semaines.md) détaille les sprints, les tâches, l'architecture et les critères de validation du projet. Les décisions sont consignées dans le [registre des décisions](docs/decisions.md).
 
 | Document | Contenu |
 |---|---|

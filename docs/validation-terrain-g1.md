@@ -1,12 +1,8 @@
-# Demande de validation du cas fictif de Siyana
+# Validation du cas fictif et décisions G1
 
-**Projet de courrier du 8 décembre 2026, à transmettre à l’encadrant. Décision en attente.**
+**État au 8 décembre 2026 — accord sur le volet terrain confirmé par l’équipe projet.**
 
-**Objet — Sprint 1 de Siyana : utilisation d’une PME fictive pour l’étude de l’existant**
-
-Bonjour,
-
-Dans le cadre du PFA Siyana à l’EMSI Rabat, nous préparons un système de gestion de maintenance pour PME industrielles. Le 8 décembre 2026, notre équipe a approuvé la PME fictive de conditionnement comme référence, ainsi que les dispenses d’entretien métier et de diffusion du questionnaire. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. Nous sollicitons votre accord sur le cas fictif et sur les deux dispenses pour le sprint 1. [Décision de l’équipe](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133)
+Le 8 décembre 2026, l’équipe Siyana a confirmé l’accord de l’encadrant sur la PME fictive de conditionnement, la dispense d’entretien métier (#4) et la dispense de diffusion du questionnaire (#5). Le questionnaire préparé reste dans le dossier. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Décision #133](https://github.com/MohamedMBG/Siyana/issues/133)
 
 **Hypothèses du cas étudié**
 
@@ -22,15 +18,8 @@ Les ressaisies, retards de mise à jour du stock et confusions d’horodatage so
 
 L’étude documentaire cite les fonctions décrites par Odoo Maintenance et openMAINT, avec leurs sources et leurs limites. L’équipe a également préparé un questionnaire par rôle, le processus cible et des maquettes. Ces travaux permettent d’examiner la cohérence du projet. La représentativité du scénario auprès d’une PME reste à établir. [Étude de l’existant](etude-existant.md) · [Questionnaire](questionnaire-terrain.md) · [BPMN cible](bpmn-cible.md) · [Maquettes](maquettes.md)
 
-**Décision sollicitée**
+## Autres décisions de G1
 
-1. Pour le ticket #4, acceptez-vous de dispenser le sprint 1 de l’entretien métier sur la base du processus fictif documenté ?
-2. Pour le ticket #5, acceptez-vous de dispenser le sprint 1 de la diffusion du questionnaire et de conserver le questionnaire préparé dans le dossier ?
-
-Merci de préciser, pour chaque dispense, votre décision, sa date et les éventuelles conditions. Le journal du sprint consignera ces décisions.
-
-Pour la porte G1, nous sollicitons aussi votre relecture du CDC avant sa version `cdc-v1.0` et votre arbitrage sur la prolongation proposée, qui porte le plafond de 360 h à 660 h pour 609 h de travail estimé. Merci également de nous préciser la politique de l’établissement sur l’usage des outils génératifs (D-06) et de confirmer le français comme langue de l’interface (D-08). [Estimation et ventilation proposées](estimation-backlog.md) · [Registre des décisions](decisions.md)
-
-Merci pour votre retour,
-
-L’équipe Siyana
+- L’équipe a confirmé le 8 décembre 2026 que l’encadrant a validé le CDC de la révision `815628c`. [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md)
+- L’encadrant a également accepté le calendrier de 24 semaines pour les 609 h estimées. Le plafond après G1 passe de 360 h à 660 h. [Estimation et répartition](estimation-backlog.md)
+- Restent à obtenir les précisions de l’encadrant sur D-06 et confirmation du français comme langue de l’interface (D-08). [Registre des décisions](decisions.md)

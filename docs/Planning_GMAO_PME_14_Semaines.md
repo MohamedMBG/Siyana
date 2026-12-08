@@ -3,10 +3,10 @@
 **Sujet :** système de gestion de maintenance assistée par ordinateur, avec application mobile hors ligne pour les techniciens.  
 **Cadre :** PFA 5IIR, option DDSI, EMSI Rabat, année universitaire 2026–2027.  
 **Encadrant indiqué dans le support :** Pr. El Mehdi El Graoui.  
-**Version du planning :** 2.0, 14 novembre 2026 (organisation en sprints, voir la revue ci-dessous).  
+**Version du planning :** 2.1, arbitrage G1 communiqué le 8 décembre 2026.
 **Source des exigences :** présentation fournie « PFA – GMAO PME industrielles.pptx », 15 diapositives.  
 **Règles de contribution :** [AGENTS.md](../AGENTS.md) fait foi pour le travail des développeurs et des agents IA.  
-**Statut :** proposition détaillée à valider avec l'encadrant. Les choix techniques, estimations et règles proposées ci-dessous ne sont pas des exigences déjà approuvées.
+**Références approuvées à G1.** Le [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md) fixe les exigences. Le calendrier approuvé couvre 24 semaines et conserve les 609 h estimées. Les tableaux détaillés du découpage initial restent une référence pour le contenu des lots. Le calendrier applicable figure en section 14. [Ventilation par créneau](estimation-backlog.md)
 
 ### Revue du planning (version 2.0)
 
@@ -28,23 +28,23 @@ Le produit doit permettre à une PME de connaître ses équipements, organiser s
 
 | Hypothèse de planification | Valeur retenue |
 |---|---|
-| Durée | 14 semaines, conformément au support |
+| Durée | 24 semaines selon l’arbitrage G1 |
 | Équipe | 2 développeurs, hypothèse de dimensionnement |
 | Capacité | 30 h par personne et par semaine, à confirmer selon les cours |
 | Travail engagé | 24 h par personne et par semaine |
 | Réserve | 6 h par personne et par semaine pour imprévus, retours et difficultés |
-| Charge planifiée | 14 × 2 × 24 = **672 heures-personnes** |
-| Capacité totale | 840 heures-personnes, dont **168 h de réserve** |
-| Répartition | 336 h planifiées par développeur, soit 50/50 en charge estimée |
+| Charge planifiée | 24 × 2 × 24 = **1 152 heures-personnes** |
+| Capacité totale | 1 440 heures-personnes, dont **288 h de réserve** |
+| Répartition | 576 h planifiées par développeur, soit 50/50 en charge estimée |
 | Déploiement initial | Une PME, plusieurs sites possibles, un magasin par site |
 | Mobile livré | Android en priorité, avec Flutter |
 | Langue et monnaie | Interface française, coûts en MAD |
-| Dates | S1 à S14 ; les dates réelles seront fixées sur le calendrier officiel |
-| Cadence | 7 sprints de 2 semaines, une porte à la fin de chacun (section 14) |
+| Dates | S1 à S24 ; les dates réelles seront fixées sur le calendrier officiel |
+| Cadence | 12 créneaux de 2 semaines et 7 portes de validation (section 14) |
 | Qualité | Dette technique zéro, 100 % de conformité au CDC, PR relue par l'autre développeur |
 | Agents IA | Autorisés sous les règles d'AGENTS.md ; le développeur auteur reste responsable de chaque ligne et la revue humaine n'est jamais réduite |
 
-Ce volume correspond à un PFA soutenu avec un périmètre maîtrisé. Les tests et la documentation font partie des 24 h engagées, ils ne sont pas reportés sur la réserve. Si la disponibilité réelle n'est que de 20 h par personne et par semaine, la même charge de 672 h représente environ 21 semaines avec 20 % de réserve. Pour une personne à 30 h par semaine, compter environ 28 semaines avec la même réserve, avant adaptation des dépendances.
+Les tests et la documentation font partie des heures engagées. Les 609 h de production estimées couvrent les exigences du backlog. La disponibilité réelle et les dépendances sont vérifiées avant chaque engagement.
 
 ### Scénario de réussite
 
@@ -59,7 +59,7 @@ Ce volume correspond à un PFA soutenu avec un périmètre maîtrisé. Les tests
 
 ## 2. Périmètre et correspondance avec le support
 
-### Version complète attendue en S12
+### Version complète attendue en S22
 
 | Exigence du support | Réponse prévue | Preuve attendue |
 |---|---|---|
@@ -78,14 +78,14 @@ Ce volume correspond à un PFA soutenu avec un périmètre maîtrisé. Les tests
 | Version | Porte et échéance | Contenu et utilité |
 |---|---|---|
 | CDC validé | G1, fin S2 | Périmètre, règles, critères de recette et backlog estimé |
-| Preuve hors ligne | G2, fin S4 | Un OT local, rapport hors ligne, redémarrage, synchronisation sans doublon ; première tranche du code livrable |
-| Parcours correctif | G3, fin S6 | Demande, OT, affectation, tâche mobile, rapport local synchronisé, premier OT préventif |
-| Démo web | G4, fin S8 | Utilisateurs, équipements, DI/OT, préventif calendrier et compteur, stock et achats |
-| Démo hors ligne complète | G5, fin S10 | Scan, checklist, temps, pièces déclarées, photos, conflits et reprise |
-| Version fonctionnelle complète | G6, fin S12 | Six modules, IA, indicateurs vérifiés, recette, gel fonctionnel |
-| Version de soutenance | G7, fin S14 | Version stabilisée, documentation, déploiement et démonstration préparée |
+| Preuve hors ligne | G2, fin S6 | Un OT local, rapport hors ligne, redémarrage, synchronisation sans doublon ; première tranche du code livrable |
+| Parcours correctif | G3, fin S12 | Demande, OT, affectation, tâche mobile, rapport local synchronisé, premier OT préventif |
+| Démo web | G4, fin S16 | Utilisateurs, équipements, DI/OT, préventif calendrier et compteur, stock et achats |
+| Démo hors ligne complète | G5, fin S20 | Scan, checklist, temps, pièces déclarées, photos, conflits et reprise |
+| Version fonctionnelle complète | G6, fin S22 | Six modules, IA, indicateurs vérifiés, recette, gel fonctionnel |
+| Version de soutenance | G7, fin S24 | Version stabilisée, documentation, déploiement et démonstration préparée |
 
-L'ordre détaillé avance une première tranche de synchronisation vers S3–S4 et commence le stock et le préventif avant S11. Il conserve les échéances principales du support tout en évitant de découvrir les difficultés trop tard. La démo web, située à S7 dans la version initiale, est portée à S8 pour coïncider avec une fin de sprint.
+La première tranche de synchronisation est vérifiée à G2. Les lots et leurs dépendances sont détaillés en section 14.
 
 ### Extensions après le PFA
 
@@ -95,7 +95,7 @@ Notifications FCM, Metabase, iOS, fournisseurs et bons de commande complets, fac
 
 ### Travail des semaines 1 et 2
 
-**PME de référence.** Le projet s’appuie sur une PME industrielle fictive de conditionnement. Le CDC décrit les rôles, le processus supposé et ses limites. L’équipe a approuvé les dispenses d’entretien métier et de diffusion du questionnaire le 8 décembre 2026. L’encadrant doit encore se prononcer sur chacune à G1. L’étude documentaire et le questionnaire préparé font partie du dossier. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Demande de validation](validation-terrain-g1.md)
+**PME de référence.** Le projet s’appuie sur une PME industrielle fictive de conditionnement. Le CDC décrit les rôles, le processus supposé et ses limites. L’équipe et l’encadrant ont approuvé le cas fictif et les dispenses d’entretien métier et de diffusion du questionnaire. L’étude documentaire et le questionnaire préparé font partie du dossier. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Validation du cas fictif](validation-terrain-g1.md)
 
 Questions conservées dans le questionnaire pour un éventuel travail de terrain ultérieur :
 
@@ -184,7 +184,7 @@ Une demande d'achat est soumise et approuvée par deux personnes distinctes. Si 
 
 ## 5. Backlog fonctionnel et critères d'acceptation
 
-**P0 :** nécessaire pour sécuriser le parcours métier ou les données. **P1 :** exigence de la version complète à terminer avant S12. **P2 :** extension après stabilisation. P1 ne signifie pas facultatif pour la soutenance. Chaque identifiant est livré dans le sprint indiqué en section 14.4 et couvert par un scénario de recette ou un test automatisé (section 15). Une fonction absente de cette liste n'est pas développée sans changement du CDC.
+**P0 :** nécessaire pour sécuriser le parcours métier ou les données. **P1 :** exigence de la version complète à terminer avant S22. **P2 :** extension après stabilisation. P1 ne signifie pas facultatif pour la soutenance. Chaque identifiant est livré dans le sprint indiqué en section 14.4 et couvert par un scénario de recette ou un test automatisé (section 15). Une fonction absente de cette liste n'est pas développée sans changement du CDC.
 
 ### A. Socle et administration
 
@@ -693,19 +693,19 @@ Prévoir états vides, chargement, hors ligne, refus de permission caméra, espa
 **Développeur B :** application mobile, interfaces web, expérience hors ligne et analyse d'anomalies.  
 **Responsabilité commune :** CDC, modélisation, revues, recette, documentation et soutenance.
 
-Le projet est découpé en **7 sprints de 2 semaines**. Chaque sprint a un objectif unique, un incrément livré sur `main` et une **porte** (G1 à G7) évaluée à la revue de sprint. Les règles de contribution, la définition de « terminé » d'un ticket et la politique de dette zéro sont dans [AGENTS.md](../AGENTS.md), qui fait foi.
+Le calendrier approuvé conserve sept portes. Le cadrage occupe les semaines 1 et 2, la réalisation les semaines 3 à 22, puis la stabilisation les semaines 23 et 24. Les lots se chevauchent lorsqu’ils se partagent un créneau. Les numéros de sprint et de semaine du découpage détaillé initial (§14.3 à §14.6) identifient les lots et leur ordre de livraison. Les semaines applicables sont celles du tableau ci-dessous. [Charge par créneau](estimation-backlog.md)
 
-| Sprint | Semaines | Objectif | Porte |
+| Lot | Semaines | Objectif | Porte |
 |---|---|---|---|
 | **1** | S1–S2 | Cadrer le besoin et préparer un dépôt de travail professionnel | **G1** : CDC validé, backlog estimé, décisions ouvertes tranchées |
-| **2** | S3–S4 | Socle technique et première tranche de synchronisation fiable | **G2** : preuve hors ligne, CI verte sur les trois applications |
-| **3** | S5–S6 | Parcours correctif de la demande d'intervention au rapport local | **G3** : parcours DI → OT → mobile → rapport, premier OT préventif |
-| **4** | S7–S8 | Stock, préventif complet, file d'envoi mobile et web intégré | **G4** : démo web intégrée |
-| **5** | S9–S10 | Mode hors ligne complet : photos, conflits, retraits d'accès, sécurité | **G5** : démo hors ligne complète sur appareil réel |
-| **6** | S11–S12 | Pilotage, anomalies, recette complète, déploiement et restauration | **G6** : version complète, gel fonctionnel |
-| **7** | S13–S14 | Stabilisation, documentation, rapport et soutenance | **G7** : version finale et démonstration répétée |
+| **2** | S3–S6 | Socle technique et première tranche de synchronisation fiable | **G2** : preuve hors ligne, CI verte sur les trois applications |
+| **3** | S5–S12 | Parcours correctif de la demande d'intervention au rapport local | **G3** : parcours DI → OT → mobile → rapport, premier OT préventif |
+| **4** | S11–S16 | Stock, préventif complet, file d'envoi mobile et web intégré | **G4** : démo web intégrée |
+| **5** | S15–S20 | Mode hors ligne complet : photos, conflits, retraits d'accès, sécurité | **G5** : démo hors ligne complète sur appareil réel |
+| **6** | S19–S22 | Pilotage, anomalies, recette complète, déploiement et restauration | **G6** : version complète, gel fonctionnel |
+| **7** | S23–S24 | Stabilisation, documentation, rapport et soutenance | **G7** : version finale et démonstration répétée |
 
-La porte « démo web » du planning initial (S7) est déplacée à la fin du sprint 4 (S8) pour que chaque porte coïncide avec une fin de sprint. Un point d'intégration est maintenu à la fin de S7.
+La démonstration web valide le lot 4 à G4 après intégration du stock, du préventif et du parcours web.
 
 ### 14.1 Cadence et capacité
 
@@ -714,9 +714,9 @@ La porte « démo web » du planning initial (S7) est déplacée à la fin du sp
 | Engagement par développeur et par sprint | 48 h (2 × 24 h), réserve de 12 h en plus (2 × 6 h) |
 | Cérémonies | environ 4 h par développeur et par sprint |
 | Revue des PR de l'autre développeur | environ 6 à 8 h par développeur et par sprint |
-| **Production nette de tickets (hypothèse)** | **36 à 38 h par développeur et par sprint, soit environ 75 h par sprint pour l'équipe et 520 h sur 7 sprints** |
+| **Production nette de tickets (hypothèse)** | **36 à 38 h par développeur et par sprint, soit environ 75 h par sprint pour l'équipe et 825 h sur les 11 créneaux après G1** |
 
-L'engagement brut de 672 h inclut les cérémonies et les revues ; la production nette est donc inférieure. Cette hypothèse est recalée avec la vélocité mesurée à la fin des sprints 1 et 2.
+Les 1 152 h engagées sur 24 semaines incluent les cérémonies et les revues. Le plafond de G1 est de 660 h (80 % des 825 h nettes après G1). Le suivi de la charge utilise les heures réellement consignées.
 
 | Cérémonie | Moment | Durée | Contenu |
 |---|---|---|---|
@@ -746,7 +746,7 @@ Chaque cellule représente 24 h engagées par développeur, revue et documentati
 
 | Semaine | Développeur A | Développeur B |
 |---|---|---|
-| **S1** | Vocabulaire, acteurs et processus supposé de la PME fictive, brouillon du CDC (problème, acteurs, périmètre), demande de dispense de l’entretien | Benchmark Odoo/openMAINT sourcé, préparation du questionnaire et demande de dispense de sa diffusion, premiers parcours, protection de `main`, hook de conventions, modèles de PR et de ticket, tableau Kanban |
+| **S1** | Vocabulaire, acteurs et processus supposé de la PME fictive, brouillon du CDC (problème, acteurs, périmètre), dispense d’entretien validée | Benchmark Odoo/openMAINT sourcé, préparation du questionnaire et dispense de diffusion validée, premiers parcours, protection de `main`, hook de conventions, modèles de PR et de ticket, tableau Kanban |
 | **S2** | Règles DI/OT/épisodes/préventif/stock, définitions des indicateurs et jeu de calcul, MCD initial, matrice des droits, critères de recette rattachés aux identifiants, **estimation ascendante de tout le backlog** | Cas d'utilisation, BPMN cible, maquettes des parcours critiques web et mobile, contraintes hors ligne et IA, budget, registre des risques, décisions ouvertes D-01 à D-10 préparées avec options |
 
 **Porte G1 :** CDC versionné (`cdc-v1.0`), relu avec l'encadrant ; backlog complet estimé en heures et total inférieur ou égal à 80 % de la capacité de production restante, sinon réduction de périmètre acceptée par l'encadrant avant tout code ; décisions D-01 à D-10 tranchées ou planifiées ; protection de `main`, hook et modèles actifs.
@@ -849,7 +849,7 @@ La répartition 50/50 porte sur l'effort estimé, pas sur le nombre de commits n
 
 ## 15. Stratégie de tests et recette
 
-Les tests commencent avec les règles métier et la preuve de synchronisation. S12 sert à la recette complète et aux corrections, pas à découvrir pour la première fois les limites du hors ligne.
+Les tests commencent avec les règles métier et la preuve de synchronisation. S22 sert à la recette complète et aux corrections, pas à découvrir pour la première fois les limites du hors ligne.
 
 ### Vérifications par niveau
 
@@ -961,7 +961,7 @@ Le déploiement doit pouvoir : appliquer les migrations versionnées, démarrer 
 
 ### Sauvegardes et suivi
 
-Sauvegarder PostgreSQL et les fichiers comme un ensemble cohérent. Pour le pilote, une courte fenêtre sans écriture peut simplifier la cohérence de la sauvegarde. Conserver une copie en dehors du serveur et tester la restauration en S12 et lors de la répétition S14. Objectifs proposés : perte maximale de 24 h de données serveur et reprise en moins de 4 h, à mesurer et convenir avec la PME. Les données encore uniquement présentes sur un téléphone ne sont pas couvertes par la sauvegarde serveur.
+Sauvegarder PostgreSQL et les fichiers comme un ensemble cohérent. Pour le pilote, une courte fenêtre sans écriture peut simplifier la cohérence de la sauvegarde. Conserver une copie en dehors du serveur et tester la restauration en S22 et lors de la répétition S24. Objectifs proposés : perte maximale de 24 h de données serveur et reprise en moins de 4 h, à mesurer et convenir avec la PME. Les données encore uniquement présentes sur un téléphone ne sont pas couvertes par la sauvegarde serveur.
 
 Suivre au minimum : erreurs API, échecs de synchronisation, conflits ouverts, consommations à arbitrer, espace disque, dernière sauvegarde réussie et dernière exécution IA. Un endpoint de santé doit rester minimal et ne pas exposer de secrets.
 
@@ -973,11 +973,11 @@ Le planning exprime une charge en heures, pas une facture. Les licences et servi
 
 | Risque | Impact | Mesure et signal d'alerte | Responsable |
 |---|---|---|---|
-| Synchronisation traitée trop tard | Perte de données ou délai projet | Première tranche de synchronisation et porte G2 en S4 ; arrêt de l'élargissement du périmètre si la reprise n'est pas fiable | A + B |
+| Synchronisation traitée trop tard | Perte de données ou délai projet | Première tranche de synchronisation et porte G2 en S6 ; arrêt de l'élargissement du périmètre si la reprise n'est pas fiable | A + B |
 | Désaccord sur panne/arrêt/réparation | Indicateurs inutilisables | Définitions et jeu de calcul validés en S2 | A |
 | Disponibilité réelle inférieure à 30 h/semaine | Planning irréaliste | Mesurer la capacité chaque semaine et recalculer le calendrier | A + B |
 | Trop d'écrans et de fonctions secondaires | Six modules incomplets | Parcours complets et vues simples avant raffinement ; P2 après gel | A + B |
-| Représentativité du cas fictif | Hypothèses sans observation de terrain | Expliciter les hypothèses et soumettre les deux dispenses à l’encadrant | A |
+| Représentativité du cas fictif | Hypothèses sans observation de terrain | Documenter les hypothèses et leurs limites dans les livrables | A |
 | Aucun historique réel | IA peu représentative | Générateur reproductible et résultats limités aux données synthétiques | B |
 | Stock divergent après utilisation hors ligne | Quantités incohérentes | Déclaration puis validation, arbitrage visible et tests concurrents | A |
 | Téléphone faible ou stockage saturé | Échec mobile | Appareil réel dès S3, limites photos et reprise après erreur | B |
@@ -1000,18 +1000,18 @@ En cas de retard : retirer d'abord FCM, Metabase et tout P2 ; réduire l'habilla
 |---|---|---|
 | Étude de l'existant | Hypothèses et difficultés supposées dans la PME fictive, benchmark documentaire sourcé | S2 |
 | CDC | Acteurs, besoins, règles, exigences, périmètre et recette | S2 |
-| Dossier de conception | UML, MCD/MLD, BPMN, architecture, maquettes et décisions | S4, actualisé S13 |
-| Protocole de synchronisation | Contrats, versions, idempotence, conflits, photos et limites | S4, final S10 |
+| Dossier de conception | UML, MCD/MLD, BPMN, architecture, maquettes et décisions | S6, actualisé S23 |
+| Protocole de synchronisation | Contrats, versions, idempotence, conflits, photos et limites | S6, final S20 |
 | Code source | Web, backend, mobile, analytics, migrations, CI et README | En continu |
-| Données de démonstration | Jeu métier réaliste, jeu exact KPI et jeu IA avec provenance | S10–S12 |
+| Données de démonstration | Jeu métier réaliste, jeu exact KPI et jeu IA avec provenance | S20–S22 |
 | Registre des décisions | `docs/decisions.md` : ADR, décisions D-01 à D-10 tranchées, limites assumées | En continu, D-01 à D-10 avant G1 |
 | Journal de sprint | `docs/sprints/sprint-NN.md` : objectif, heures, défauts, décisions, rétrospective | À chaque fin de sprint |
-| Recette | Matrice R01–R41 tracée aux identifiants, procès-verbal, résultats réels, anomalies résiduelles et mesures | S12 (G6) |
-| Paquet de livraison | Docker Compose, images ou procédure de build, APK de recette, configuration exemple | S12–S14 |
-| Documentation utilisateur | Guide par acteur, hors ligne, conflits et stock à arbitrer | S13 |
-| Documentation exploitation | Installation, sauvegarde, restauration, migrations et diagnostic | S13 |
-| Rapport final | Analyse, conception, réalisation, tests, résultats IA et limites | S14 |
-| Support oral | Slides adaptées à la durée officielle et parcours de démo | S14 |
+| Recette | Matrice R01–R41 tracée aux identifiants, procès-verbal, résultats réels, anomalies résiduelles et mesures | S22 (G6) |
+| Paquet de livraison | Docker Compose, images ou procédure de build, APK de recette, configuration exemple | S22–S24 |
+| Documentation utilisateur | Guide par acteur, hors ligne, conflits et stock à arbitrer | S23 |
+| Documentation exploitation | Installation, sauvegarde, restauration, migrations et diagnostic | S23 |
+| Rapport final | Analyse, conception, réalisation, tests, résultats IA et limites | S24 |
+| Support oral | Slides adaptées à la durée officielle et parcours de démo | S24 |
 
 ### Plan conseillé du rapport
 
@@ -1048,7 +1048,7 @@ Préparer des comptes de chaque rôle, des QR imprimés, un téléphone chargé,
 - [ ] Créer le dépôt commun et le Kanban ; activer la protection de `main` (PR obligatoire, une approbation de l'autre développeur, CI verte, fusion par squash) ; sur chaque poste, exécuter `git config core.hooksPath .githooks`.
 - [ ] Lire AGENTS.md ensemble et corriger ce qui ne convient pas avant de coder.
 - [ ] Planifier le point hebdomadaire avec l'encadrant.
-- [ ] Obtenir et consigner les décisions de l’encadrant sur les dispenses de l’entretien et de la diffusion du questionnaire. [Demande de validation](validation-terrain-g1.md)
+- [x] Consigner l’accord de l’encadrant sur le cas fictif et les deux dispenses. [Validation du cas fictif](validation-terrain-g1.md)
 - [ ] Lire les documentations Odoo Maintenance et openMAINT, puis rédiger les fiches d'étude.
 - [ ] Écrire le glossaire : DI, OT, panne, arrêt, réparation, compteur et mouvement de stock.
 - [ ] Rédiger le périmètre V1 et le scénario complet de démonstration.

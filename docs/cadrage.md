@@ -142,10 +142,10 @@ La section 17 du planning reste le registre complet. Les risques suivants sont c
 
 | Risque | Signal observé | Mesure proposée | Responsable |
 |---|---|---|---|
-| Représentativité du cas fictif | Aucun entretien autorisé, aucune diffusion du questionnaire et aucune réponse recueillie au 8 décembre | Soumettre le cas fictif et les deux dispenses à l’encadrant | A |
-| Périmètre supérieur à la capacité | 63 exigences pour une limite de 360 h | Estimation ascendante, réduction soumise à l'encadrant avant tout code | A + B |
+| Représentativité du cas fictif | Aucun entretien autorisé, aucune diffusion du questionnaire et aucune réponse recueillie | Documenter les hypothèses et leurs limites. L’accord sur le cas fictif et les dispenses est consigné dans ADR-017. | A |
+| Dépassement de capacité | Le calendrier initial laissait un écart de 249 h | Calendrier de 24 semaines approuvé à G1. Suivre les 609 h estimées dans le plafond de 660 h. [Estimation](estimation-backlog.md) | A + B |
 | Code avant G1 | Squelette Spring Boot préparé localement, hors de `main` | Ne pas l'intégrer avant G1 ; aligner le paquet avec `backend/README.md` | A |
-| Contrôle des secrets non obligatoire | La règle active de `main` exige `conventions` mais pas `secret-scan`, contrairement à ADR-001 | Ajouter le contrôle à la règle | B |
+| Contrôle des secrets | Écart à ADR-001 résolu le 8 décembre 2026 | La [règle de `main`](https://github.com/MohamedMBG/Siyana/rules/27326749) impose `conventions` et `secret-scan`. | B |
 | Droits incomplets | Actions sans rôle dans la matrice | Trancher avant G1, car l'API en dépend | A |
 | Exigences closes sans scénario | Huit exigences sont prévues avant leur premier scénario | Prévoir le test automatisé et le scénario de recette dès la livraison de l'exigence | A + B |
 | Argument hors ligne contesté | Odoo 20 et openMAINT documentent un mode hors ligne | Parler de preuve mesurée et non d'exclusivité | B |
