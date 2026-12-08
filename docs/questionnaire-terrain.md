@@ -1,6 +1,6 @@
 # Questionnaire de terrain
 
-**État au 8 décembre 2026 — questionnaire préparé et conservé dans le dossier.** Le périmètre proposé prévoit une dispense d’entretien métier et de diffusion du questionnaire, chacune soumise à l’acceptation de l’encadrant. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse n’a été recueillie. [CDC, section 5](cdc.md) · [Demande de validation](validation-terrain-g1.md)
+**État au 8 décembre 2026 — questionnaire préparé et conservé dans le dossier.** L’équipe a approuvé les dispenses d’entretien métier et de diffusion du questionnaire. La validation de l’encadrant est en attente. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse n’a été recueillie. [CDC, section 5](cdc.md) · [Demande de validation](validation-terrain-g1.md)
 
 ## 1. Conduite de l'entretien
 

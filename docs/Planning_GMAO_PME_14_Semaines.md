@@ -95,7 +95,7 @@ Notifications FCM, Metabase, iOS, fournisseurs et bons de commande complets, fac
 
 ### Travail des semaines 1 et 2
 
-**PME de référence.** Le projet s’appuie sur une PME industrielle fictive de conditionnement. Le CDC décrit les rôles, le processus supposé et ses limites. Le périmètre proposé dispense le sprint 1 de conduire l’entretien métier et de diffuser le questionnaire, sous réserve de l’acceptation de chacune des dispenses par l’encadrant à G1. L’étude documentaire et le questionnaire préparé font partie du dossier. [Demande de validation](validation-terrain-g1.md)
+**PME de référence.** Le projet s’appuie sur une PME industrielle fictive de conditionnement. Le CDC décrit les rôles, le processus supposé et ses limites. L’équipe a approuvé les dispenses d’entretien métier et de diffusion du questionnaire le 8 décembre 2026. L’encadrant doit encore se prononcer sur chacune à G1. L’étude documentaire et le questionnaire préparé font partie du dossier. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Demande de validation](validation-terrain-g1.md)
 
 Questions conservées dans le questionnaire pour un éventuel travail de terrain ultérieur :
 

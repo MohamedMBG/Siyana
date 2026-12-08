@@ -6,7 +6,7 @@
 
 Bonjour,
 
-Dans le cadre du PFA Siyana à l’EMSI Rabat, nous préparons un système de gestion de maintenance pour PME industrielles. Nous avons retenu une PME fictive de conditionnement comme référence et retiré l’entretien métier et la diffusion du questionnaire du périmètre proposé. Au 8 décembre, aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. Nous sollicitons votre accord sur le cas fictif et sur les deux dispenses pour le sprint 1.
+Dans le cadre du PFA Siyana à l’EMSI Rabat, nous préparons un système de gestion de maintenance pour PME industrielles. Le 8 décembre 2026, notre équipe a approuvé la PME fictive de conditionnement comme référence, ainsi que les dispenses d’entretien métier et de diffusion du questionnaire. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. Nous sollicitons votre accord sur le cas fictif et sur les deux dispenses pour le sprint 1. [Décision de l’équipe](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133)
 
 **Hypothèses du cas étudié**
 

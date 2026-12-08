@@ -25,12 +25,14 @@ Les heures consommées et la réserve utilisée n'ont pas été consignées. La 
 
 - Les PR fusionnées au 4 décembre ([#1](https://github.com/MohamedMBG/Siyana/pull/1), [#2](https://github.com/MohamedMBG/Siyana/pull/2), [#103](https://github.com/MohamedMBG/Siyana/pull/103) à #109, #118 à #123, #125 et [#127](https://github.com/MohamedMBG/Siyana/pull/127)) n'ont pas d'approbation enregistrée de l'autre développeur sur GitHub. La protection de `main` date du 15 novembre : #1 a été fusionnée avant, et les suivantes l'ont été par la dérogation de règle du dépôt. Les deux développeurs les ont acceptées hors GitHub le 4 décembre 2026 ; l'historique GitHub reste sans revue.
 - `secret-scan` s'exécute sur les PR, mais n'est pas un contrôle obligatoire de `main`, contrairement à ce que propose ADR-001.
-- La PME fictive de conditionnement sert de référence au projet. L’entretien métier et la diffusion du questionnaire sont dispensés dans le périmètre proposé. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation de terrain n’a été recueillie. Les tickets #4 et #5 restent ouverts jusqu’à l’acceptation de chaque dispense par l’encadrant et la réalisation des conditions éventuelles. [Demande de validation](../validation-terrain-g1.md) · [Changement de périmètre #133](https://github.com/MohamedMBG/Siyana/issues/133)
+- Aucun entretien autorisé ni aucune diffusion du questionnaire n’ont eu lieu. Aucune réponse ni observation de terrain n’a été recueillie. Le processus de la PME fictive repose sur des hypothèses documentées dans le CDC.
 - Les contradictions et manques du CDC suivis par [#100](https://github.com/MohamedMBG/Siyana/issues/100) à [#102](https://github.com/MohamedMBG/Siyana/issues/102) et [#110](https://github.com/MohamedMBG/Siyana/issues/110) à [#117](https://github.com/MohamedMBG/Siyana/issues/117) sont tranchés par ADR-002, ADR-003 et ADR-008 à ADR-016.
 
 ## Décisions
 
 Le 4 décembre 2026, les développeurs A et B ont accepté hors GitHub ADR-001 à ADR-016 du [registre](../decisions.md). D-01, D-02, D-03, D-05, D-09 et D-10 sont tranchées par ADR-002 à ADR-007 ; D-04, D-06, D-07 et D-08 restent planifiées avec un responsable et une échéance.
+
+Le 8 décembre 2026, l’équipe a approuvé la PME fictive de conditionnement comme référence et les dispenses d’entretien métier (#4) et de diffusion du questionnaire (#5). Les tickets restent ouverts jusqu’à la décision de l’encadrant sur chaque dispense et la réalisation de ses conditions éventuelles. [ADR-017](../decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Changement de périmètre #133](https://github.com/MohamedMBG/Siyana/issues/133)
 
 ## Porte G1
 
@@ -38,7 +40,7 @@ Le 4 décembre 2026, les développeurs A et B ont accepté hors GitHub ADR-001 �
 |---|---|---|
 | CDC `cdc-v1.0` relu avec l'encadrant | Non atteint | Projet de CDC sur `main` ; relecture non tenue, étiquette absente |
 | Backlog estimé, au plus 80 % de la capacité | Non atteint | 609 h proposées pour une limite de 360 h. La prolongation proposée porte le plafond à 660 h et attend l’arbitrage de l’encadrant. [Estimation et ventilation proposées](../estimation-backlog.md) |
-| Dispenses d’entretien et de diffusion | En attente | Deux décisions de l’encadrant attendues (#4 et #5) |
+| Dispenses d’entretien et de diffusion | Accord de l’équipe acquis | Deux décisions de l’encadrant attendues (#4 et #5) |
 | D-01 à D-10 tranchées ou planifiées | Atteint | Six décisions tranchées par ADR, quatre planifiées dans le registre |
 | Protection de `main`, hook et modèles | Partiel | Règles, hook et modèles présents ; `secret-scan` n'est pas encore un contrôle obligatoire de `main` (ADR-001) |
 

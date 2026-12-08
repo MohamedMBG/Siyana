@@ -37,6 +37,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-014 | Relevé de compteur hors ligne (#114) | acceptée | 2026-11-30 |
 | ADR-015 | Passage de R37 par étapes (#115) | acceptée | 2026-11-30 |
 | ADR-016 | Arrondi des quantités et des coûts (#117) | acceptée | 2026-11-30 |
+| ADR-017 | PME fictive et dispenses de terrain (#133) | accord de l’équipe acquis, validation de l’encadrant en attente | 2026-12-08 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -49,7 +50,7 @@ Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, ac
 | D-07 Licence du code et visibilité du dépôt | Développeurs A et B | G1 |
 | D-08 Langue de l'interface (français par défaut) | Encadrant | G1 |
 | Périmètre, capacité ou calendrier ([estimation](estimation-backlog.md) : 609 h pour une limite de 360 h) | Encadrant, avec les développeurs A et B | G1, avant tout code |
-| Dispenses d’entretien métier et de diffusion du questionnaire pour la PME fictive de référence ([#133](https://github.com/MohamedMBG/Siyana/issues/133)) | Développeurs A et B, puis encadrant | G1, décisions à consigner séparément |
+| Validation des dispenses d’entretien métier et de diffusion du questionnaire pour la PME fictive de référence (ADR-017, [#133](https://github.com/MohamedMBG/Siyana/issues/133)) | Encadrant | G1, décisions à consigner séparément |
 
 ## Entrées
 
@@ -247,3 +248,15 @@ Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, ac
 - Alternatives écartées : arrondir seulement le total (le détail peut différer du total affiché).
 - Conséquences : le jeu de référence reste inchangé (2 400, 360 et 2 760 MAD) ; un cas d'arrondi est ajouté aux tests.
 - Condition de réexamen : unité ou tarif exigeant plus de décimales.
+
+### ADR-017 — PME fictive et dispenses de terrain (#133)
+
+- Date : 2026-12-08
+- Statut : accord de l’équipe acquis, validation de l’encadrant en attente
+- Décideurs : décision communiquée au nom de l’équipe projet. L’encadrant doit encore se prononcer.
+- Exigences concernées : cadrage du sprint 1, tickets #4 et #5.
+- Contexte : aucun entretien métier autorisé, aucune diffusion du questionnaire et aucune réponse ou observation d’atelier.
+- Décision de l’équipe : retenir la PME fictive de conditionnement comme référence. Dispenser le sprint 1 de l’entretien métier et de la diffusion du questionnaire. Conserver le questionnaire préparé dans le dossier.
+- Alternative examinée : mener l’entretien et diffuser le questionnaire par un canal autorisé pour confronter le scénario aux pratiques d’une PME réelle.
+- Conséquences : les processus décrits reposent sur des hypothèses. La clôture des tickets attend une décision de l’encadrant pour chaque dispense. L’estimation de 609 h exclut le sprint 1.
+- Condition de réexamen : l’encadrant demande une vérification de terrain ou pose une condition à l’une des dispenses.
