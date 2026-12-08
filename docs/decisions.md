@@ -41,6 +41,10 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
+## Arbitrage G1 du 8 décembre 2026
+
+L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://github.com/MohamedMBG/Siyana/issues/3). Le [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md) correspond à la révision `815628c`. Le calendrier retenu couvre 24 semaines pour les 609 h estimées, avec un plafond de 660 h après G1. Les dispenses de terrain relèvent d’ADR-017. [Ventilation des charges](estimation-backlog.md)
+
 ## Décisions planifiées
 
 | Décision | Qui répond | Échéance |
@@ -49,7 +53,6 @@ Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, ac
 | D-06 Politique de l'établissement sur l'usage d'outils génératifs | Encadrant | G1 |
 | D-07 Licence du code et visibilité du dépôt | Développeurs A et B | G1 |
 | D-08 Langue de l'interface (français par défaut) | Encadrant | G1 |
-| Périmètre, capacité ou calendrier ([estimation](estimation-backlog.md) : 609 h pour une limite de 360 h) | Encadrant, avec les développeurs A et B | G1, avant tout code |
 
 ## Entrées
 

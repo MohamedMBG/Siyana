@@ -1,6 +1,6 @@
 # Plan de tests et traçabilité
 
-**Statut : projet, non validé.** Aucun test n'est écrit et aucun scénario n'a été exécuté : le dépôt ne contient pas de code applicatif validé. La base provisoire est le [planning](Planning_GMAO_PME_14_Semaines.md), sections 5, 14.4 et 15.
+**Statut : projet, non validé.** Aucun test n'est écrit et aucun scénario n'a été exécuté : le dépôt ne contient pas de code applicatif validé. Les exigences sont celles du [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md). Le [planning](Planning_GMAO_PME_14_Semaines.md), sections 14.4 et 15, décrit les lots et les scénarios de recette.
 
 ## 1. Règles
 

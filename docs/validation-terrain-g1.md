@@ -1,4 +1,4 @@
-# Validation du cas fictif et décisions G1 restantes
+# Validation du cas fictif et décisions G1
 
 **État au 8 décembre 2026 — accord sur le volet terrain confirmé par l’équipe projet.**
 
@@ -18,8 +18,8 @@ Les ressaisies, retards de mise à jour du stock et confusions d’horodatage so
 
 L’étude documentaire cite les fonctions décrites par Odoo Maintenance et openMAINT, avec leurs sources et leurs limites. L’équipe a également préparé un questionnaire par rôle, le processus cible et des maquettes. Ces travaux permettent d’examiner la cohérence du projet. La représentativité du scénario auprès d’une PME reste à établir. [Étude de l’existant](etude-existant.md) · [Questionnaire](questionnaire-terrain.md) · [BPMN cible](bpmn-cible.md) · [Maquettes](maquettes.md)
 
-## Décisions distinctes à recueillir pour G1
+## Autres décisions de G1
 
-- Relecture et validation du CDC par l’encadrant avant la création de `cdc-v1.0`. [Projet de CDC](cdc.md)
-- Arbitrage du périmètre, de la capacité ou du calendrier. Le backlog reste estimé à 609 h pour un plafond actuel de 360 h. Le scénario de 24 semaines porterait ce plafond à 660 h et reste soumis à décision. [Estimation et ventilation proposées](estimation-backlog.md)
-- Précisions de l’encadrant sur D-06 et confirmation du français comme langue de l’interface (D-08). [Registre des décisions](decisions.md)
+- L’équipe a confirmé le 8 décembre 2026 que l’encadrant a validé le CDC de la révision `815628c`. [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md)
+- L’encadrant a également accepté le calendrier de 24 semaines pour les 609 h estimées. Le plafond après G1 passe de 360 h à 660 h. [Estimation et répartition](estimation-backlog.md)
+- Restent à obtenir les précisions de l’encadrant sur D-06 et confirmation du français comme langue de l’interface (D-08). [Registre des décisions](decisions.md)
