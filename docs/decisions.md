@@ -37,9 +37,13 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-014 | Relevé de compteur hors ligne (#114) | acceptée | 2026-11-30 |
 | ADR-015 | Passage de R37 par étapes (#115) | acceptée | 2026-11-30 |
 | ADR-016 | Arrondi des quantités et des coûts (#117) | acceptée | 2026-11-30 |
-| ADR-017 | PME fictive et dispenses de terrain (#133) | accord de l’équipe acquis, validation de l’encadrant en attente | 2026-12-08 |
+| ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
+
+## Arbitrage G1 du 8 décembre 2026
+
+L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://github.com/MohamedMBG/Siyana/issues/3). Le [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md) correspond à la révision `815628c`. Le calendrier retenu couvre 24 semaines pour les 609 h estimées, avec un plafond de 660 h après G1. Les dispenses de terrain relèvent d’ADR-017. [Ventilation des charges](estimation-backlog.md)
 
 ## Décisions planifiées
 
@@ -49,8 +53,6 @@ Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, ac
 | D-06 Politique de l'établissement sur l'usage d'outils génératifs | Encadrant | G1 |
 | D-07 Licence du code et visibilité du dépôt | Développeurs A et B | G1 |
 | D-08 Langue de l'interface (français par défaut) | Encadrant | G1 |
-| Périmètre, capacité ou calendrier ([estimation](estimation-backlog.md) : 609 h pour une limite de 360 h) | Encadrant, avec les développeurs A et B | G1, avant tout code |
-| Validation des dispenses d’entretien métier et de diffusion du questionnaire pour la PME fictive de référence (ADR-017, [#133](https://github.com/MohamedMBG/Siyana/issues/133)) | Encadrant | G1, décisions à consigner séparément |
 
 ## Entrées
 
@@ -252,11 +254,11 @@ Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, ac
 ### ADR-017 — PME fictive et dispenses de terrain (#133)
 
 - Date : 2026-12-08
-- Statut : accord de l’équipe acquis, validation de l’encadrant en attente
-- Décideurs : décision communiquée au nom de l’équipe projet. L’encadrant doit encore se prononcer.
+- Statut : acceptée
+- Décideurs : équipe projet et encadrant. L’accord de l’équipe et la confirmation de l’accord de l’encadrant ont été communiqués par l’équipe le 8 décembre 2026. [#133](https://github.com/MohamedMBG/Siyana/issues/133)
 - Exigences concernées : cadrage du sprint 1, tickets #4 et #5.
 - Contexte : aucun entretien métier autorisé, aucune diffusion du questionnaire et aucune réponse ou observation d’atelier.
-- Décision de l’équipe : retenir la PME fictive de conditionnement comme référence. Dispenser le sprint 1 de l’entretien métier et de la diffusion du questionnaire. Conserver le questionnaire préparé dans le dossier.
+- Décision : l’équipe et l’encadrant approuvent la PME fictive de conditionnement comme référence et accordent les dispenses d’entretien métier et de diffusion du questionnaire. Le questionnaire préparé reste dans le dossier.
 - Alternative examinée : mener l’entretien et diffuser le questionnaire par un canal autorisé pour confronter le scénario aux pratiques d’une PME réelle.
-- Conséquences : les processus décrits reposent sur des hypothèses. La clôture des tickets attend une décision de l’encadrant pour chaque dispense. L’estimation de 609 h exclut le sprint 1.
+- Conséquences : les processus décrits reposent sur des hypothèses. La décision clôt le volet terrain du sprint 1. La validation du CDC et l’arbitrage du calendrier restent des décisions distinctes à G1. L’estimation de 609 h exclut le sprint 1.
 - Condition de réexamen : l’encadrant demande une vérification de terrain ou pose une condition à l’une des dispenses.

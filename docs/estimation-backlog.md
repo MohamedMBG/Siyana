@@ -1,6 +1,6 @@
 # Estimation du backlog
 
-**Statut : proposition, à réviser par les deux développeurs.** Aucune de ces heures n'est mesurée. Elles sont des jugements par exigence, sans historique de vélocité, et servent à préparer la porte G1.
+**Calendrier approuvé à G1.** Le 8 décembre 2026, l’équipe a confirmé que l’encadrant a accepté le calendrier de 24 semaines pour les 609 h estimées. La charge représente 73,8 % des 825 h nettes après G1. Le plafond de 80 % est de 660 h. Les heures par exigence sont des estimations à suivre en sprint.
 
 ## 1. Méthode
 
@@ -9,7 +9,7 @@
 - Exclus : le sprint 1, le rapport, la soutenance, la documentation finale et les défauts. Le détail indique le sprint où l'exigence se termine. Le bilan par sprint impute chaque tranche au sprint qui la livre.
 - ADR-013 et ADR-014 révisent INT-07 et PRE-02 ; les décisions ADR-008 à ADR-010 (#100 à #102) ne demandent pas de révision.
 
-## 2. Capacité
+## 2. Capacité du calendrier initial de 14 semaines
 
 | Élément | Calcul | Heures |
 |---|---|---|
@@ -49,13 +49,13 @@ La ventilation proposée ci-dessous reprend les travaux anticipés du planning (
 | 5 | 65 | +27 | 56 | +18 | 121 | +46 |
 | 6 | 60 | +22 | 37 | -1 | 97 | +22 |
 
-La proposition dépasse la limite de G1. Selon le planning, une réduction de périmètre acceptée par l'encadrant est alors nécessaire avant tout code. Les exigences P0 seules dépassent déjà 360 h : retirer tous les P1 ne suffirait pas.
+La répartition initiale sur 14 semaines dépassait la limite de G1. Selon le planning, une réduction de périmètre acceptée par l'encadrant est alors nécessaire avant tout code. Les exigences P0 seules dépassent déjà 360 h : retirer tous les P1 ne suffirait pas.
 
 **Sensibilité.** Si l'estimation dépasse de 25 % la charge réelle, celle-ci vaut `609 / 1,25`, soit environ 487 h. Si l'estimation est inférieure de 25 % à la charge réelle, celle-ci vaut `609 / 0,75`, soit environ 812 h.
 
-## 4. Pistes à soumettre à l'encadrant
+## 4. Options examinées à G1
 
-Les écarts ci-dessous sont la charge moins le plafond du scénario. Un écart positif indique un dépassement. Les scénarios sont indépendants et restent à arbitrer à G1. À capacité inchangée, tout retrait de périmètre exige l'accord de l'encadrant et suit la procédure de changement du CDC. Les critères de qualité s'appliquent dans chaque scénario.
+Les écarts ci-dessous sont la charge moins le plafond du scénario. Un écart positif indique un dépassement. L’encadrant a retenu la prolongation à capacité constante. À capacité inchangée, tout retrait de périmètre exige l'accord de l'encadrant et suit la procédure de changement du CDC. Les critères de qualité s'appliquent dans chaque scénario.
 
 | Piste | Hypothèse chiffrée | Écart équipe à G1 (h) | Écart A au gel (h) | Écart B au gel (h) |
 |---|---|---:|---:|---:|
@@ -67,9 +67,9 @@ Les écarts ci-dessous sont la charge moins le plafond du scénario. Un écart p
 
 Les scénarios de capacité et de calendrier demandent une nouvelle ventilation par sprint qui préserve les dépendances et les critères de recette. Les écarts cumulés ne suffisent pas à garantir le passage de chaque porte.
 
-### Ventilation proposée si le calendrier est prolongé
+### Ventilation du calendrier approuvé
 
-Les dispenses de terrain concernent le sprint 1, déjà exclu des 609 h. Le scénario ci-dessous répartit les mêmes charges sur dix créneaux de deux semaines avant le gel. Un onzième créneau après G1 est réservé à la stabilisation et à la soutenance. La durée totale, sprint 1 compris, serait de 24 semaines.
+Les dispenses de terrain concernent le sprint 1, déjà exclu des 609 h. Le scénario ci-dessous répartit les mêmes charges sur dix créneaux de deux semaines avant le gel. Un onzième créneau après G1 est réservé à la stabilisation et à la soutenance. La durée totale, sprint 1 compris, est de 24 semaines.
 
 | Créneau après G1 | Lots du planning d’origine (A/B en h) | A (h) | B (h) | Total (h) |
 |---|---|---:|---:|---:|
@@ -85,7 +85,7 @@ Les dispenses de terrain concernent le sprint 1, déjà exclu des 609 h. Le scé
 | 10 | S6 (34/21) | 34 | 21 | 55 |
 | **Total** | | **349** | **260** | **609** |
 
-Cette ventilation est une proposition de charge. Lorsqu’un créneau couvre deux lots, traiter les prérequis du premier avant de démarrer les tickets dépendants du suivant. Les développeurs doivent ordonnancer les tickets et vérifier les scénarios de recette avant engagement. L’encadrant décide si le calendrier de 24 semaines est compatible avec les échéances du PFA.
+Cette ventilation est une proposition de charge. Lorsqu’un créneau couvre deux lots, traiter les prérequis du premier avant de démarrer les tickets dépendants du suivant. Les développeurs doivent ordonnancer les tickets et vérifier les scénarios de recette avant engagement. La date civile de chaque créneau sera fixée lors de la planification.
 
 ## 5. Détail
 

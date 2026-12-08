@@ -2,10 +2,10 @@
 
 | Élément | Valeur |
 |---|---|
-| Version | 0.1 |
-| Statut | **Projet, non validé.** La base provisoire reste le [planning](Planning_GMAO_PME_14_Semaines.md), sections 5 et 6, jusqu'à l'étiquette `cdc-v1.0` (porte G1) |
+| Version | 1.0 |
+| Statut | **Validé par l’encadrant.** La référence contractuelle est le [CDC étiqueté `cdc-v1.0`](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md), révision `815628c`. |
 | Origine | Reprise du planning 2.0 du 14 novembre 2026, sections 2 à 6, 7 (volumétrie), 9, 10, 15 (performance) et 16 (sécurité) |
-| Relecture | Développeurs A et B : décisions du registre acceptées hors GitHub le 4 décembre 2026 ; encadrant : non réalisée |
+| Relecture | Les développeurs A et B ont accepté les décisions du registre le 4 décembre 2026. Le 8 décembre 2026, l’équipe a confirmé la validation de cette révision par l’encadrant. |
 
 Les sections 3 et 7 à 12 reprennent le texte du planning ; seuls les titres et les renvois de section changent. Aucune règle n'y est ajoutée. Les manques et contradictions relevés pendant la reprise sont listés en section 14, avec l'ADR qui les tranche.
 
@@ -96,7 +96,7 @@ Une demande d'achat est soumise et approuvée par deux personnes distinctes. Si 
 
 Le cadrage prend pour référence une **PME industrielle fictive de conditionnement**. Le cahier de quart, les appels et les fichiers Excel sont les supports de maintenance supposés dans ce scénario.
 
-Le 8 décembre 2026, l’équipe a approuvé cette référence fictive et les dispenses d’entretien métier (#4) et de diffusion du questionnaire (#5). La validation de l’encadrant reste en attente. L’étude documentaire et le questionnaire préparé font partie du dossier. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Demande de validation](validation-terrain-g1.md)
+L’équipe et l’encadrant ont approuvé cette référence fictive et les dispenses d’entretien métier (#4) et de diffusion du questionnaire (#5). L’équipe a communiqué la confirmation de l’accord de l’encadrant le 8 décembre 2026. La relecture du CDC a fait l’objet d’une décision distincte, consignée en tête du document. L’étude documentaire et le questionnaire préparé font partie du dossier. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Validation du cas fictif](validation-terrain-g1.md)
 
 ## 6. Processus existant (fictif)
 
