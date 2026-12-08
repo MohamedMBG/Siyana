@@ -1,6 +1,6 @@
 # Questionnaire de terrain
 
-**État au 8 décembre 2026 — questionnaire prêt à diffuser.** Aucun entretien métier autorisé n’a eu lieu. Le questionnaire n’a pas été diffusé et aucune réponse n’a été recueillie. Le cadrage repose sur les hypothèses de l’entreprise fictive décrite dans le [CDC](cdc.md), section 5.
+**État au 8 décembre 2026 — questionnaire préparé et conservé dans le dossier.** Le périmètre proposé prévoit une dispense d’entretien métier et de diffusion du questionnaire, chacune soumise à l’acceptation de l’encadrant. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse n’a été recueillie. [CDC, section 5](cdc.md) · [Demande de validation](validation-terrain-g1.md)
 
 ## 1. Conduite de l'entretien
 

@@ -47,8 +47,9 @@ Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, ac
 | D-04 Chiffrement de la base locale | Développeur B, ADR du sprint 2 | G2 |
 | D-06 Politique de l'établissement sur l'usage d'outils génératifs | Encadrant | G1 |
 | D-07 Licence du code et visibilité du dépôt | Développeurs A et B | G1 |
-| D-08 Langue de l'interface (français par défaut) | Terrain ou encadrant | G1 |
+| D-08 Langue de l'interface (français par défaut) | Encadrant | G1 |
 | Périmètre, capacité ou calendrier ([estimation](estimation-backlog.md) : 609 h pour une limite de 360 h) | Encadrant, avec les développeurs A et B | G1, avant tout code |
+| Dispenses d’entretien métier et de diffusion du questionnaire pour la PME fictive de référence ([#133](https://github.com/MohamedMBG/Siyana/issues/133)) | Développeurs A et B, puis encadrant | G1, décisions à consigner séparément |
 
 ## Entrées
 

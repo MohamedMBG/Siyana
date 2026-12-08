@@ -6,7 +6,7 @@
 
 Bonjour,
 
-Dans le cadre du PFA Siyana à l’EMSI Rabat, nous préparons un système de gestion de maintenance pour PME industrielles. Au 8 décembre, nous n’avons mené aucun entretien métier autorisé, ni diffusé le questionnaire. Nous n’avons donc recueilli aucune réponse ni observé de pratique en atelier. Nous sollicitons votre accord pour utiliser le cas fictif prévu à la section 3 du planning.
+Dans le cadre du PFA Siyana à l’EMSI Rabat, nous préparons un système de gestion de maintenance pour PME industrielles. Nous avons retenu une PME fictive de conditionnement comme référence et retiré l’entretien métier et la diffusion du questionnaire du périmètre proposé. Au 8 décembre, aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. Nous sollicitons votre accord sur le cas fictif et sur les deux dispenses pour le sprint 1.
 
 **Hypothèses du cas étudié**
 
@@ -24,10 +24,12 @@ L’étude documentaire cite les fonctions décrites par Odoo Maintenance et ope
 
 **Décision sollicitée**
 
-1. Pour le ticket #4, acceptez-vous la description explicite du processus fictif et de ses hypothèses comme alternative à l’entretien métier pour ce sprint ?
-2. Pour le ticket #5, acceptez-vous la remise du questionnaire prêt à diffuser comme alternative à sa distribution pour ce sprint ?
+1. Pour le ticket #4, acceptez-vous de dispenser le sprint 1 de l’entretien métier sur la base du processus fictif documenté ?
+2. Pour le ticket #5, acceptez-vous de dispenser le sprint 1 de la diffusion du questionnaire et de conserver le questionnaire préparé dans le dossier ?
 
-Merci de préciser, pour chacun des deux points, votre décision, sa date et les éventuelles conditions. Si une vérification terrain reste nécessaire, pourriez-vous indiquer les rôles à consulter et le canal autorisé ? Le journal du sprint consignera votre décision et les conditions à satisfaire. La revue du CDC et l’arbitrage de capacité feront l’objet de décisions distinctes à G1.
+Merci de préciser, pour chaque dispense, votre décision, sa date et les éventuelles conditions. Le journal du sprint consignera ces décisions.
+
+Pour la porte G1, nous sollicitons aussi votre relecture du CDC avant sa version `cdc-v1.0` et votre arbitrage sur la prolongation proposée, qui porte le plafond de 360 h à 660 h pour 609 h de travail estimé. Merci également de nous préciser la politique de l’établissement sur l’usage des outils génératifs (D-06) et de confirmer le français comme langue de l’interface (D-08). [Estimation et ventilation proposées](estimation-backlog.md) · [Registre des décisions](decisions.md)
 
 Merci pour votre retour,
 

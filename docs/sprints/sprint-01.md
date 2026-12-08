@@ -10,8 +10,8 @@ Cadrer le besoin et préparer un dépôt de travail professionnel ([planning](..
 
 | Ticket | Livré sur `main` | Reste à faire |
 |---|---|---|
-| [#4](https://github.com/MohamedMBG/Siyana/issues/4) | Projet de CDC ([#105](https://github.com/MohamedMBG/Siyana/pull/105), [#106](https://github.com/MohamedMBG/Siyana/pull/106)) | Entretien métier |
-| [#5](https://github.com/MohamedMBG/Siyana/issues/5) | Étude de l'existant et parcours ([#104](https://github.com/MohamedMBG/Siyana/pull/104)), questionnaire ([#118](https://github.com/MohamedMBG/Siyana/pull/118)), dépôt ([#1](https://github.com/MohamedMBG/Siyana/pull/1), [#2](https://github.com/MohamedMBG/Siyana/pull/2), [#103](https://github.com/MohamedMBG/Siyana/pull/103)) | Diffusion du questionnaire |
+| [#4](https://github.com/MohamedMBG/Siyana/issues/4) | Projet de CDC ([#105](https://github.com/MohamedMBG/Siyana/pull/105), [#106](https://github.com/MohamedMBG/Siyana/pull/106)) | Acceptation de la dispense d’entretien métier par l’encadrant |
+| [#5](https://github.com/MohamedMBG/Siyana/issues/5) | Étude de l'existant et parcours ([#104](https://github.com/MohamedMBG/Siyana/pull/104)), questionnaire ([#118](https://github.com/MohamedMBG/Siyana/pull/118)), dépôt ([#1](https://github.com/MohamedMBG/Siyana/pull/1), [#2](https://github.com/MohamedMBG/Siyana/pull/2), [#103](https://github.com/MohamedMBG/Siyana/pull/103)) | Acceptation de la dispense de diffusion du questionnaire par l’encadrant |
 | [#6](https://github.com/MohamedMBG/Siyana/issues/6) | Dictionnaire et matrice de traçabilité ([#107](https://github.com/MohamedMBG/Siyana/pull/107)), estimation ([#109](https://github.com/MohamedMBG/Siyana/pull/109)), règles et indicateurs (#106) | Aucun : matrice des droits complétée ([#123](https://github.com/MohamedMBG/Siyana/pull/123), [#127](https://github.com/MohamedMBG/Siyana/pull/127)) |
 | [#7](https://github.com/MohamedMBG/Siyana/issues/7) | Dossier de cadrage ([#108](https://github.com/MohamedMBG/Siyana/pull/108)), BPMN cible et maquettes ([#119](https://github.com/MohamedMBG/Siyana/pull/119)), décisions proposées ([#120](https://github.com/MohamedMBG/Siyana/pull/120)) | Aucun : décisions acceptées le 4 décembre 2026 |
 
@@ -25,7 +25,7 @@ Les heures consommées et la réserve utilisée n'ont pas été consignées. La 
 
 - Les PR fusionnées au 4 décembre ([#1](https://github.com/MohamedMBG/Siyana/pull/1), [#2](https://github.com/MohamedMBG/Siyana/pull/2), [#103](https://github.com/MohamedMBG/Siyana/pull/103) à #109, #118 à #123, #125 et [#127](https://github.com/MohamedMBG/Siyana/pull/127)) n'ont pas d'approbation enregistrée de l'autre développeur sur GitHub. La protection de `main` date du 15 novembre : #1 a été fusionnée avant, et les suivantes l'ont été par la dérogation de règle du dépôt. Les deux développeurs les ont acceptées hors GitHub le 4 décembre 2026 ; l'historique GitHub reste sans revue.
 - `secret-scan` s'exécute sur les PR, mais n'est pas un contrôle obligatoire de `main`, contrairement à ce que propose ADR-001.
-- L’équipe confirme qu’aucun entretien métier autorisé ni aucune diffusion du questionnaire n’ont eu lieu. Le modèle de la PME de conditionnement repose sur des hypothèses. La [demande de validation du cas fictif](../validation-terrain-g1.md) est prête à transmettre. Les tickets #4 et #5 restent en attente. Pour chacun, consigner soit la décision datée de l’encadrant acceptant l’alternative et la réalisation de ses conditions éventuelles, soit la preuve du travail terrain correspondant. Pour #4, cette preuve est une synthèse anonymisée de l’entretien. Pour #5, consigner la date d’envoi, le type de canal autorisé et les rôles destinataires.
+- La PME fictive de conditionnement sert de référence au projet. L’entretien métier et la diffusion du questionnaire sont dispensés dans le périmètre proposé. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation de terrain n’a été recueillie. Les tickets #4 et #5 restent ouverts jusqu’à l’acceptation de chaque dispense par l’encadrant et la réalisation des conditions éventuelles. [Demande de validation](../validation-terrain-g1.md) · [Changement de périmètre #133](https://github.com/MohamedMBG/Siyana/issues/133)
 - Les contradictions et manques du CDC suivis par [#100](https://github.com/MohamedMBG/Siyana/issues/100) à [#102](https://github.com/MohamedMBG/Siyana/issues/102) et [#110](https://github.com/MohamedMBG/Siyana/issues/110) à [#117](https://github.com/MohamedMBG/Siyana/issues/117) sont tranchés par ADR-002, ADR-003 et ADR-008 à ADR-016.
 
 ## Décisions
@@ -37,7 +37,8 @@ Le 4 décembre 2026, les développeurs A et B ont accepté hors GitHub ADR-001 �
 | Critère | État | Preuve ou manque |
 |---|---|---|
 | CDC `cdc-v1.0` relu avec l'encadrant | Non atteint | Projet de CDC sur `main` ; relecture non tenue, étiquette absente |
-| Backlog estimé, au plus 80 % de la capacité | Non atteint | 609 h proposées pour une limite de 360 h ([estimation](../estimation-backlog.md)) ; réduction à accepter par l'encadrant avant tout code |
+| Backlog estimé, au plus 80 % de la capacité | Non atteint | 609 h proposées pour une limite de 360 h. La prolongation proposée porte le plafond à 660 h et attend l’arbitrage de l’encadrant. [Estimation et ventilation proposées](../estimation-backlog.md) |
+| Dispenses d’entretien et de diffusion | En attente | Deux décisions de l’encadrant attendues (#4 et #5) |
 | D-01 à D-10 tranchées ou planifiées | Atteint | Six décisions tranchées par ADR, quatre planifiées dans le registre |
 | Protection de `main`, hook et modèles | Partiel | Règles, hook et modèles présents ; `secret-scan` n'est pas encore un contrôle obligatoire de `main` (ADR-001) |
 
