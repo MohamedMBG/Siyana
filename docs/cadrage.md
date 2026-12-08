@@ -142,7 +142,7 @@ La section 17 du planning reste le registre complet. Les risques suivants sont c
 
 | Risque | Signal observé | Mesure proposée | Responsable |
 |---|---|---|---|
-| Pas de terrain réel | Les réponses au questionnaire sont fictives | Entreprise fictive marquée, ou entretien avant G1 | A |
+| Représentativité du cas fictif | Aucun entretien autorisé, aucune diffusion du questionnaire et aucune réponse recueillie au 8 décembre | Soumettre le cas fictif et les deux dispenses à l’encadrant | A |
 | Périmètre supérieur à la capacité | 63 exigences pour une limite de 360 h | Estimation ascendante, réduction soumise à l'encadrant avant tout code | A + B |
 | Code avant G1 | Squelette Spring Boot préparé localement, hors de `main` | Ne pas l'intégrer avant G1 ; aligner le paquet avec `backend/README.md` | A |
 | Contrôle des secrets non obligatoire | La règle active de `main` exige `conventions` mais pas `secret-scan`, contrairement à ADR-001 | Ajouter le contrôle à la règle | B |
@@ -152,7 +152,7 @@ La section 17 du planning reste le registre complet. Les risques suivants sont c
 
 ## 6. Décisions D-01 à D-10
 
-Les recommandations reprennent les propositions du planning. Chaque décision reste ouverte jusqu'à son enregistrement dans `docs/decisions.md`.
+Ce tableau conserve les options examinées au cadrage. Le [registre des décisions](decisions.md) consigne les décisions acceptées (D-01, D-02, D-03, D-05, D-09 et D-10) et les échéances des décisions planifiées (D-04, D-06, D-07 et D-08).
 
 | ID | Options | Recommandation | Qui décide |
 |---|---|---|---|
@@ -163,7 +163,7 @@ Les recommandations reprennent les propositions du planning. Chaque décision re
 | D-05 | A. 7 jours hors ligne et 90 jours de journal ; B. fenêtre plus courte | A, à confirmer avec la durée réelle sans réseau | A + B |
 | D-06 | Demander la politique de l'établissement | Poser la question à l'encadrant sans attendre | Encadrant |
 | D-07 | A. Licence permissive (MIT, Apache-2.0) ; B. copyleft ; C. tous droits réservés. Visibilité publique ou privée | À choisir avant d'ajouter des dépendances ; le dépôt est aujourd'hui public | A + B |
-| D-08 | A. Français seul ; B. français et arabe | A ; B par changement de périmètre | Terrain, encadrant |
+| D-08 | A. Français seul ; B. français et arabe | A ; B par changement de périmètre | Encadrant |
 | D-09 | A. Données fictives seules ; B. données réelles après vérification légale | A | A + B |
 | D-10 | A. 1 600 px, 5 Mo, 5 photos ; B. limites plus basses | A, à mesurer sur l'appareil de test | B |
 

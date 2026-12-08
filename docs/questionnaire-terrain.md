@@ -1,6 +1,6 @@
 # Questionnaire de terrain
 
-**Statut : prêt à diffuser, aucune réponse réelle recueillie.** Aucun entretien n'est documenté à ce jour : le cadrage s'appuie sur l'entreprise fictive décrite dans le [CDC](cdc.md), section 5. Une réponse simulée n'est jamais citée comme une preuve de terrain.
+**État au 8 décembre 2026 — questionnaire préparé et conservé dans le dossier.** L’équipe a approuvé les dispenses d’entretien métier et de diffusion du questionnaire. La validation de l’encadrant est en attente. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse n’a été recueillie. [CDC, section 5](cdc.md) · [Demande de validation](validation-terrain-g1.md)
 
 ## 1. Conduite de l'entretien
 
@@ -9,6 +9,29 @@
 - **Confidentialité :** ne noter aucun nom, numéro de téléphone, donnée personnelle ou information confidentielle. Les exemples utilisent des noms fictifs.
 - **Conservation :** les réponses brutes restent hors du dépôt. Seule une synthèse anonymisée, avec sa date et les rôles rencontrés, peut y entrer.
 - **Suite :** une réponse qui contredit une règle du CDC ouvre ou complète un ticket `cdc-question`. Elle ne modifie pas la règle.
+
+### Invitation à transmettre par le canal autorisé
+
+> Bonjour,
+>
+> Dans le cadre de notre projet de fin d’année à l’EMSI Rabat, nous étudions le suivi des pannes et des interventions en atelier. Accepteriez-vous de nous raconter une intervention récente, depuis le premier signalement jusqu’à la remise en service ? Un échange de 15 à 20 minutes suffit. Si vous préférez répondre par écrit, vous pouvez choisir les questions concernant votre rôle dans [le questionnaire](https://github.com/MohamedMBG/Siyana/blob/main/docs/questionnaire-terrain.md#2-questions).
+>
+> La participation est volontaire. Merci d’omettre les noms de personnes et d’entreprises et de garder vos documents internes. Seule une synthèse anonyme de l’échange figurera dans le dossier du projet.
+>
+> Merci pour votre temps.
+
+### Choix des questions pour un échange court
+
+Commencer par le récit de la question 5. Suivre les étapes que la personne a vécues, puis choisir les relances selon son rôle.
+
+| Rôle | Relances dans la section 2 |
+|---|---|
+| Opérateur ou responsable de production | Signalement et suivi (6–8), confirmation de la remise en service (10). |
+| Responsable maintenance | Priorité et affectation (6), temps d’arrêt et de réparation (11), vérification du rapport (14). |
+| Technicien | Attente avant intervention (12), couverture réseau (22), appareil et informations nécessaires en atelier (23–24). |
+| Magasinier | Remise des pièces (18), mise à jour du stock et traitement des écarts (19). |
+
+En fin d’échange, relire le parcours décrit à la personne et lui demander ce qu’elle corrigerait. Pour le ticket #4, consigner la date, les rôles et les écarts avec les hypothèses du CDC dans la synthèse anonymisée. Pour le ticket #5, la date d’envoi, le type de canal autorisé et les rôles destinataires permettent de consigner la diffusion avant la réception des réponses.
 
 ## 2. Questions
 

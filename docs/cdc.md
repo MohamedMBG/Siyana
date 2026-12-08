@@ -92,9 +92,11 @@ Une demande d'achat est soumise et approuvée par deux personnes distinctes. Si 
 | Consommation | Pièce déclarée sur un OT, à valider par le magasinier |
 | Opération | Commande envoyée par le mobile, identifiée une seule fois et rejouable sans double effet |
 
-## 5. Hypothèses de terrain
+## 5. PME industrielle fictive de référence
 
-Aucun entretien réel n'est documenté. Conformément au planning (section 3), le cadrage s'appuie sur une **entreprise fictive** : une PME de conditionnement dont la maintenance est coordonnée par un cahier de quart, des appels et des fichiers Excel. Ces hypothèses sont à confirmer par un entretien ou par l'encadrant ; elles ne constituent pas une preuve de terrain.
+Le cadrage prend pour référence une **PME industrielle fictive de conditionnement**. Le cahier de quart, les appels et les fichiers Excel sont les supports de maintenance supposés dans ce scénario.
+
+Le 8 décembre 2026, l’équipe a approuvé cette référence fictive et les dispenses d’entretien métier (#4) et de diffusion du questionnaire (#5). La validation de l’encadrant reste en attente. L’étude documentaire et le questionnaire préparé font partie du dossier. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Demande de validation](validation-terrain-g1.md)
 
 ## 6. Processus existant (fictif)
 

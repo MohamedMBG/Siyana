@@ -67,6 +67,26 @@ Les écarts ci-dessous sont la charge moins le plafond du scénario. Un écart p
 
 Les scénarios de capacité et de calendrier demandent une nouvelle ventilation par sprint qui préserve les dépendances et les critères de recette. Les écarts cumulés ne suffisent pas à garantir le passage de chaque porte.
 
+### Ventilation proposée si le calendrier est prolongé
+
+Les dispenses de terrain concernent le sprint 1, déjà exclu des 609 h. Le scénario ci-dessous répartit les mêmes charges sur dix créneaux de deux semaines avant le gel. Un onzième créneau après G1 est réservé à la stabilisation et à la soutenance. La durée totale, sprint 1 compris, serait de 24 semaines.
+
+| Créneau après G1 | Lots du planning d’origine (A/B en h) | A (h) | B (h) | Total (h) |
+|---|---|---:|---:|---:|
+| 1 | S2 (35/28) | 35 | 28 | 63 |
+| 2 | S2 (10/8), S3 (25/17) | 35 | 25 | 60 |
+| 3 | S3 (35/24) | 35 | 24 | 59 |
+| 4 | S3 (35/23) | 35 | 23 | 58 |
+| 5 | S3 (23/16), S4 (12/10) | 35 | 26 | 61 |
+| 6 | S4 (35/29) | 35 | 29 | 64 |
+| 7 | S4 (14/12), S5 (21/18) | 35 | 30 | 65 |
+| 8 | S5 (35/30) | 35 | 30 | 65 |
+| 9 | S5 (9/8), S6 (26/16) | 35 | 24 | 59 |
+| 10 | S6 (34/21) | 34 | 21 | 55 |
+| **Total** | | **349** | **260** | **609** |
+
+Cette ventilation est une proposition de charge. Lorsqu’un créneau couvre deux lots, traiter les prérequis du premier avant de démarrer les tickets dépendants du suivant. Les développeurs doivent ordonnancer les tickets et vérifier les scénarios de recette avant engagement. L’encadrant décide si le calendrier de 24 semaines est compatible avec les échéances du PFA.
+
 ## 5. Détail
 
 | Exigence | Priorité | Sprint | A | B | Total |

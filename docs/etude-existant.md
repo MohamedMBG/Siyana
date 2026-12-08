@@ -12,7 +12,37 @@ Le benchmark compare Odoo Maintenance et openMAINT, comme prévu en section 3 du
 - **Nature des sources.** Les pages d'openMAINT sont surtout commerciales et la brochure [M3] date de 2017. Elles décrivent une intention de l'éditeur, pas un comportement vérifié.
 - **Aucune prise en main.** Aucune des deux solutions n'a été installée ni essayée. Le benchmark ne contient donc ni mesure, ni capture, ni jugement d'ergonomie.
 - **Lecture de « non décrit ».** La fonction n'apparaît pas dans les sources consultées. Cela ne prouve pas son absence du produit, d'un module complémentaire ou d'une édition payante.
-- **Terrain.** Aucun entretien réel n'est documenté à ce jour. Le système actuel d'une PME n'est donc pas décrit ici comme un constat ; il reste à établir par entretien ou par un scénario fictif explicitement marqué (ticket #4).
+- **Terrain.** Le [CDC](cdc.md) décrit la PME industrielle fictive de référence. Les hypothèses du scénario restent distinctes des résultats de l’étude documentaire. La dispense d’entretien est soumise à l’acceptation de l’encadrant (#4).
+
+### BPMN de l’existant supposé
+
+Ce modèle reprend le scénario fictif de la section 6 du [CDC](cdc.md). La piscine représente la PME de conditionnement. Chaque couloir indique qui exécute la tâche. Les cercles marquent les événements de début et de fin, les losanges le choix exclusif du passage au magasin et la réunion des deux chemins.
+
+```mermaid
+flowchart TB
+    subgraph production["Production"]
+        debut(("Arrêt constaté")) --> signaler["Opérateur : noter l’arrêt au cahier de quart et appeler"]
+        reprise["Confirmer la remise en service"]
+    end
+    subgraph maintenance["Responsable maintenance"]
+        affecter["Fixer la priorité et appeler le technicien"]
+        classer["Classer le compte rendu"] --> finProjet(("Compte rendu classé"))
+    end
+    subgraph intervention["Technicien"]
+        diagnostic["Diagnostiquer"] --> besoin{"Pièce nécessaire ?"}
+        jonction{"×"} --> reparer["Réparer et essayer"]
+        notes["Retranscrire les notes"]
+    end
+    subgraph magasin["Magasinier"]
+        remettre["Remettre la pièce et noter la sortie sur le tableur"]
+    end
+    signaler --> affecter --> diagnostic
+    besoin -->|Oui| remettre --> jonction
+    besoin -->|Non| jonction
+    reparer --> reprise --> notes --> classer
+```
+
+Dans ce scénario, l’heure de reprise et l’heure de transcription peuvent différer. Le questionnaire permet de vérifier qui consigne chacune et sur quel support. Aucun délai de ressaisie, écart de stock ou temps d’arrêt n’a été mesuré en atelier.
 
 ## 2. Comparaison
 
@@ -40,7 +70,7 @@ Le benchmark compare Odoo Maintenance et openMAINT, comme prévu en section 3 du
 | Écriture sans réseau | Non : lecture seule | Modification des fiches déjà ouvertes ; création si un enregistrement du même type a déjà été créé en ligne | Classes et champs autorisés en écriture dans le jeu de données ; processus et vues en lecture seule | OT affecté en cache, rapport complet (MOB-04) |
 | Photos sans réseau | Lecture seule | Consultation, ni ajout ni suppression | Pièces jointes indisponibles en mode hors ligne, y compris les photos | Copie locale durable puis envoi différé (MOB-04, SYN-06) |
 | Retour du réseau | Sans objet | File locale synchronisée automatiquement | Modifications revues par l'administrateur avant application | Résultat par commande, conflits visibles (SYN-02, MOB-06) |
-| Limite annoncée | 2 Go, données locales effacées par un rechargement forcé | Mêmes limites ; prévu pour de courtes interruptions | Abonnement requis | 7 jours hors ligne proposés (D-05) |
+| Limite annoncée | 2 Go, données locales effacées par un rechargement forcé | Mêmes limites ; prévu pour de courtes interruptions | Abonnement requis | 7 jours hors ligne (D-05, [ADR-005](decisions.md#adr-005--fenêtre-hors-ligne-et-rétention-du-journal-d-05)) |
 
 Le rapport et la soutenance ne doivent donc pas affirmer que les solutions existantes n'ont pas de mode hors ligne. La formulation défendable est la suivante : Siyana vise un parcours technicien complet sans réseau, photos comprises, avec une reprise sans doublon et des conflits explicites, et le prouve par les scénarios R04 à R14. Cette preuve reste à produire.
 
@@ -60,11 +90,11 @@ Ce constat appuie les règles déjà proposées : épisode distinct des OT (PAN-
 
 ### 3.3 Préventif : ne pas faire dépendre une échéance de la clôture précédente
 
-Lorsque la prochaine occurrence est créée à la clôture de la précédente, un OT oublié suspend la série. La règle provisoire (clé unique `(plan_id, due_date)`, job rejouable, rattrapage explicite) évite ce cas mais oblige à décider que faire lorsqu'un OT du plan est encore ouvert : c'est l'objet de D-03.
+Lorsque la prochaine occurrence est créée à la clôture de la précédente, un OT oublié suspend la série. Une clé unique `(plan_id, due_date)`, un job rejouable et un rattrapage explicite évitent ce cas. Si un OT du plan est encore ouvert, l'échéance lui est rattachée (D-03, [ADR-004](decisions.md#adr-004--échéance-préventive-avec-un-ot-du-plan-déjà-ouvert-d-03)).
 
 ### 3.4 Stock : la mise à jour automatique ne résout pas la double trace
 
-openMAINT annonce une disponibilité mise à jour par les pièces prélevées. Les sources ne précisent pas comment une sortie magasin et une déclaration saisie hors ligne pour la même pièce sont rapprochées. Le benchmark ne tranche donc pas #100 : la réponse doit venir du terrain.
+openMAINT annonce une disponibilité mise à jour par les pièces prélevées. Les sources ne précisent pas comment une sortie magasin et une déclaration saisie hors ligne pour la même pièce sont rapprochées. Pour Siyana, la validation de la consommation produit un seul mouvement lié à la sortie destinée à l'OT (#100, [ADR-008](decisions.md#adr-008--rapprochement-dune-sortie-magasin-et-dune-déclaration-100)).
 
 ### 3.5 Ce que le benchmark ne justifie pas
 
@@ -108,10 +138,10 @@ Le responsable approuve le rapport et attend la résolution des blocages de stoc
 
 | Étape | Exigences |
 |---|---|
-| Choisir l'équipement, décrire le symptôme, la gravité et l'arrêt éventuel ; joindre une photo | INT-01 |
-| Retrouver ses demandes et la décision, avec le motif en cas de rejet | INT-01, INT-02 |
+| Choisir l'équipement, décrire le symptôme et la gravité, indiquer s'il y a un arrêt et préciser son heure le cas échéant. Ajouter une photo au besoin | INT-01 |
+| Retrouver l'état de ses demandes, la décision, son auteur et son motif | INT-01, INT-02 |
 
-**Cas à traiter :** demande rejetée (R01) ; machine sans arrêt mais critique, l'arrêt étant déclaré séparément de la priorité. **À confirmer (#102) :** champs obligatoires, photo facultative, informations de suivi, création hors ligne. Le canal d'urgence du site ne dépend pas de l'application.
+**Cas à traiter :** demande rejetée (R01) ; machine sans arrêt mais critique, l'arrêt étant déclaré séparément de la priorité. La création d'une DI se fait en ligne (#102, [ADR-010](decisions.md#adr-010--champs-et-suivi-dune-di-102)). Le canal d'urgence du site ne dépend pas de l'application.
 
 ### P2 — Responsable : décider, planifier, clôturer
 
@@ -123,7 +153,7 @@ Le responsable approuve le rapport et attend la résolution des blocages de stoc
 | Arbitrer un brouillon isolé ou un conflit | SYN-04, MOB-06 |
 | Vérifier rapport, temps, consommations et pièces jointes, puis clôturer ou renvoyer | INT-07, INT-08 |
 
-**Cas à traiter :** transition interdite (R03), clôture bloquée par une consommation à arbitrer (R27), réouverture (R28). **À confirmer (#101) :** représentation de l'attente d'un créneau de production.
+**Cas à traiter :** transition interdite (R03), clôture bloquée par une consommation à arbitrer (R27), réouverture (R28). Le technicien note l'attente d'un créneau de production dans le rapport, sans changement d'état de l'OT ni ouverture d'une session de réparation active (#101, [ADR-009](decisions.md#adr-009--attente-dun-créneau-de-production-101)).
 
 ### P3 — Technicien : intervenir sans réseau
 
@@ -148,7 +178,7 @@ Le responsable approuve le rapport et attend la résolution des blocages de stoc
 | Corriger par contre-mouvement | STK-06 |
 | Traiter l'alerte de seuil et préparer une demande d'achat | STK-05 |
 
-**Cas à traiter :** dernière pièce demandée deux fois (R08), unité incompatible (R36). **À confirmer (#100) :** rapprochement d'une sortie physique et d'une déclaration.
+**Cas à traiter :** dernière pièce demandée deux fois (R08), unité incompatible (R36), quantité remise différente de la déclaration et soumise à arbitrage (#100, R08 et R27).
 
 ### P5 — Direction et administrateur
 
@@ -178,7 +208,8 @@ Consultées le 28 novembre 2026, sauf [M6] consultée le 29 novembre 2026. La do
 
 | Suite | Ticket |
 |---|---|
-| Réaliser un entretien ou documenter une entreprise fictive, puis décrire le système actuel et son BPMN | #4 |
+| Obtenir la décision de l’encadrant sur la dispense d’entretien | #4 |
 | Essayer une démo des deux solutions si elle est accessible, et corriger ce document en conséquence | #5 |
-| Décliner les parcours en cas d'utilisation et maquettes | #7 |
-| Décider les points ouverts avant G1 | #100, #101, #102 |
+| Obtenir la décision de l’encadrant sur la dispense de diffusion du questionnaire | #5 |
+
+Les [maquettes](maquettes.md) et le [BPMN cible](bpmn-cible.md) détaillent les parcours du ticket #7.
