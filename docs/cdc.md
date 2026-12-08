@@ -96,7 +96,7 @@ Une demande d'achat est soumise et approuvée par deux personnes distinctes. Si 
 
 Le cadrage prend pour référence une **PME industrielle fictive de conditionnement**. Le cahier de quart, les appels et les fichiers Excel sont les supports de maintenance supposés dans ce scénario.
 
-Le 8 décembre 2026, l’équipe a approuvé cette référence fictive et les dispenses d’entretien métier (#4) et de diffusion du questionnaire (#5). La validation de l’encadrant reste en attente. L’étude documentaire et le questionnaire préparé font partie du dossier. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Demande de validation](validation-terrain-g1.md)
+L’équipe et l’encadrant ont approuvé cette référence fictive et les dispenses d’entretien métier (#4) et de diffusion du questionnaire (#5). L’équipe a communiqué la confirmation de l’accord de l’encadrant le 8 décembre 2026. La validation du CDC reste une décision distincte. L’étude documentaire et le questionnaire préparé font partie du dossier. Aucun entretien autorisé ni aucune diffusion n’ont eu lieu. Aucune réponse ni observation d’atelier n’a été recueillie. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Validation du cas fictif](validation-terrain-g1.md)
 
 ## 6. Processus existant (fictif)
 

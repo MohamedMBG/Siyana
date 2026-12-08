@@ -95,7 +95,7 @@ Notifications FCM, Metabase, iOS, fournisseurs et bons de commande complets, fac
 
 ### Travail des semaines 1 et 2
 
-**PME de référence.** Le projet s’appuie sur une PME industrielle fictive de conditionnement. Le CDC décrit les rôles, le processus supposé et ses limites. L’équipe a approuvé les dispenses d’entretien métier et de diffusion du questionnaire le 8 décembre 2026. L’encadrant doit encore se prononcer sur chacune à G1. L’étude documentaire et le questionnaire préparé font partie du dossier. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Demande de validation](validation-terrain-g1.md)
+**PME de référence.** Le projet s’appuie sur une PME industrielle fictive de conditionnement. Le CDC décrit les rôles, le processus supposé et ses limites. L’équipe et l’encadrant ont approuvé le cas fictif et les dispenses d’entretien métier et de diffusion du questionnaire. L’étude documentaire et le questionnaire préparé font partie du dossier. [ADR-017](decisions.md#adr-017--pme-fictive-et-dispenses-de-terrain-133) · [Validation du cas fictif](validation-terrain-g1.md)
 
 Questions conservées dans le questionnaire pour un éventuel travail de terrain ultérieur :
 
@@ -746,7 +746,7 @@ Chaque cellule représente 24 h engagées par développeur, revue et documentati
 
 | Semaine | Développeur A | Développeur B |
 |---|---|---|
-| **S1** | Vocabulaire, acteurs et processus supposé de la PME fictive, brouillon du CDC (problème, acteurs, périmètre), demande de dispense de l’entretien | Benchmark Odoo/openMAINT sourcé, préparation du questionnaire et demande de dispense de sa diffusion, premiers parcours, protection de `main`, hook de conventions, modèles de PR et de ticket, tableau Kanban |
+| **S1** | Vocabulaire, acteurs et processus supposé de la PME fictive, brouillon du CDC (problème, acteurs, périmètre), dispense d’entretien validée | Benchmark Odoo/openMAINT sourcé, préparation du questionnaire et dispense de diffusion validée, premiers parcours, protection de `main`, hook de conventions, modèles de PR et de ticket, tableau Kanban |
 | **S2** | Règles DI/OT/épisodes/préventif/stock, définitions des indicateurs et jeu de calcul, MCD initial, matrice des droits, critères de recette rattachés aux identifiants, **estimation ascendante de tout le backlog** | Cas d'utilisation, BPMN cible, maquettes des parcours critiques web et mobile, contraintes hors ligne et IA, budget, registre des risques, décisions ouvertes D-01 à D-10 préparées avec options |
 
 **Porte G1 :** CDC versionné (`cdc-v1.0`), relu avec l'encadrant ; backlog complet estimé en heures et total inférieur ou égal à 80 % de la capacité de production restante, sinon réduction de périmètre acceptée par l'encadrant avant tout code ; décisions D-01 à D-10 tranchées ou planifiées ; protection de `main`, hook et modèles actifs.
@@ -977,7 +977,7 @@ Le planning exprime une charge en heures, pas une facture. Les licences et servi
 | Désaccord sur panne/arrêt/réparation | Indicateurs inutilisables | Définitions et jeu de calcul validés en S2 | A |
 | Disponibilité réelle inférieure à 30 h/semaine | Planning irréaliste | Mesurer la capacité chaque semaine et recalculer le calendrier | A + B |
 | Trop d'écrans et de fonctions secondaires | Six modules incomplets | Parcours complets et vues simples avant raffinement ; P2 après gel | A + B |
-| Représentativité du cas fictif | Hypothèses sans observation de terrain | Expliciter les hypothèses et soumettre les deux dispenses à l’encadrant | A |
+| Représentativité du cas fictif | Hypothèses sans observation de terrain | Documenter les hypothèses et leurs limites dans les livrables | A |
 | Aucun historique réel | IA peu représentative | Générateur reproductible et résultats limités aux données synthétiques | B |
 | Stock divergent après utilisation hors ligne | Quantités incohérentes | Déclaration puis validation, arbitrage visible et tests concurrents | A |
 | Téléphone faible ou stockage saturé | Échec mobile | Appareil réel dès S3, limites photos et reprise après erreur | B |
@@ -1048,7 +1048,7 @@ Préparer des comptes de chaque rôle, des QR imprimés, un téléphone chargé,
 - [ ] Créer le dépôt commun et le Kanban ; activer la protection de `main` (PR obligatoire, une approbation de l'autre développeur, CI verte, fusion par squash) ; sur chaque poste, exécuter `git config core.hooksPath .githooks`.
 - [ ] Lire AGENTS.md ensemble et corriger ce qui ne convient pas avant de coder.
 - [ ] Planifier le point hebdomadaire avec l'encadrant.
-- [ ] Obtenir et consigner les décisions de l’encadrant sur les dispenses de l’entretien et de la diffusion du questionnaire. [Demande de validation](validation-terrain-g1.md)
+- [x] Consigner l’accord de l’encadrant sur le cas fictif et les deux dispenses. [Validation du cas fictif](validation-terrain-g1.md)
 - [ ] Lire les documentations Odoo Maintenance et openMAINT, puis rédiger les fiches d'étude.
 - [ ] Écrire le glossaire : DI, OT, panne, arrêt, réparation, compteur et mouvement de stock.
 - [ ] Rédiger le périmètre V1 et le scénario complet de démonstration.

@@ -142,7 +142,7 @@ La section 17 du planning reste le registre complet. Les risques suivants sont c
 
 | Risque | Signal observé | Mesure proposée | Responsable |
 |---|---|---|---|
-| Représentativité du cas fictif | Aucun entretien autorisé, aucune diffusion du questionnaire et aucune réponse recueillie au 8 décembre | Soumettre le cas fictif et les deux dispenses à l’encadrant | A |
+| Représentativité du cas fictif | Aucun entretien autorisé, aucune diffusion du questionnaire et aucune réponse recueillie | Documenter les hypothèses et leurs limites. L’accord sur le cas fictif et les dispenses est consigné dans ADR-017. | A |
 | Périmètre supérieur à la capacité | 63 exigences pour une limite de 360 h | Estimation ascendante, réduction soumise à l'encadrant avant tout code | A + B |
 | Code avant G1 | Squelette Spring Boot préparé localement, hors de `main` | Ne pas l'intégrer avant G1 ; aligner le paquet avec `backend/README.md` | A |
 | Contrôle des secrets non obligatoire | La règle active de `main` exige `conventions` mais pas `secret-scan`, contrairement à ADR-001 | Ajouter le contrôle à la règle | B |
