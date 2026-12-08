@@ -152,7 +152,7 @@ La section 17 du planning reste le registre complet. Les risques suivants sont c
 
 ## 6. Décisions D-01 à D-10
 
-Les recommandations reprennent les propositions du planning. Chaque décision reste ouverte jusqu'à son enregistrement dans `docs/decisions.md`.
+Ce tableau conserve les options examinées au cadrage. Le [registre des décisions](decisions.md) consigne les décisions acceptées (D-01, D-02, D-03, D-05, D-09 et D-10) et les échéances des décisions planifiées (D-04, D-06, D-07 et D-08).
 
 | ID | Options | Recommandation | Qui décide |
 |---|---|---|---|
