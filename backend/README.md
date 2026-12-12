@@ -17,7 +17,7 @@ docker exec siyana-soc04-postgres pg_isready -h 127.0.0.1 -U siyana -d siyana
 
 Une fois que PostgreSQL accepte les connexions, construire le backend et exécuter les tests comme en CI.
 
-- Linux et macOS — `./mvnw --batch-mode --no-transfer-progress clean verify`
+- Linux et macOS — installer `unzip` et le rendre accessible dans le `PATH`, puis exécuter `./mvnw --batch-mode --no-transfer-progress clean verify`.
 - Windows — `.\mvnw.cmd --batch-mode --no-transfer-progress clean verify`
 
 `clean verify` contrôle aussi le format, les avertissements du compilateur et l’analyse SpotBugs ([ADR-019](../docs/decisions.md#adr-019--portes-qualité-du-backend-en-ci-139)). Corriger le format avec `./mvnw spotless:apply`. La CI analyse ensuite les dépendances résolues. Pour reproduire ce contrôle avec [osv-scanner 2.7.1](https://github.com/google/osv-scanner/releases/tag/v2.7.1) :

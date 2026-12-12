@@ -51,4 +51,23 @@ jobs:
       - name: List resolved dependencies
         run: ./mvnw --batch-mode --no-transfer-progress org.cyclonedx:cyclonedx-maven-plugin:makeBom -DincludeTestScope=true -DoutputFormat=json
       - name: Scan dependencies
-        run: '"$RUNNER_TEMP/osv-scanner" scan source --lockfile target/bom.json'
+        run: |
+          scan_dependencies() {
+            "$RUNNER_TEMP/osv-scanner" scan source --lockfile target/bom.json "$@"
+          }
+
+          cache="$(mktemp -d "$RUNNER_TEMP/osv-test.XXXXXX")"
+          mkdir -p "$cache/osv-scalibr/Maven"
+          zip -j "$cache/osv-scalibr/Maven/all.zip" ../.github/fixtures/NFRSEC03-SYNTHETIC-1.json
+
+          status=0
+          OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY="$cache" \
+            scan_dependencies --offline --format json > "$cache/findings.json" || status=$?
+          if [[ "$status" -ne 1 ]] || ! grep -Fq '"NFRSEC03-SYNTHETIC-1"' "$cache/findings.json"; then
+            cat "$cache/findings.json"
+            echo "::error::NFRSEC03_rejects_affected_dependency expected the synthetic advisory and exit code 1, got $status"
+            exit 1
+          fi
+          echo 'NFRSEC03_rejects_affected_dependency passed'
+
+          scan_dependencies
