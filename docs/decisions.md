@@ -38,6 +38,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-015 | Passage de R37 par étapes (#115) | acceptée | 2026-11-30 |
 | ADR-016 | Arrondi des quantités et des coûts (#117) | acceptée | 2026-11-30 |
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
+| ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -262,3 +263,16 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 - Alternative examinée : mener l’entretien et diffuser le questionnaire par un canal autorisé pour confronter le scénario aux pratiques d’une PME réelle.
 - Conséquences : les processus décrits reposent sur des hypothèses. La décision clôt le volet terrain du sprint 1. La validation du CDC et l’arbitrage du calendrier restent des décisions distinctes à G1. L’estimation de 609 h exclut le sprint 1.
 - Condition de réexamen : l’encadrant demande une vérification de terrain ou pose une condition à l’une des dispenses.
+
+### ADR-018 — Versions du socle backend (#9)
+
+- Date : 2026-12-12
+- Statut : acceptée
+- Décideurs : validation donnée pour la tranche SOC-04 du lot [#9](https://github.com/MohamedMBG/Siyana/issues/9).
+- Exigences concernées : SOC-04, NFR-QUAL-01, R39.
+- Contexte : le planning retient Java 21, Spring Boot, Maven, PostgreSQL, JPA et Flyway. Le socle doit être reproductible en local et en CI.
+- Décision : utiliser le JDK 21, Spring Boot 4.1.3 et le wrapper Maven 3.3.4 avec Maven 3.10.3 et contrôle SHA-256 de la distribution. Spring Boot fixe notamment Hibernate ORM 7.4.15.Final, Flyway 12.4.0 et le pilote JDBC PostgreSQL 42.7.14. Le serveur de référence pour le test d’intégration est PostgreSQL 17.12. La CI exécute `clean verify` sur chaque PR vers `main`. [Configuration Spring Boot](https://docs.spring.io/spring-boot/4.1/system-requirements.html) · [Versions Maven](https://maven.apache.org/docs/history.html) · [Versions PostgreSQL](https://www.postgresql.org/support/versioning/)
+- Dépendances d’exécution : Spring Boot fournit le serveur HTTP et l’intégration JPA, Flyway Community applique les migrations et pgJDBC connecte le backend à PostgreSQL. Spring Boot et Flyway Community utilisent Apache 2.0, pgJDBC utilise BSD-2-Clause. Les trois projets sont maintenus. Le JAR exécutable contenant leurs bibliothèques pesait 52,4 Mo lors de la vérification locale. [Publication Spring Boot](https://spring.io/blog/2026/11/20/spring-boot-4-1-3-available-now/) · [Flyway Community](https://github.com/flyway/flyway) · [Licence pgJDBC](https://jdbc.postgresql.org/license/)
+- Alternatives écartées : Maven installé séparément, qui laisse varier la version selon le poste, et base en mémoire pour le test, qui ne vérifie pas les migrations sur le moteur cible.
+- Conséquences : le test démarre avec une instance PostgreSQL jetable. Flyway applique et trace les migrations au démarrage, puis Hibernate valide le schéma.
+- Condition de réexamen : correctif de sécurité, fin de maintenance d’une version ou incompatibilité constatée en CI.
