@@ -20,6 +20,13 @@ Une fois que PostgreSQL accepte les connexions, construire le backend et exécut
 - Linux et macOS — `./mvnw --batch-mode --no-transfer-progress clean verify`
 - Windows — `.\mvnw.cmd --batch-mode --no-transfer-progress clean verify`
 
+`clean verify` contrôle aussi le format, les avertissements du compilateur et l’analyse SpotBugs ([ADR-019](../docs/decisions.md#adr-019--portes-qualité-du-backend-en-ci-139)). Corriger le format avec `./mvnw spotless:apply`. La CI analyse ensuite les dépendances résolues. Pour reproduire ce contrôle avec [osv-scanner 2.7.1](https://github.com/google/osv-scanner/releases/tag/v2.7.1) :
+
+```sh
+./mvnw --batch-mode --no-transfer-progress org.cyclonedx:cyclonedx-maven-plugin:makeBom -DincludeTestScope=true -DoutputFormat=json
+osv-scanner scan source --lockfile target/bom.json
+```
+
 Arrêter la base de test avec `docker stop siyana-soc04-postgres`. Recréer le conteneur pour chaque exécution afin de vérifier le démarrage sur une base vide.
 
 Pour démarrer le backend hors test, configurer `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` pour la base cible, puis exécuter `java -jar target/siyana-backend-0.0.1-SNAPSHOT.jar`. Flyway applique les migrations au démarrage. Hibernate est configuré en mode `validate`.

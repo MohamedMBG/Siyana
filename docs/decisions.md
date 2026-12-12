@@ -39,6 +39,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-016 | Arrondi des quantités et des coûts (#117) | acceptée | 2026-11-30 |
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
 | ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
+| ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -276,3 +277,19 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 - Alternatives écartées : Maven installé séparément, qui laisse varier la version selon le poste, et base en mémoire pour le test, qui ne vérifie pas les migrations sur le moteur cible.
 - Conséquences : le test démarre avec une instance PostgreSQL jetable. Flyway applique et trace les migrations au démarrage, puis Hibernate valide le schéma.
 - Condition de réexamen : correctif de sécurité, fin de maintenance d’une version ou incompatibilité constatée en CI.
+
+### ADR-019 — Portes qualité du backend en CI (#139)
+
+- Date : 2026-12-12
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à donner lors de la revue de la [PR #142](https://github.com/MohamedMBG/Siyana/pull/142).
+- Exigences concernées : NFR-QUAL-01, NFR-SEC-03, R39.
+- Contexte : le planning demande des portes bloquantes dès la première PR de code. ADR-001 prévoit l'analyse des dépendances avec les premiers manifestes. Le socle ne contient encore ni module métier ni endpoint.
+- Décision : `clean verify` échoue sur un écart de format (Spotless 3.12.0 avec google-java-format 2.0.0, style AOSP), sur un avertissement du compilateur (`-Xlint:all` et `failOnWarning`) et sur une anomalie SpotBugs (greffon Maven 4.10.5.0). Le job `backend` produit ensuite l'inventaire CycloneDX des dépendances résolues, tests compris, et l'analyse avec osv-scanner 2.7.1. Toute vulnérabilité signalée fait échouer le job, sans seuil de gravité. Le binaire est vérifié par sa somme SHA-256 avant exécution.
+- Dépendances de construction : Spotless, google-java-format, le greffon SpotBugs, CycloneDX et osv-scanner utilisent Apache 2.0. SpotBugs utilise LGPL-2.1. Aucun de ces outils n'est embarqué dans le JAR. La version du greffon CycloneDX est fixée par Spring Boot.
+- Portes différées : les tests d'architecture et le seuil de couverture arrivent avec le premier module métier, le contrôle OpenAPI avec le premier endpoint. Sans code à contrôler, ces portes réussiraient sans rien vérifier. Leur suivi reste dans [#139](https://github.com/MohamedMBG/Siyana/issues/139).
+- Alternatives écartées :
+  - Analyse directe de `pom.xml` par osv-scanner : les versions héritées de Spring Boot ne sont pas résolues et l'analyse réussit sans contrôler les dépendances.
+  - OWASP Dependency-Check : télécharge la base NVD complète et recommande une clé d'API, donc un secret de plus en CI.
+- Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. Le job `backend` ne bloque la fusion qu'une fois ajouté aux contrôles obligatoires de `main` par un administrateur du dépôt.
+- Condition de réexamen : création du premier module métier, faux positif ne pouvant être traité par une exception ciblée, ou fin de maintenance d'un outil.

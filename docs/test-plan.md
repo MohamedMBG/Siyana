@@ -81,13 +81,13 @@
 | SYN-06 | P0 | 5 | R09 (G5) | À écrire | Non exécuté |
 | NFR-SEC-01 | P0 | 5 | R32 (G5) | À écrire | Non exécuté |
 | NFR-SEC-02 | P0 | 3 | R11 (G5) | À écrire | Non exécuté |
-| NFR-SEC-03 | P0 | 2 | R39 (G6) | À écrire | Non exécuté |
+| NFR-SEC-03 | P0 | 2 | R39 (G6) | Analyses des secrets et des dépendances backend actives en CI. Test `NFRSEC03_...` à écrire (#41). | Échec vérifié en local avec pgJDBC 42.7.1 le 12 décembre 2026. R39 à exécuter à G6. |
 | NFR-PERF-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
 | NFR-OPS-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
 | NFR-OPS-02 | P0 | 6 | R22 (G6) | À écrire | Non exécuté |
 | NFR-UX-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
 | NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
-| NFR-QUAL-01 | P0 | 2 | R39 (G6) | À écrire | Non exécuté |
+| NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. Test `NFRQUAL01_...` à écrire (#139). | Portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
 
 ## 4. Compléments, prérequis et reprises de recette
 
