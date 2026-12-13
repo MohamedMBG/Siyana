@@ -291,5 +291,5 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 - Alternatives écartées :
   - Analyse directe de `pom.xml` par osv-scanner : les versions héritées de Spring Boot ne sont pas résolues et l'analyse réussit sans contrôler les dépendances.
   - OWASP Dependency-Check : télécharge la base NVD complète et recommande une clé d'API, donc un secret de plus en CI.
-- Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. Le job `backend` ne bloque la fusion qu'une fois ajouté aux contrôles obligatoires de `main` par un administrateur du dépôt.
+- Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. La [règle de protection de `main`](https://github.com/MohamedMBG/Siyana/rules/27326749) exige la réussite du job `backend` avant la fusion.
 - Condition de réexamen : création du premier module métier, faux positif ne pouvant être traité par une exception ciblée, ou fin de maintenance d'un outil.

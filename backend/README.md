@@ -1,6 +1,6 @@
 # API Spring Boot
 
-Ce dossier contient le socle Spring Boot et les migrations PostgreSQL. Les versions sont consignées dans [ADR-018](../docs/decisions.md#adr-018--versions-du-socle-backend).
+Ce dossier contient le socle Spring Boot et les migrations PostgreSQL. Les versions sont consignées dans [ADR-018](../docs/decisions.md#adr-018--versions-du-socle-backend-9).
 
 Organiser le code en modules métier sous `src/main/java/ma/siyana/` : `identity`, `assets`, `workorders`, `preventive`, `inventory`, `sync` et `reporting`. Les demandes d’intervention et les ordres de travail restent ensemble dans `workorders`. La synchronisation réutilise les mêmes règles métier que le back-office.
 

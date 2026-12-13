@@ -158,7 +158,7 @@ flowchart TD
 | Déploiement | Docker Compose |
 | Intégration continue | GitHub Actions |
 
-Les versions du backend sont fixées dans [ADR-018](docs/decisions.md#adr-018--versions-du-socle-backend). Les autres modules fixeront leurs versions et fichiers de verrouillage lors de leur initialisation. Les photos et documents doivent être stockés dans un espace privé avec accès autorisé par l'API.
+Les versions du backend sont fixées dans [ADR-018](docs/decisions.md#adr-018--versions-du-socle-backend-9). Les autres modules fixeront leurs versions et fichiers de verrouillage lors de leur initialisation. Les photos et documents doivent être stockés dans un espace privé avec accès autorisé par l'API.
 
 ## Indicateurs et analyse
 
