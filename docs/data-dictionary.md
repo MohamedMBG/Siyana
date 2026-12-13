@@ -1,6 +1,8 @@
 # Dictionnaire de données
 
-**Statut : projet, modèle conceptuel non validé.** Il reprend la section 8 du [planning](Planning_GMAO_PME_14_Semaines.md). Les colonnes, types et contraintes détaillés seront ajoutés avec les migrations. Aucune table n'existe.
+**Statut : projet, modèle conceptuel non validé.** Il reprend la section 8 du [planning](Planning_GMAO_PME_14_Semaines.md). Les colonnes, types et contraintes détaillés seront ajoutés avec les migrations métier.
+
+La migration initiale `V1__create_application_schema.sql` crée le schéma PostgreSQL `siyana` pour les futures tables métier. Flyway enregistre son exécution dans `public.flyway_schema_history`.
 
 ## 1. Modèle conceptuel
 

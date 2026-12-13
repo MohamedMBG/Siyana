@@ -38,6 +38,8 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-015 | Passage de R37 par étapes (#115) | acceptée | 2026-11-30 |
 | ADR-016 | Arrondi des quantités et des coûts (#117) | acceptée | 2026-11-30 |
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
+| ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
+| ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -262,3 +264,32 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 - Alternative examinée : mener l’entretien et diffuser le questionnaire par un canal autorisé pour confronter le scénario aux pratiques d’une PME réelle.
 - Conséquences : les processus décrits reposent sur des hypothèses. La décision clôt le volet terrain du sprint 1. La validation du CDC et l’arbitrage du calendrier restent des décisions distinctes à G1. L’estimation de 609 h exclut le sprint 1.
 - Condition de réexamen : l’encadrant demande une vérification de terrain ou pose une condition à l’une des dispenses.
+
+### ADR-018 — Versions du socle backend (#9)
+
+- Date : 2026-12-12
+- Statut : acceptée
+- Décideurs : validation donnée pour la tranche SOC-04 du lot [#9](https://github.com/MohamedMBG/Siyana/issues/9).
+- Exigences concernées : SOC-04, NFR-QUAL-01, R39.
+- Contexte : le planning retient Java 21, Spring Boot, Maven, PostgreSQL, JPA et Flyway. Le socle doit être reproductible en local et en CI.
+- Décision : utiliser le JDK 21, Spring Boot 4.1.3 et le wrapper Maven 3.3.4 avec Maven 3.10.3 et contrôle SHA-256 de la distribution. Spring Boot fixe notamment Hibernate ORM 7.4.15.Final, Flyway 12.4.0 et le pilote JDBC PostgreSQL 42.7.14. Le serveur de référence pour le test d’intégration est PostgreSQL 17.12. La CI exécute `clean verify` sur chaque PR vers `main`. [Configuration Spring Boot](https://docs.spring.io/spring-boot/4.1/system-requirements.html) · [Versions Maven](https://maven.apache.org/docs/history.html) · [Versions PostgreSQL](https://www.postgresql.org/support/versioning/)
+- Dépendances d’exécution : Spring Boot fournit le serveur HTTP et l’intégration JPA, Flyway Community applique les migrations et pgJDBC connecte le backend à PostgreSQL. Spring Boot et Flyway Community utilisent Apache 2.0, pgJDBC utilise BSD-2-Clause. Les trois projets sont maintenus. Le JAR exécutable contenant leurs bibliothèques pesait 52,4 Mo lors de la vérification locale. [Publication Spring Boot](https://spring.io/blog/2026/11/20/spring-boot-4-1-3-available-now/) · [Flyway Community](https://github.com/flyway/flyway) · [Licence pgJDBC](https://jdbc.postgresql.org/license/)
+- Alternatives écartées : Maven installé séparément, qui laisse varier la version selon le poste, et base en mémoire pour le test, qui ne vérifie pas les migrations sur le moteur cible.
+- Conséquences : le test démarre avec une instance PostgreSQL jetable. Flyway applique et trace les migrations au démarrage, puis Hibernate valide le schéma.
+- Condition de réexamen : correctif de sécurité, fin de maintenance d’une version ou incompatibilité constatée en CI.
+
+### ADR-019 — Portes qualité du backend en CI (#139)
+
+- Date : 2026-12-12
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à donner lors de la revue de la [PR #142](https://github.com/MohamedMBG/Siyana/pull/142).
+- Exigences concernées : NFR-QUAL-01, NFR-SEC-03, R39.
+- Contexte : le planning demande des portes bloquantes dès la première PR de code. ADR-001 prévoit l'analyse des dépendances avec les premiers manifestes. Le socle ne contient encore ni module métier ni endpoint.
+- Décision : `clean verify` échoue sur un écart de format (Spotless 3.12.0 avec google-java-format 2.0.0, style AOSP), sur un avertissement du compilateur (`-Xlint:all` et `failOnWarning`) et sur une anomalie SpotBugs (greffon Maven 4.10.5.0). Le job `backend` produit ensuite l'inventaire CycloneDX des dépendances résolues, tests compris, et l'analyse avec osv-scanner 2.7.1. Toute vulnérabilité signalée fait échouer le job, sans seuil de gravité. Le binaire est vérifié par sa somme SHA-256 avant exécution.
+- Dépendances de construction : Spotless, google-java-format, le greffon SpotBugs, CycloneDX et osv-scanner utilisent Apache 2.0. SpotBugs utilise LGPL-2.1. Aucun de ces outils n'est embarqué dans le JAR. La version du greffon CycloneDX est fixée par Spring Boot.
+- Portes différées : les tests d'architecture et le seuil de couverture arrivent avec le premier module métier, le contrôle OpenAPI avec le premier endpoint. Sans code à contrôler, ces portes réussiraient sans rien vérifier. Leur suivi reste dans [#139](https://github.com/MohamedMBG/Siyana/issues/139).
+- Alternatives écartées :
+  - Analyse directe de `pom.xml` par osv-scanner : les versions héritées de Spring Boot ne sont pas résolues et l'analyse réussit sans contrôler les dépendances.
+  - OWASP Dependency-Check : télécharge la base NVD complète et recommande une clé d'API, donc un secret de plus en CI.
+- Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. La [règle de protection de `main`](https://github.com/MohamedMBG/Siyana/rules/27326749) exige la réussite du job `backend` avant la fusion.
+- Condition de réexamen : création du premier module métier, faux positif ne pouvant être traité par une exception ciblée, ou fin de maintenance d'un outil.

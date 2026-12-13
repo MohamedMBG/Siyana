@@ -1,9 +1,34 @@
 # API Spring Boot
 
-Ce dossier est réservé à l’API REST, aux règles métier et aux migrations PostgreSQL. Le projet Spring Boot n’est pas encore initialisé.
+Ce dossier contient le socle Spring Boot et les migrations PostgreSQL. Les versions sont consignées dans [ADR-018](../docs/decisions.md#adr-018--versions-du-socle-backend-9).
 
 Organiser le code en modules métier sous `src/main/java/ma/siyana/` : `identity`, `assets`, `workorders`, `preventive`, `inventory`, `sync` et `reporting`. Les demandes d’intervention et les ordres de travail restent ensemble dans `workorders`. La synchronisation réutilise les mêmes règles métier que le back-office.
 
 Placer les migrations dans `src/main/resources/db/migration/` et les tests dans `src/test/java/ma/siyana/`.
+
+## Vérifications locales
+
+Depuis `backend/`, avec le JDK 21 et Docker démarré, lancer une nouvelle base réservée au test. Le port local `54329` doit être libre. Les identifiants ci-dessous sont réservés à ce conteneur jetable.
+
+```sh
+docker run --detach --rm --name siyana-soc04-postgres --publish 127.0.0.1:54329:5432 --env POSTGRES_DB=siyana --env POSTGRES_USER=siyana --env POSTGRES_PASSWORD=siyana-test postgres:17.12
+docker exec siyana-soc04-postgres pg_isready -h 127.0.0.1 -U siyana -d siyana
+```
+
+Une fois que PostgreSQL accepte les connexions, construire le backend et exécuter les tests comme en CI.
+
+- Linux et macOS — installer `unzip` et le rendre accessible dans le `PATH`, puis exécuter `./mvnw --batch-mode --no-transfer-progress clean verify`.
+- Windows — `.\mvnw.cmd --batch-mode --no-transfer-progress clean verify`
+
+`clean verify` contrôle aussi le format, les avertissements du compilateur et l’analyse SpotBugs ([ADR-019](../docs/decisions.md#adr-019--portes-qualité-du-backend-en-ci-139)). Corriger le format avec `./mvnw spotless:apply`. La CI analyse ensuite les dépendances résolues. Pour reproduire ce contrôle avec [osv-scanner 2.7.1](https://github.com/google/osv-scanner/releases/tag/v2.7.1) :
+
+```sh
+./mvnw --batch-mode --no-transfer-progress org.cyclonedx:cyclonedx-maven-plugin:makeBom -DincludeTestScope=true -DoutputFormat=json
+osv-scanner scan source --lockfile target/bom.json
+```
+
+Arrêter la base de test avec `docker stop siyana-soc04-postgres`. Recréer le conteneur pour chaque exécution afin de vérifier le démarrage sur une base vide.
+
+Pour démarrer le backend hors test, configurer `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` pour la base cible, puis exécuter `java -jar target/siyana-backend-0.0.1-SNAPSHOT.jar`. Flyway applique les migrations au démarrage. Hibernate est configuré en mode `validate`.
 
 [Retour au dépôt Siyana](../Readme.md)

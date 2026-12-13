@@ -158,7 +158,7 @@ flowchart TD
 | Déploiement | Docker Compose |
 | Intégration continue | GitHub Actions |
 
-Les versions exactes et fichiers de verrouillage seront fixés lors de l'initialisation des applications. Les photos et documents doivent être stockés dans un espace privé avec accès autorisé par l'API.
+Les versions du backend sont fixées dans [ADR-018](docs/decisions.md#adr-018--versions-du-socle-backend-9). Les autres modules fixeront leurs versions et fichiers de verrouillage lors de leur initialisation. Les photos et documents doivent être stockés dans un espace privé avec accès autorisé par l'API.
 
 ## Indicateurs et analyse
 
@@ -184,7 +184,7 @@ Un score d'anomalie est une aide à l'analyse : il n'est pas présenté comme un
 
 ## Organisation du dépôt
 
-Les trois applications partagent ce dépôt Git. Leurs dossiers sont réservés dès maintenant, sans code applicatif initialisé. Le reste du tableau décrit l’organisation cible :
+Les applications partagent ce dépôt Git. Le socle Spring Boot et la première migration PostgreSQL se trouvent dans `backend/`. Le tableau décrit l’organisation cible.
 
 | Chemin | Contenu prévu |
 |---|---|
@@ -200,12 +200,12 @@ Les principaux modules backend prévus sont `identity`, `assets`, `workorders`, 
 
 ## Installation et lancement
 
-Le projet étant en phase de conception, aucune procédure de lancement n'est encore validée. Les commandes exactes seront ajoutées avec le code, les migrations et la configuration de chaque application.
+Le [guide du backend](backend/README.md#vérifications-locales) indique comment construire et tester le socle Spring Boot sur une base PostgreSQL vide.
 
 ### Environnement à préparer
 
 - Git.
-- JDK 21 et Maven, ou le wrapper fourni par le futur backend.
+- JDK 21 et le wrapper Maven fourni par le backend.
 - Node.js et le gestionnaire de paquets retenu pour le web.
 - Flutter avec le SDK Android et un émulateur ou un téléphone Android.
 - Docker avec Docker Compose pour l'environnement serveur.
