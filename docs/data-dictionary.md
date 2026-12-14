@@ -88,6 +88,13 @@ Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou 
 | `sync_state` | Curseur appliqué, compte/appareil et version du schéma |
 | `sync_conflicts` | Copie locale, version serveur et résolution choisie |
 
+La tranche Android G2 (MOB-03) utilise un fichier SQLite par compte.
+`report_draft` stocke le brouillon de rapport, son OT et la version de
+base. `pending_operations` stocke l’UUID stable et la référence au
+brouillon. La présence dans la file indique l’état « en attente ». Les
+dépendances, statuts de synchronisation et tentatives relèvent des tranches
+qui introduisent l’envoi.
+
 ## 4. Contraintes communes
 
 - Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.
