@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
@@ -35,6 +36,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   MobileSession? session;
   PilotWorkOrder? selected;
   List<Map<String, Object?>> reports = [];
+  StreamSubscription<List<ConnectivityResult>>? linkSubscription;
+  bool? hasLink;
+  bool syncAfterAction = false;
   bool busy = true;
   String message = 'Chargement…';
 
@@ -42,6 +46,15 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    linkSubscription = Connectivity().onConnectivityChanged.listen((links) {
+      final connected = links.any((link) => link != ConnectivityResult.none);
+      final restored = hasLink == false && connected;
+      hasLink = connected;
+      if (restored &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        requestSync();
+      }
+    }, onError: (Object _) {});
     unawaited(start());
   }
 
@@ -101,7 +114,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) {
         setState(() => busy = false);
-        if (syncOnStart) unawaited(action(sync));
+        if (syncOnStart || syncAfterAction) requestSync();
       }
     }
   }
@@ -183,7 +196,20 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
         );
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (syncAfterAction) requestSync();
+      }
+    }
+  }
+
+  void requestSync() {
+    syncAfterAction = false;
+    if (session == null) return;
+    if (busy) {
+      syncAfterAction = true;
+    } else {
+      unawaited(action(sync));
     }
   }
 
@@ -242,14 +268,13 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && session != null && !busy) {
-      unawaited(action(sync));
-    }
+    if (state == AppLifecycleState.resumed) requestSync();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(linkSubscription?.cancel());
     email.dispose();
     password.dispose();
     narrative.dispose();
