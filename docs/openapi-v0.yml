@@ -1,0 +1,428 @@
+openapi: "3.0.3"
+info:
+  title: "Siyana, API pilote G2"
+  version: "0.1.0"
+  description: "Contrat de travail v0, à relire avant validation du jalon G2. Portée limitée au pilote et aux données fictives. Voir design-v1.md et sync-protocol.md."
+servers:
+  -
+    url: "/"
+security:
+  -
+    bearerAuth: []
+paths:
+  /api/v1/auth/login:
+    post:
+      operationId: "login"
+      summary: "Ouvrir une session"
+      security: []
+      parameters:
+        -
+          "$ref": "#/components/parameters/Client"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: "Nouvelle session ou rotation"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Tokens"
+          headers:
+            Set-Cookie:
+              description: "Web uniquement : cookie de renouvellement __Secure-siyana-refresh."
+              schema:
+                type: "string"
+        "400":
+          description: "Requête invalide"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          description: "Session absente, expirée, révoquée ou désactivée"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+  /api/v1/auth/refresh:
+    post:
+      operationId: "refreshSession"
+      summary: "Renouveler une session"
+      security: []
+      parameters:
+        -
+          "$ref": "#/components/parameters/Client"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Refresh"
+      responses:
+        "200":
+          description: "Nouvelle session ou rotation"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Tokens"
+          headers:
+            Set-Cookie:
+              description: "Web uniquement : cookie de renouvellement __Secure-siyana-refresh."
+              schema:
+                type: "string"
+        "400":
+          description: "Requête invalide"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          description: "Session absente, expirée, révoquée ou désactivée"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+  /api/v1/auth/logout:
+    post:
+      operationId: "logout"
+      summary: "Fermer une session"
+      security: []
+      parameters:
+        -
+          "$ref": "#/components/parameters/Client"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Refresh"
+      responses:
+        "204":
+          description: "Session révoquée ; le client web reçoit un cookie expiré."
+        "400":
+          description: "Requête invalide"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          description: "Session absente, expirée, révoquée ou désactivée"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+  /api/v1/sync/bootstrap:
+    get:
+      operationId: "getSyncBootstrap"
+      summary: "Charger les ordres de travail autorisés"
+      responses:
+        "200":
+          description: "Compte et ordres de travail assignés. Le client G2 initialise séparément son curseur à 0."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Bootstrap"
+        "401":
+          description: "Session absente, expirée, révoquée ou désactivée"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+  /api/v1/sync/operations:
+    post:
+      operationId: "submitSyncOperation"
+      summary: "Déposer un rapport de façon idempotente"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SubmitReport"
+      responses:
+        "200":
+          description: "Accusé ; une répétition identique retourne le même résultat"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Acknowledgement"
+        "400":
+          description: "Requête invalide"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          description: "Session absente, expirée, révoquée ou désactivée"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "404":
+          description: "Ressource inaccessible"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          description: "OPERATION_ID_REUSED : contenu différent pour le même identifiant. VERSION_CONFLICT : version de base périmée."
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+  /api/v1/sync/changes:
+    get:
+      operationId: "listSyncChanges"
+      summary: "Lire la page suivante du journal"
+      parameters:
+        -
+          name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 0
+            default: 0
+          description: "Curseur opaque à conserver comme entier ; 0 pour le premier appel."
+        -
+          name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+            default: 50
+            maximum: 100
+          description: "Taille maximale de page demandée."
+      responses:
+        "200":
+          description: "Page de changements autorisés"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ChangePage"
+        "400":
+          description: "Requête invalide"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "401":
+          description: "Session absente, expirée, révoquée ou désactivée"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+  /api/v1/equipment:
+    get:
+      operationId: "listEquipment"
+      summary: "Lister les équipements accessibles"
+      responses:
+        "200":
+          description: "Équipements"
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  "$ref": "#/components/schemas/Equipment"
+        "401":
+          description: "Session absente, expirée, révoquée ou désactivée"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      description: "Jeton opaque de courte durée."
+  parameters:
+    Client:
+      name: "X-Siyana-Client"
+      in: "header"
+      required: true
+      schema:
+        type: "string"
+        enum:
+          - "web"
+          - "mobile"
+      description: "Web : renouvellement par cookie HttpOnly/Secure/SameSite=Strict. Mobile : renouvellement par corps JSON, avec stockage sécurisé du système."
+  schemas:
+    Credentials:
+      type: "object"
+      required:
+        - "email"
+        - "password"
+      properties:
+        email:
+          type: "string"
+          format: "email"
+        password:
+          type: "string"
+          format: "password"
+          writeOnly: true
+    Refresh:
+      type: "object"
+      required:
+        - "refreshToken"
+      properties:
+        refreshToken:
+          type: "string"
+          writeOnly: true
+    Tokens:
+      type: "object"
+      required:
+        - "accessToken"
+      properties:
+        accessToken:
+          type: "string"
+        refreshToken:
+          type: "string"
+          description: "Présent uniquement pour le client mobile."
+    WorkOrder:
+      type: "object"
+      required:
+        - "id"
+        - "version"
+        - "equipmentName"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        version:
+          type: "integer"
+          minimum: 0
+        equipmentName:
+          type: "string"
+    Bootstrap:
+      type: "object"
+      required:
+        - "accountId"
+        - "workOrders"
+      properties:
+        accountId:
+          type: "string"
+          format: "uuid"
+        workOrders:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/WorkOrder"
+    SubmitReport:
+      type: "object"
+      required:
+        - "deviceId"
+        - "operationId"
+        - "workOrderId"
+        - "baseVersion"
+        - "narrative"
+      properties:
+        deviceId:
+          type: "string"
+          format: "uuid"
+        operationId:
+          type: "string"
+          format: "uuid"
+        workOrderId:
+          type: "string"
+          format: "uuid"
+        baseVersion:
+          type: "integer"
+          minimum: 0
+        narrative:
+          type: "string"
+          maxLength: 4000
+    Acknowledgement:
+      type: "object"
+      required:
+        - "operationId"
+        - "revision"
+        - "version"
+      properties:
+        operationId:
+          type: "string"
+          format: "uuid"
+        revision:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        version:
+          type: "integer"
+          minimum: 0
+    Change:
+      type: "object"
+      required:
+        - "revision"
+        - "operationId"
+        - "workOrderId"
+        - "version"
+        - "narrative"
+      properties:
+        revision:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        operationId:
+          type: "string"
+          format: "uuid"
+        workOrderId:
+          type: "string"
+          format: "uuid"
+        version:
+          type: "integer"
+          minimum: 0
+        narrative:
+          type: "string"
+          maxLength: 4000
+    ChangePage:
+      type: "object"
+      required:
+        - "protocolVersion"
+        - "changes"
+        - "nextCursor"
+        - "hasMore"
+      properties:
+        protocolVersion:
+          type: "integer"
+          enum:
+            - 0
+        changes:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/Change"
+        nextCursor:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+        hasMore:
+          type: "boolean"
+    Equipment:
+      type: "object"
+      required:
+        - "id"
+        - "name"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        name:
+          type: "string"
+    Problem:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+        title:
+          type: "string"
+        status:
+          type: "integer"
+        detail:
+          type: "string"
+        instance:
+          type: "string"
