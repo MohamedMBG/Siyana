@@ -48,6 +48,27 @@ paths:
             "application/problem+json":
               schema:
                 "$ref": "#/components/schemas/Problem"
+        "429":
+          description: "Limite de tentatives atteinte. Attendre le délai indiqué avant une nouvelle tentative."
+          headers:
+            Retry-After:
+              description: "Délai d’attente en secondes."
+              required: true
+              schema:
+                type: "integer"
+                enum:
+                  - 60
+          content:
+            "application/problem+json":
+              schema:
+                allOf:
+                  - "$ref": "#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "LOGIN_THROTTLED"
   /api/v1/auth/refresh:
     post:
       operationId: "refreshSession"
@@ -90,19 +111,37 @@ paths:
     post:
       operationId: "logout"
       summary: "Fermer une session"
+      description: >-
+        Avec X-Siyana-Client: mobile, le corps JSON avec refreshToken est obligatoire.
+        Avec X-Siyana-Client: web, le navigateur envoie le cookie __Secure-siyana-refresh pour révoquer
+        sa session et omet le corps JSON.
       security: []
       parameters:
         -
           "$ref": "#/components/parameters/Client"
+        - name: "__Secure-siyana-refresh"
+          in: "cookie"
+          description: "Jeton de renouvellement utilisé par le navigateur pour identifier la session web à révoquer."
+          schema:
+            type: "string"
+            minLength: 1
       requestBody:
         required: false
+        description: "Obligatoire pour le client mobile. Le navigateur utilise le cookie de renouvellement."
         content:
           application/json:
             schema:
               "$ref": "#/components/schemas/Refresh"
       responses:
         "204":
-          description: "Session révoquée ; le client web reçoit un cookie expiré."
+          description: >-
+            Déconnexion idempotente. Si le jeton présenté identifie une session active pour le client indiqué,
+            le serveur révoque cette session. Sans session correspondante, le 204 indique seulement la fin de l’appel.
+          headers:
+            Set-Cookie:
+              description: "Web uniquement, cookie de renouvellement expiré avec Max-Age=0."
+              schema:
+                type: "string"
         "400":
           description: "Requête invalide"
           content:
@@ -157,13 +196,15 @@ paths:
               "$ref": "#/components/schemas/SubmitReport"
       responses:
         "200":
-          description: "Accusé ; dans le même compte une répétition identique avec le même appareil retourne le même résultat"
+          description: >-
+            Accusé initial pour toute répétition autorisée avec le même compte, le même operationId,
+            le même appareil et le même contenu, y compris si la reprise arrive avant le commit du premier envoi.
           content:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Acknowledgement"
         "400":
-          description: "Requête invalide"
+          description: "Commande invalide. Le mobile conserve le brouillon et exclut cette commande des reprises."
           content:
             "application/problem+json":
               schema:
@@ -183,19 +224,33 @@ paths:
         "409":
           description: >-
             OPERATION_ID_REUSED indique que le contenu ou l’appareil diffère pour un identifiant déjà utilisé par le compte.
-            VERSION_CONFLICT indique que la version de base est périmée.
+            VERSION_CONFLICT indique que la version de base est périmée et fournit la version actuelle de l’OT.
           content:
             "application/problem+json":
               schema:
-                allOf:
-                  - "$ref": "#/components/schemas/Problem"
-                  - type: "object"
-                    properties:
-                      code:
-                        type: "string"
-                        enum:
-                          - "OPERATION_ID_REUSED"
-                          - "VERSION_CONFLICT"
+                oneOf:
+                  - allOf:
+                      - "$ref": "#/components/schemas/Problem"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "OPERATION_ID_REUSED"
+                  - allOf:
+                      - "$ref": "#/components/schemas/Problem"
+                      - type: "object"
+                        required:
+                          - "currentVersion"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "VERSION_CONFLICT"
+                          currentVersion:
+                            type: "integer"
+                            minimum: 0
+                            description: "Version serveur de l’OT lors du contrôle de la commande."
   /api/v1/sync/changes:
     get:
       operationId: "listSyncChanges"
@@ -301,6 +356,7 @@ components:
       properties:
         refreshToken:
           type: "string"
+          minLength: 1
           writeOnly: true
     Tokens:
       type: "object"

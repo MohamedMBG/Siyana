@@ -95,6 +95,12 @@
 
 Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise avec le même identifiant d'opération doit retrouver le résultat initial et ne produire qu'un seul effet métier (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
 
+En complément, suspendre le premier envoi avant son commit et attendre que la reprise identique atteigne le contrôle d’idempotence avant de libérer le premier envoi. Les deux réponses doivent contenir le même accusé. Vérifier un seul effet métier et un seul événement dans le journal.
+
+### R06 et R07 — rejet d’une commande et poursuite de la file
+
+En complément de R06, provoquer un `400` pour un rapport et vérifier après redémarrage que son brouillon est disponible, que la commande et ses dépendantes restent exclues des envois et que l’envoi indépendant d’un autre OT aboutit. Pour R07, vérifier que le `409` pour une version périmée contient `code: VERSION_CONFLICT` et `currentVersion`, et que le mobile conserve la copie locale.
+
 ### R21 — détection, score ancien et échec du job (IA-02, G6)
 
 Après le contrôle de reproductibilité, compléter la recette par trois vérifications :

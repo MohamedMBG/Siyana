@@ -13,10 +13,12 @@ Version de travail soumise à une relecture distincte du [dossier de conception]
 1. À la confirmation locale, le mobile crée `operationId` une seule fois et écrit le brouillon et la commande dans `pending_operations` au sein d’une même transaction SQLite. Il confirme l’enregistrement après le commit. La commande contient `deviceId`, `operationId`, `workOrderId`, `baseVersion`, `observedAt` et `narrative`.
 2. `observedAt` contient la date métier UTC relevée lors de l’enregistrement sur le téléphone. Le serveur la conserve séparément de la date de réception. L’ordre du journal dépend des révisions serveur. Une commande dépendante peut recevoir la version acquittée de sa précédente commande avant son premier envoi. À partir de cet envoi, l’identifiant d’appareil, l’identifiant d’opération, la version et le contenu, y compris `observedAt`, restent identiques à chaque reprise.
 3. Le mobile exécute une seule synchronisation à la fois pour un compte et un appareil. Il vérifie la session, lit les changements, soumet les commandes à `POST /api/v1/sync/operations` dans l’ordre de leurs dépendances, puis lit les changements apparus pendant l’envoi. Les lectures alimentent la copie serveur locale et préservent les brouillons. Le bouton « Synchroniser », l’ouverture ou la reprise de l’application et le retour réseau pendant son utilisation déclenchent le cycle.
-4. Le serveur vérifie les droits sur l’OT puis recherche le reçu pour le compte et `operationId`, avant de contrôler `baseVersion`. Pour un contenu et un appareil identiques, il restitue l’accusé initial. Si le contenu ou l’appareil diffère, il renvoie `409` avec le code `OPERATION_ID_REUSED`. Pour une nouvelle opération dont la version de base est périmée, il renvoie `409` avec le code `VERSION_CONFLICT`.
+4. Après le contrôle des droits sur l’OT, le serveur sérialise le traitement par couple (compte, `operationId`), depuis la recherche du reçu jusqu’à la fin de la transaction. Une reprise concurrente attend la fin de la transaction en cours et cherche le reçu dans un snapshot pris après cette attente, avant tout contrôle de `baseVersion`. Si le contenu et l’appareil sont identiques, elle reçoit l’accusé initial. Si le contenu ou l’appareil diffère, elle reçoit `409` avec le code `OPERATION_ID_REUSED`. Après un rollback, l’absence de reçu permet le traitement normal. Pour une nouvelle opération dont la version de base est périmée, le serveur renvoie `409` avec le code `VERSION_CONFLICT` et la version actuelle de l’OT dans `currentVersion`.
 5. Pour une nouvelle opération valide, l’effet métier, l’événement du journal et le reçu idempotent sont enregistrés dans une seule transaction PostgreSQL. Après réception de l’accusé, le mobile marque la commande comme acquittée dans une transaction SQLite. Une réponse perdue ou une interruption avant le commit local laisse la même commande disponible pour une reprise.
 
-Le mobile traite les erreurs selon le champ obligatoire `code` du problème JSON. Un incident réseau ou serveur laisse la commande en attente pour une reprise à délai croissant. Après un `401`, le mobile renouvelle la session si possible et suspend les envois si elle ne peut pas être rétablie. Un refus d’accès ou un `409` conserve le brouillon et suspend la commande et ses dépendantes. Les commandes des autres OT peuvent continuer si leur périmètre reste autorisé. Le mobile signale un identifiant réutilisé et une version périmée comme deux erreurs distinctes à résoudre.
+Le mobile traite les erreurs selon le champ obligatoire `code` du problème JSON. Un incident réseau ou serveur laisse la commande en attente pour une reprise à délai croissant. Après un `401`, le mobile renouvelle la session si possible et suspend les envois si elle ne peut pas être rétablie.
+
+Sur `400`, le mobile conserve le brouillon et enregistre la commande en état « À résoudre ». Cet état exclut la commande des reprises, y compris si l’utilisateur appuie sur « Synchroniser ». Ses dépendantes restent en attente. Un refus d’accès ou un `409` conserve aussi le brouillon et suspend la commande et ses dépendantes. Les commandes indépendantes des autres OT peuvent continuer si elles restent autorisées. Le mobile signale séparément un identifiant réutilisé et une version périmée. Pour `VERSION_CONFLICT`, il présente la version reçue dans `currentVersion` en conservant la copie locale.
 
 ## Lecture paginée du journal (SYN-03)
 
@@ -39,7 +41,14 @@ Avec `limit=2` et une révision haute à 20, les seules révisions autorisées s
 | 16 | 19 | `false` | 20 |
 | 19 | Aucune | `false` | 20 |
 
-Vérifier aussi qu’avec les seules révisions autorisées 12 et 16, la première page pleine renvoie `hasMore=false` et `nextCursor=20`. Interrompre l’application avant le commit local de la première page, puis après ce commit, et vérifier la reprise depuis 10, puis 16. Pour R14, mettre deux écritures en concurrence avec une lecture et vérifier que la révision validée après le snapshot est livrée à un appel suivant.
+Pour R13, vérifier aussi qu’avec les seules révisions autorisées 12 et 16, la première page pleine renvoie `hasMore=false` et `nextCursor=20`. Interrompre l’application avant le commit local de la première page, puis après ce commit, et vérifier la reprise depuis 10, puis 16.
+
+Pour R14, partir d’un journal rattrapé au curseur `C`, avec deux écritures sur des OT distincts et visibles par le même lecteur.
+
+1. Suspendre la première transaction après allocation de sa révision et insertion du changement, avant son commit.
+2. Lancer la seconde sur une autre connexion. Confirmer qu’elle a atteint la publication et attend le verrou `sync_clock` alors que la première reste suspendue.
+3. Lire le journal depuis `C` pendant cette attente. Vérifier que la page est vide, que `hasMore` vaut `false` et que `nextCursor` vaut `C`, puis appliquer cette page.
+4. Libérer la première transaction et attendre les deux commits. Reprendre depuis le curseur appliqué, avec `limit=1`, et vérifier que les deux changements sont livrés une seule fois, par révision croissante.
 
 ## Preuves sur Android réel à G2
 
