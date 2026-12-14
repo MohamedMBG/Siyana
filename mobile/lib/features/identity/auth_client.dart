@@ -94,6 +94,10 @@ class AuthClient {
     await _storage.delete(key: _key);
   });
 
+  /// Discards tokens after a protected endpoint confirms session revocation.
+  /// Never touches drafts or pending operations.
+  Future<void> clearSession() => _serial(() => _storage.delete(key: _key));
+
   Future<T> _serial<T>(Future<T> Function() action) {
     final result = _tail.then((_) => action());
     _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});

@@ -56,6 +56,21 @@ void main() {
     expect(await client().restore(), isNull);
   });
 
+  test('SOC01_confirmed revocation prevents offline restore', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      'siyana.session.v1.https://example.invalid':
+          '{"email":"user@example.invalid","accessToken":"test-access",'
+          '"refreshToken":"test-refresh","verifiedAt":"2026-12-01T00:00:00Z"}',
+    });
+    AuthClient client() => AuthClient(
+      baseUri: Uri.parse('https://example.invalid'),
+      now: () => DateTime.utc(2026, 12, 2),
+    );
+    expect(await client().restore(), isNotNull);
+    await client().clearSession();
+    expect(await client().restore(), isNull);
+  });
+
   test('SOC01_offline access closes at seven days', () async {
     FlutterSecureStorage.setMockInitialValues({
       'siyana.session.v1.https://example.invalid':
