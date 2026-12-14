@@ -70,8 +70,7 @@ class ReportStore {
     required int baseVersion,
     required String narrative,
   }) async {
-    final text = narrative.trim();
-    if ([reportId, workOrderId, text].any((v) => v.isEmpty) ||
+    if ([reportId, workOrderId, narrative.trim()].any((v) => v.isEmpty) ||
         baseVersion < 0 ||
         narrative.characters.length > maxNarrativeLength) {
       throw ArgumentError('Invalid report draft');
@@ -89,7 +88,7 @@ class ReportStore {
         'report_id': reportId,
         'work_order_id': workOrderId,
         'base_version': baseVersion,
-        'narrative': text,
+        'narrative': narrative,
       };
       if (existing.isNotEmpty) {
         await txn.update(

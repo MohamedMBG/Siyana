@@ -34,12 +34,13 @@ void main() {
       );
 
   test('MOB03_migrate_save_reopen_and_edit_with_same_operation', () async {
-    final id = await save();
+    const narrative = '  Fictional inspection\n- Checked the pump\n';
+    final id = await save(text: narrative);
     await store.close();
     store = await open('account-a');
     final pending = await store.pending();
     expect(pending.single['operation_id'], id);
-    expect(pending.single['narrative'], 'Fictional inspection');
+    expect(pending.single['narrative'], narrative);
     expect(await save(text: 'Edited offline'), id);
     expect((await store.pending()).single['narrative'], 'Edited offline');
     expect(await store.db.getVersion(), 2);
