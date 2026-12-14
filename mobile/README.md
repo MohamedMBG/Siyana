@@ -28,8 +28,8 @@ Utiliser HTTPS hors du mode débogage.
 
 1. R04 : se connecter en ligne, sauvegarder un rapport hors ligne, forcer la
    fermeture puis relancer sans réseau. Le brouillon doit rester éditable.
-2. R05 : faire échouer le retour de réponse après un premier envoi (service
-   d’essai isolé), puis synchroniser de nouveau. Vérifier le même identifiant
+2. R05 : lancer avec `--dart-define=SIYANA_G2_DROP_FIRST_ACK=true` pour ignorer
+   un seul acquittement en mode débogage, puis synchroniser de nouveau. Vérifier le même identifiant
    de commande, un seul rapport serveur et un seul changement de version.
 
 Les tests automatisés reproduisent la persistance et la reprise de la

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -52,6 +53,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       });
       return;
     }
+    var syncOnStart = false;
     try {
       final uri = Uri.parse(origin);
       if ((uri.path.isNotEmpty && uri.path != '/') ||
@@ -71,15 +73,20 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       }
       auth = client;
       store = database;
-      api = PilotApi(origin: uri, accessToken: client.accessToken);
+      api = PilotApi(
+        origin: uri,
+        accessToken: client.accessToken,
+        dropFirstAck:
+            kDebugMode &&
+            const bool.fromEnvironment('SIYANA_G2_DROP_FIRST_ACK'),
+      );
       pilot = SyncPilot(database, api!);
       session = await client.restore();
       if (!mounted) return;
       if (session == null) {
         setState(() => message = 'Connectez-vous au pilote G2.');
       } else {
-        final online = await openAccount(allowCache: true);
-        if (online && mounted) await sync();
+        syncOnStart = await openAccount(allowCache: true);
       }
     } on AuthFailure catch (failure) {
       if (failure.unauthorized) await auth?.clearSession();
@@ -92,7 +99,10 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted) setState(() => message = 'Démarrage impossible.');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (syncOnStart) unawaited(action(sync));
+      }
     }
   }
 
