@@ -293,3 +293,18 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
   - OWASP Dependency-Check : télécharge la base NVD complète et recommande une clé d'API, donc un secret de plus en CI.
 - Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. La [règle de protection de `main`](https://github.com/MohamedMBG/Siyana/rules/27326749) exige la réussite du job `backend` avant la fusion.
 - Condition de réexamen : création du premier module métier, faux positif ne pouvant être traité par une exception ciblée, ou fin de maintenance d'un outil.
+
+## ADR-020 — Stockage local Android G2
+
+**Statut :** décision technique proposée pour revue G2 (#143).
+
+Flutter 3.47.9 et SQLite via sqflite : la base réside dans le répertoire
+privé de l’application. Le prototype G2 n’utilise que des données fictives.
+Le schéma lie les commandes aux brouillons par compte et sauvegarde les
+deux dans une transaction locale. Un test provoque volontairement l’échec
+de la deuxième insertion pour vérifier le rollback.
+
+La base SQLite n’est pas chiffrée par l’application. Le stockage des jetons
+relève du stockage sécurisé Android lors de l’intégration de la session.
+Avant un pilote réel, vérifier l’exigence de chiffrement de la PME et les
+règles de sauvegarde, d’isolation locale et de verrouillage du téléphone.

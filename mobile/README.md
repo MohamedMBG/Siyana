@@ -1,9 +1,25 @@
 # Application Flutter
 
-Ce dossier est réservé à l’application terrain Android. Le projet Flutter n’est pas encore initialisé.
+Le prototype G2 Android enregistre un rapport fictif hors ligne. Le brouillon
+et sa commande sont enregistrés ensemble dans SQLite. Fermez puis rouvrez
+l’application hors ligne : le texte est restauré et reste modifiable.
 
-Dans `lib/`, placer le routage et le thème dans `app/`, et les composants et services partagés dans `core/`. Regrouper les écrans, ViewModels et dépôts par fonctionnalité dans `features/`. Prévoir une fonctionnalité `sync/` pour la file d’attente, les reprises d’envoi et les conflits.
+## Vérifications
 
-Les écrans lisent les données de travail depuis SQLite via leurs dépôts. Un rapport créé hors ligne et son opération en attente sont enregistrés dans la même transaction SQLite.
+Utiliser Flutter 3.47.9, Dart fourni par Flutter, le JDK 21 et le SDK Android
+indiqué par `flutter doctor`. Depuis `mobile/` :
 
-[Retour au dépôt Siyana](../Readme.md)
+```sh
+flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
+flutter build apk --debug
+```
+
+Les tests SQLite vérifient la création sur base vide, la réouverture, la
+modification, l’isolation par compte et le rollback de la transaction.
+La démonstration utilise un compte fictif, sans API ni envoi de commande.
+Elle ne constitue pas une preuve R04 sur un appareil physique.
+
+Voir [ADR-020](../docs/decisions.md#adr-020--stockage-local-android-g2).
