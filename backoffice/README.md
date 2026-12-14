@@ -1,6 +1,8 @@
 # Back-office React
 
-Socle React, TypeScript et Vite pour le back-office Siyana. Le projet affiche une page de démarrage en français, sans données fictives ni connexion au serveur. Authentification et parc relèvent des tickets suivants du sprint.
+Socle React, TypeScript et Vite pour le back-office Siyana. Le projet permet de se connecter et de consulter les équipements autorisés par le serveur. Le jeton d'accès reste en mémoire ; le renouvellement repose sur le cookie HttpOnly/Secure.
+
+En développement, Vite transmet /api au backend local sur localhost:8080. Utiliser localhost dans le navigateur. En production, servir l'interface en HTTPS et acheminer /api vers le backend sous la même origine.
 
 ## Démarrage et vérifications
 
