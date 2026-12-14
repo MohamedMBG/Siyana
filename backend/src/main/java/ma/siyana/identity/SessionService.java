@@ -8,6 +8,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -19,6 +20,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class SessionService {
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String EMAIL_ATOM = "[\\p{L}\\p{M}\\p{N}!#$%&'*+/=?^_`{|}~+-]+";
+    private static final String DOMAIN_LABEL =
+            "[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?";
+    private static final Pattern EMAIL =
+            Pattern.compile(
+                    EMAIL_ATOM
+                            + "(?:\\."
+                            + EMAIL_ATOM
+                            + ")*@"
+                            + DOMAIN_LABEL
+                            + "(?:\\."
+                            + DOMAIN_LABEL
+                            + ")+");
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder();
     private final String missingPasswordHash = passwords.encode(token());
     private final JdbcTemplate jdbc;
@@ -47,17 +61,22 @@ public class SessionService {
         private static final long serialVersionUID = 1L;
     }
 
+    static final class InvalidLogin extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
     public Tokens login(String email, String password, String client) {
-        if (email == null
-                || email.isBlank()
-                || email.length() > 254
+        String normalized =
+                email == null || email.length() > 254 ? "" : email.strip().toLowerCase(Locale.ROOT);
+        if (normalized.length() > 254
+                || !EMAIL.matcher(normalized).matches()
                 || password == null
                 || password.isBlank()
+                || password.length() > 72
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new Rejected();
+            throw new InvalidLogin();
         }
         attempts.reserveGlobal();
-        String normalized = email.strip().toLowerCase(Locale.ROOT);
         Tokens tokens = transactions.execute(status -> verifyLogin(normalized, password, client));
         if (tokens == null) {
             throw new Rejected();

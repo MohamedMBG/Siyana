@@ -100,7 +100,9 @@ components:
           schema:
             $ref: '#/components/schemas/Tokens'
     BadRequest:
-      description: En-tête obligatoire absent ou corps illisible. Le code est INVALID_REQUEST.
+      description: >-
+        En-tête obligatoire absent ou corps illisible. Pour la connexion, couvre aussi les champs
+        absents, de type incorrect ou invalides. Le code est INVALID_REQUEST.
       content:
         application/problem+json:
           schema:
@@ -146,11 +148,12 @@ components:
           type: string
           format: email
           maxLength: 254
+          description: Adresse avec un domaine qualifié. Les espaces aux extrémités et la casse sont ignorés.
         password:
           type: string
           format: password
           writeOnly: true
-          description: Au plus 72 octets en UTF-8.
+          description: Non vide et au plus 72 octets en UTF-8.
     Refresh:
       type: object
       required: [refreshToken]

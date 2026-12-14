@@ -28,7 +28,7 @@
 | SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | `SessionIntegrationTest` (connexion, renouvellement, déconnexion et compte désactivé côté API) | Scénarios G5 non exécutés |
 | SOC-02 | P0 | 3 | R03 (G3), R32 (G5) | À écrire | Non exécuté |
 | SOC-03 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
-| SOC-04 | P0 | 2 | R39 (G6) | `SOC04_appliesInitialMigrationOnEmptyPostgreSqlAndRestarts`. Erreurs de validation à couvrir avec les endpoints. | Test réussi en local le 12 décembre 2026. R39 à exécuter à G6. |
+| SOC-04 | P0 | 2 | R39 (G6) | `SOC04_appliesInitialMigrationOnEmptyPostgreSqlAndRestarts`, `SOC01_SOC04_NFRSEC02_enforceSessionLifecycleAndLoginLimits` (requête de connexion invalide et réponse structurée, sans identifiants dans le corps). | Démarrage et redémarrage vérifiés en local le 12 décembre 2026. R39 à exécuter à G6. |
 | SOC-05 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
 | SOC-06 | P1 | 5 | R31 (G5) | À écrire | Non exécuté |
 | SOC-07 | P0 | 3 | R31 (G5) | À écrire | Non exécuté |
@@ -87,7 +87,7 @@
 | NFR-OPS-02 | P0 | 6 | R22 (G6) | À écrire | Non exécuté |
 | NFR-UX-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
 | NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
-| NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. Test `NFRQUAL01_...` à écrire (#139). | Portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
+| NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. `NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes` vérifie les frontières entre modules. Démarrage sous Docker suivi dans #139. | Premières portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
 
 ## 4. Compléments, prérequis et reprises de recette
 

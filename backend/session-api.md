@@ -22,7 +22,10 @@ untrusted origins CORS permission. The required custom header prevents ordinary 
 form submissions. Mobile must keep its refresh token in OS-backed secure storage, and never log it.
 
 Rejected credentials and sessions return HTTP 401 with the Problem Detail code `SESSION_REJECTED`.
-Missing client headers and unreadable request bodies return HTTP 400 with `INVALID_REQUEST`.
+Login requires an email and a non-blank password of at most 72 UTF-8 bytes, both JSON strings.
+The server trims and lowercases the email before checking its format and looking up the account.
+Invalid login fields, missing client headers and unreadable request bodies return HTTP 400
+with `INVALID_REQUEST`.
 Login allows five attempts per normalized email in a 60-second window. A successful login clears
 that email's counter. A shared limit of 120 requests per 60-second window caps password checks
 across email addresses. Both limits apply before password verification and return HTTP 429 with

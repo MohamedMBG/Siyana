@@ -12,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -35,7 +36,7 @@ import org.yaml.snakeyaml.Yaml;
 
 class SessionIntegrationTest {
     @Test
-    void SOC01_NFRSEC02_enforceSessionLifecycleAndLoginLimits() throws Exception {
+    void SOC01_SOC04_NFRSEC02_enforceSessionLifecycleAndLoginLimits() throws Exception {
         String baseUrl = "jdbc:postgresql://127.0.0.1:54329/";
         String database = "session_test_" + UUID.randomUUID().toString().replace("-", "");
         var admin =
@@ -97,7 +98,7 @@ class SessionIntegrationTest {
             assertRejected(post(client, endpoint + "refresh", "web", "", rotatedCookie));
             assertProblem(
                     post(client, endpoint + "login", "", credentials), 400, "INVALID_REQUEST");
-            assertProblem(post(client, endpoint + "login", "web", "{"), 400, "INVALID_REQUEST");
+            verifyInvalidLoginRequests(client, endpoint + "login");
 
             var login = post(client, endpoint + "login", "mobile", credentials);
             assertThat(login.statusCode()).isEqualTo(200);
@@ -146,6 +147,25 @@ class SessionIntegrationTest {
             assertRejected(post(client, endpoint + "login", "mobile", credentials));
         } finally {
             admin.execute("DROP DATABASE " + database);
+        }
+    }
+
+    private static void verifyInvalidLoginRequests(HttpClient client, String login)
+            throws Exception {
+        for (String body :
+                List.of(
+                        "{",
+                        "{}",
+                        "{\"email\":\"test@example.invalid\"}",
+                        "{\"email\":\"invalid\",\"password\":\"fictional-password\"}",
+                        "{\"email\":\"test@example.invalid\",\"password\":42}",
+                        "{\"email\":\"test@example.invalid\",\"password\":\" \"}",
+                        "{\"email\":\"test@example.invalid\",\"password\":\"%s\"}"
+                                .formatted("é".repeat(37)))) {
+            var response = post(client, login, "web", body);
+            assertProblem(response, 400, "INVALID_REQUEST");
+            assertThat(response.body())
+                    .doesNotContain("test@example.invalid", "fictional-password");
         }
     }
 

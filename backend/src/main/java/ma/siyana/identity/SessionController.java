@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -31,7 +32,7 @@ public class SessionController {
         this.messages = messages;
     }
 
-    record Login(String email, String password) {}
+    record Login(JsonNode email, JsonNode password) {}
 
     record Refresh(String refreshToken) {}
 
@@ -40,7 +41,8 @@ public class SessionController {
     @PostMapping("/login")
     public ResponseEntity<Object> login(
             @RequestHeader(CLIENT) String client, @RequestBody Login login) {
-        return response(isWeb(client), sessions.login(login.email(), login.password(), client));
+        return response(
+                isWeb(client), sessions.login(text(login.email()), text(login.password()), client));
     }
 
     @PostMapping("/refresh")
@@ -74,7 +76,11 @@ public class SessionController {
         return problem(HttpStatus.UNAUTHORIZED, "SESSION_REJECTED");
     }
 
-    @ExceptionHandler({MissingRequestHeaderException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({
+        MissingRequestHeaderException.class,
+        HttpMessageNotReadableException.class,
+        SessionService.InvalidLogin.class
+    })
     public ProblemDetail badRequest() {
         return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
     }
@@ -108,6 +114,10 @@ public class SessionController {
 
     private static String credential(boolean web, String cookie, Refresh request) {
         return web ? cookie : request == null ? null : request.refreshToken();
+    }
+
+    private static String text(JsonNode value) {
+        return value == null ? null : value.stringValue(null);
     }
 
     private static ResponseEntity<Object> response(boolean web, SessionService.Tokens tokens) {
