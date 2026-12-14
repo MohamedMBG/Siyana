@@ -40,6 +40,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
 | ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
+| ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -293,3 +294,16 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
   - OWASP Dependency-Check : télécharge la base NVD complète et recommande une clé d'API, donc un secret de plus en CI.
 - Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. La [règle de protection de `main`](https://github.com/MohamedMBG/Siyana/rules/27326749) exige la réussite du job `backend` avant la fusion.
 - Condition de réexamen : création du premier module métier, faux positif ne pouvant être traité par une exception ciblée, ou fin de maintenance d'un outil.
+
+### ADR-022 — Vérification des mots de passe et signature des JWT (#145)
+
+- Date : 2026-12-14
+- Statut : proposée
+- Décideurs : développeurs A et B lors de la revue de la PR #145.
+- Exigences concernées : SOC-01, NFR-SEC-02, R11, R31.
+- Contexte : l’API de session vérifie des mots de passe et doit valider la signature, les dates, l’émetteur et le destinataire de ses jetons d’accès.
+- Décision : conserver `spring-security-crypto` et son `BCryptPasswordEncoder`, et utiliser `spring-security-oauth2-jose` pour émettre et vérifier des JWT HS256. Spring Boot fixe les deux modules à la version 7.1.3 et Nimbus JOSE + JWT, dépendance transitive, à la version 10.9.1.
+- Licence, maintenance et taille : les modules sont maintenus par le projet Spring Security et Nimbus par Connect2id, sous licence Apache 2.0. Le JAR de `spring-security-crypto` 7.1.3 téléchargé par Maven pèse 118 835 octets. Celui du module JOSE pèse 152 486 octets. Avec Spring Security Core, OAuth2 Core et Nimbus, l’ajout JOSE représente 1 734 872 octets de JAR. [Spring Security](https://spring.io/projects/spring-security) · [Nimbus JOSE + JWT](https://connect2id.com/products/nimbus-jose-jwt)
+- Alternatives écartées : une implémentation locale de BCrypt et de JWT ferait porter au projet la maintenance des primitives et de la validation du format. Un fournisseur d’identité externe ajouterait un service à exploiter pour le pilote. Une signature asymétrique serait pertinente si d’autres services devaient vérifier les jetons sans partager la clé de signature.
+- Conséquences : en déploiement, la clé de signature provient du gestionnaire de secrets. PostgreSQL permet de révoquer l’accès et le renouvellement ensemble. Les deux modules et leurs dépendances transitives entrent dans l’analyse de sécurité du backend.
+- Condition de réexamen : avis de sécurité, fin de maintenance ou besoin d’un vérificateur indépendant du service de session.

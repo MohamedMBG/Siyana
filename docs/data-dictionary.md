@@ -70,6 +70,17 @@ Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou 
 | Analyse | `anomaly_runs`, `anomaly_scores` | Date des données, modèle, score, seuil, version, contexte |
 | Traçabilité | `audit_events` | Auteur, action, ressource, date serveur, résumé du changement |
 
+### Tables d’identité créées par V2 (SOC-01, NFR-SEC-02)
+
+La migration `V2__identity_sessions.sql` crée les tables suivantes dans le schéma `siyana`. Toutes les colonnes sont obligatoires.
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `users` | `id` UUID, clé primaire. `email` texte de 254 caractères au plus, unique et en minuscules. `password_hash` chaîne BCrypt de 60 caractères au plus. `enabled` booléen, vrai par défaut. Un compte désactivé perd l’accès et le renouvellement. |
+| `refresh_sessions` | `id` UUID, clé primaire. `user_id` UUID, clé étrangère vers `users.id` et indexée. `client` vaut `web` ou `mobile`. `access_hash` et `refresh_hash` sont les empreintes SHA-256 hexadécimales uniques du JWT courant et du jeton de renouvellement courant. `refresh_until` est l’échéance UTC de la session (`timestamptz`). `revoked` est un booléen, faux par défaut. L’échéance propre au JWT est portée par sa déclaration `exp`. |
+| `session_refresh_tokens` | `token_hash` est l’empreinte SHA-256 hexadécimale de chaque jeton de renouvellement émis, utilisée comme clé primaire. `session_id` UUID est une clé étrangère indexée vers `refresh_sessions.id`, avec suppression en cascade à la purge de la session. Les empreintes précédentes permettent la déconnexion après une rotation. |
+| `login_attempts` | `bucket` est la clé primaire, soit l’empreinte SHA-256 hexadécimale de l’adresse normalisée, soit la valeur `global`. `attempts` est un entier strictement positif et `expires_at` est l’échéance UTC indexée de la fenêtre (`timestamptz`). |
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |

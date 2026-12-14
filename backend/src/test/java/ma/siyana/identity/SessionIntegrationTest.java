@@ -2,13 +2,24 @@ package ma.siyana.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import ma.siyana.SiyanaBackendApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -16,10 +27,15 @@ import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.yaml.snakeyaml.Yaml;
 
 class SessionIntegrationTest {
     @Test
-    void SOC01_loginRotateLogoutAndDenyDisabledAccount() throws Exception {
+    void SOC01_NFRSEC02_enforceSessionLifecycleAndLoginLimits() throws Exception {
         String baseUrl = "jdbc:postgresql://127.0.0.1:54329/";
         String database = "session_test_" + UUID.randomUUID().toString().replace("-", "");
         var admin =
@@ -37,6 +53,9 @@ class SessionIntegrationTest {
                 var client = HttpClient.newHttpClient()) {
             var jdbc = context.getBean(JdbcTemplate.class);
             var service = context.getBean(SessionService.class);
+            verifyOpenApi(
+                    context.getBean(
+                            "requestMappingHandlerMapping", RequestMappingHandlerMapping.class));
             UUID user = UUID.randomUUID();
             String email = "test@example.invalid";
             String password = UUID.randomUUID().toString();
@@ -57,10 +76,28 @@ class SessionIntegrationTest {
             var web = post(client, endpoint + "login", "web", credentials);
             assertThat(web.statusCode()).isEqualTo(200);
             assertThat(web.body()).doesNotContain("refreshToken");
-            assertThat(web.headers().firstValue("set-cookie").orElseThrow())
-                    .contains("HttpOnly", "Secure", "SameSite=Strict", "Path=/api/v1/auth");
-            assertThat(post(client, endpoint + "login", "", credentials).statusCode())
-                    .isEqualTo(400);
+            String cookie = refreshCookie(web);
+            assertRejected(post(client, endpoint + "refresh", "mobile", "", cookie));
+            assertRejected(post(client, endpoint + "refresh", "web", ""));
+            var webRotated = post(client, endpoint + "refresh", "web", "", cookie);
+            assertThat(webRotated.statusCode()).isEqualTo(200);
+            assertThat(webRotated.body()).doesNotContain("refreshToken");
+            String webAccess = JsonPath.read(webRotated.body(), "$.accessToken");
+            String rotatedCookie = refreshCookie(webRotated);
+            assertThat(rotatedCookie).isNotEqualTo(cookie);
+            assertThat(service.authenticate(webAccess)).isEqualTo(user);
+            assertRejected(post(client, endpoint + "refresh", "web", "", cookie));
+            var webLogout = post(client, endpoint + "logout", "web", "", rotatedCookie);
+            assertThat(webLogout.statusCode()).isEqualTo(204);
+            assertThat(refreshCookie(webLogout)).isEqualTo("__Secure-siyana-refresh=");
+            assertThat(webLogout.headers().firstValue("set-cookie").orElseThrow())
+                    .contains("Max-Age=0");
+            assertThatThrownBy(() -> service.authenticate(webAccess))
+                    .isInstanceOf(SessionService.Rejected.class);
+            assertRejected(post(client, endpoint + "refresh", "web", "", rotatedCookie));
+            assertProblem(
+                    post(client, endpoint + "login", "", credentials), 400, "INVALID_REQUEST");
+            assertProblem(post(client, endpoint + "login", "web", "{"), 400, "INVALID_REQUEST");
 
             var login = post(client, endpoint + "login", "mobile", credentials);
             assertThat(login.statusCode()).isEqualTo(200);
@@ -89,6 +126,13 @@ class SessionIntegrationTest {
                                     .statusCode())
                     .isEqualTo(401);
 
+            logoutDuringRefresh(
+                    service,
+                    jdbc,
+                    new TransactionTemplate(context.getBean(PlatformTransactionManager.class)),
+                    service.login(email, password, "mobile").refreshToken());
+            verifyLoginLimits(client, endpoint, jdbc, credentials);
+
             var active = post(client, endpoint + "login", "mobile", credentials);
             String activeAccess = JsonPath.read(active.body(), "$.accessToken");
             String activeRefresh = JsonPath.read(active.body(), "$.refreshToken");
@@ -99,11 +143,116 @@ class SessionIntegrationTest {
                             post(client, endpoint + "refresh", "mobile", tokenBody(activeRefresh))
                                     .statusCode())
                     .isEqualTo(401);
-            assertThat(post(client, endpoint + "login", "mobile", credentials).statusCode())
-                    .isEqualTo(401);
+            assertRejected(post(client, endpoint + "login", "mobile", credentials));
         } finally {
             admin.execute("DROP DATABASE " + database);
         }
+    }
+
+    private static void logoutDuringRefresh(
+            SessionService service, JdbcTemplate jdbc, TransactionTemplate tx, String original)
+            throws Exception {
+        var refreshUpdated = new CountDownLatch(1);
+        var logoutPid = new CompletableFuture<Integer>();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var logout =
+                    executor.submit(() -> {
+                        if (!refreshUpdated.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Refresh did not acquire the session");
+                        }
+                        tx.executeWithoutResult(status -> {
+                            logoutPid.complete(
+                                    jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                            service.logout(original, "mobile");
+                        });
+                        return null;
+                    });
+            var rotated =
+                    tx.execute(status -> {
+                        var tokens = service.refresh(original, "mobile");
+                        refreshUpdated.countDown();
+                        await().pollInSameThread()
+                                .atMost(Duration.ofSeconds(5))
+                                .until(() ->
+                                        logoutPid.isDone()
+                                                && Boolean.TRUE.equals(
+                                                        jdbc.queryForObject(
+                                                                "SELECT pg_backend_pid() = ANY(pg_blocking_pids(?))",
+                                                                Boolean.class,
+                                                                logoutPid.join())));
+                        return tokens;
+                    });
+            logout.get(5, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> service.authenticate(rotated.accessToken()))
+                    .isInstanceOf(SessionService.Rejected.class);
+            assertThatThrownBy(() -> service.refresh(rotated.refreshToken(), "mobile"))
+                    .isInstanceOf(SessionService.Rejected.class);
+        }
+    }
+
+    private static void verifyLoginLimits(
+            HttpClient client, String endpoint, JdbcTemplate jdbc, String credentials)
+            throws Exception {
+        String login = endpoint + "login";
+        String invalid =
+                """
+                {"email":" TEST@example.invalid ","password":"incorrect"}
+                """;
+        for (int i = 0; i < 5; i++) {
+            assertRejected(post(client, login, "mobile", invalid));
+        }
+        assertThrottled(post(client, login, "web", credentials));
+        jdbc.update("UPDATE siyana.login_attempts SET expires_at = now() WHERE bucket <> 'global'");
+        assertThat(post(client, login, "web", credentials).statusCode()).isEqualTo(200);
+
+        jdbc.update("UPDATE siyana.login_attempts SET attempts = 120 WHERE bucket = 'global'");
+        assertThrottled(post(client, login, "mobile", credentials));
+        jdbc.update("UPDATE siyana.login_attempts SET expires_at = now() WHERE bucket = 'global'");
+    }
+
+    private static void assertThrottled(HttpResponse<String> response) {
+        assertProblem(response, 429, "LOGIN_THROTTLED");
+        assertThat(response.headers().firstValue("retry-after")).contains("60");
+    }
+
+    private static void verifyOpenApi(RequestMappingHandlerMapping mappings) throws Exception {
+        var routes =
+                mappings.getHandlerMethods().entrySet().stream()
+                        .filter(entry -> entry.getValue().getBeanType() == SessionController.class)
+                        .flatMap(entry -> {
+                            assertThat(entry.getKey().getMethodsCondition().getMethods())
+                                    .containsExactly(RequestMethod.POST);
+                            return entry.getKey().getPatternValues().stream();
+                        })
+                        .collect(Collectors.toSet());
+        try (var reader = Files.newBufferedReader(Path.of("..", "docs", "openapi", "auth.yml"))) {
+            Map<?, ?> contract = new Yaml().load(reader);
+            assertThat(contract.get("openapi")).isEqualTo("3.0.3");
+            Map<?, ?> paths = (Map<?, ?>) contract.get("paths");
+            assertThat(paths.keySet()).isEqualTo(routes);
+            for (Object operations : paths.values()) {
+                assertThat(((Map<?, ?>) operations).keySet()).isEqualTo(Set.of("post"));
+            }
+        }
+    }
+
+    private static String refreshCookie(HttpResponse<String> response) {
+        String header = response.headers().firstValue("set-cookie").orElseThrow();
+        assertThat(header)
+                .startsWith("__Secure-siyana-refresh=")
+                .contains("HttpOnly", "Secure", "SameSite=Strict", "Path=/api/v1/auth");
+        return header.split(";", 2)[0];
+    }
+
+    private static void assertRejected(HttpResponse<String> response) {
+        assertProblem(response, 401, "SESSION_REJECTED");
+    }
+
+    private static void assertProblem(HttpResponse<String> response, int status, String code) {
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().firstValue("content-type").orElseThrow())
+                .startsWith("application/problem+json");
+        assertThat(JsonPath.<String>read(response.body(), "$.code")).isEqualTo(code);
     }
 
     private static String tokenBody(String token) {
@@ -115,10 +264,19 @@ class SessionIntegrationTest {
 
     private static HttpResponse<String> post(
             HttpClient client, String url, String kind, String json) throws Exception {
+        return post(client, url, kind, json, null);
+    }
+
+    private static HttpResponse<String> post(
+            HttpClient client, String url, String kind, String json, String cookie)
+            throws Exception {
         var request =
                 HttpRequest.newBuilder(URI.create(url)).header("Content-Type", "application/json");
         if (!kind.isEmpty()) {
             request.header("X-Siyana-Client", kind);
+        }
+        if (cookie != null) {
+            request.header("Cookie", cookie);
         }
         return client.send(
                 request.POST(HttpRequest.BodyPublishers.ofString(json)).build(),

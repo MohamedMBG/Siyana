@@ -1,11 +1,15 @@
 package ma.siyana.identity;
 
 import java.time.Duration;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,9 +24,11 @@ public class SessionController {
     private static final String CLIENT = "X-Siyana-Client";
     private static final String COOKIE = "__Secure-siyana-refresh";
     private final SessionService sessions;
+    private final MessageSource messages;
 
-    public SessionController(SessionService sessions) {
+    public SessionController(SessionService sessions, MessageSource messages) {
         this.sessions = sessions;
+        this.messages = messages;
     }
 
     record Login(String email, String password) {}
@@ -65,8 +71,29 @@ public class SessionController {
 
     @ExceptionHandler(SessionService.Rejected.class)
     public ProblemDetail rejected() {
-        return ProblemDetail.forStatusAndDetail(
-                HttpStatus.UNAUTHORIZED, "Invalid credentials or session.");
+        return problem(HttpStatus.UNAUTHORIZED, "SESSION_REJECTED");
+    }
+
+    @ExceptionHandler({MissingRequestHeaderException.class, HttpMessageNotReadableException.class})
+    public ProblemDetail badRequest() {
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+    }
+
+    @ExceptionHandler(LoginAttemptLimits.Throttled.class)
+    public ResponseEntity<ProblemDetail> throttled() {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(
+                        HttpHeaders.RETRY_AFTER,
+                        Integer.toString(LoginAttemptLimits.WINDOW_SECONDS))
+                .body(problem(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_THROTTLED"));
+    }
+
+    private ProblemDetail problem(HttpStatus status, String code) {
+        String detail = messages.getMessage(code, null, LocaleContextHolder.getLocale());
+        var problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setTitle(detail);
+        problem.setProperty("code", code);
+        return problem;
     }
 
     private static boolean isWeb(String client) {
