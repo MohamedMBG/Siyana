@@ -8,6 +8,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,8 +21,8 @@ public class SessionService {
     private final String missingPasswordHash = passwords.encode(token());
     private final JdbcTemplate jdbc;
 
-    public SessionService(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
+    public SessionService(DataSource dataSource) {
+        this.jdbc = new JdbcTemplate(dataSource);
     }
 
     record Tokens(String accessToken, String refreshToken) {}
