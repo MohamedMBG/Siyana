@@ -1,6 +1,6 @@
 # Dossier de conception v1 — pilote Siyana, jalon G2
 
-Statut : prêt pour relecture, non approuvé. Références : [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md), [journal du sprint](sprints/sprint-02.md), [API v0](openapi-v0.yml) et [jalon G2](https://github.com/MohamedMBG/Siyana/issues/8).
+Statut : prêt pour relecture, non approuvé. Références : [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md), [journal du sprint](sprints/sprint-02.md), [API v0](openapi-v0.yml), [protocole de synchronisation v0](sync-protocol.md) et [jalon G2](https://github.com/MohamedMBG/Siyana/issues/8).
 
 ## Architecture et frontières
 

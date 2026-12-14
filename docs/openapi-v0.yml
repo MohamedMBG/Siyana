@@ -133,11 +133,18 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
         "409":
-          description: "SNAPSHOT_TOO_LARGE : une des collections dépasse 500 résultats ; aucun résultat partiel."
+          description: "Le code SNAPSHOT_TOO_LARGE indique qu’une collection dépasse 500 résultats et que le chargement exige une pagination cohérente du snapshot. Aucun résultat partiel."
           content:
             "application/problem+json":
               schema:
-                "$ref": "#/components/schemas/Problem"
+                allOf:
+                  - "$ref": "#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "SNAPSHOT_TOO_LARGE"
   /api/v1/sync/operations:
     post:
       operationId: "submitSyncOperation"
@@ -174,11 +181,21 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
         "409":
-          description: "OPERATION_ID_REUSED : contenu différent pour le même identifiant. VERSION_CONFLICT : version de base périmée."
+          description: >-
+            OPERATION_ID_REUSED indique que le contenu ou l’appareil diffère pour un identifiant déjà utilisé par le compte.
+            VERSION_CONFLICT indique que la version de base est périmée.
           content:
             "application/problem+json":
               schema:
-                "$ref": "#/components/schemas/Problem"
+                allOf:
+                  - "$ref": "#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "OPERATION_ID_REUSED"
+                          - "VERSION_CONFLICT"
   /api/v1/sync/changes:
     get:
       operationId: "listSyncChanges"
@@ -207,7 +224,7 @@ paths:
           description: "Taille maximale de page demandée."
       responses:
         "200":
-          description: "Page de changements autorisés"
+          description: "Page de changements autorisés lue dans le même snapshot que la révision haute du journal."
           content:
             application/json:
               schema:
@@ -248,7 +265,10 @@ components:
     bearerAuth:
       type: "http"
       scheme: "bearer"
-      description: "Jeton opaque de courte durée."
+      bearerFormat: "JWT"
+      description: >-
+        Jeton d’accès JWT signé de courte durée. Le serveur valide la signature, les dates de validité,
+        l’émetteur et le destinataire attendus. Le client peut traiter le jeton comme une chaîne opaque.
   parameters:
     Client:
       name: "X-Siyana-Client"
@@ -289,6 +309,7 @@ components:
       properties:
         accessToken:
           type: "string"
+          description: "Jeton d’accès JWT signé."
         refreshToken:
           type: "string"
           description: "Présent uniquement pour le client mobile."
@@ -339,6 +360,7 @@ components:
         - "operationId"
         - "workOrderId"
         - "baseVersion"
+        - "observedAt"
         - "narrative"
       properties:
         deviceId:
@@ -354,6 +376,12 @@ components:
         baseVersion:
           type: "integer"
           minimum: 0
+        observedAt:
+          type: "string"
+          format: "date-time"
+          description: >-
+            Date métier UTC relevée sur le téléphone lors de l’enregistrement local du rapport.
+            Le client la conserve à chaque reprise et le serveur l’enregistre séparément de la date de réception.
         narrative:
           type: "string"
           maxLength: 4000
@@ -401,6 +429,10 @@ components:
           maxLength: 4000
     ChangePage:
       type: "object"
+      description: >-
+        Dans un même snapshot, le serveur lit la révision haute du journal et sélectionne, par révision croissante,
+        jusqu’à limit changements autorisés dont la révision est strictement supérieure au curseur et inférieure
+        ou égale à cette borne.
       required:
         - "protocolVersion"
         - "changes"
@@ -419,8 +451,13 @@ components:
           type: "integer"
           format: "int64"
           minimum: 0
+          description: >-
+            Si hasMore vaut true, révision du dernier changement transmis. Sinon, révision haute du journal
+            lue dans le snapshot, y compris pour une page finale vide. Le client conserve ce curseur dans
+            la transaction locale qui applique la page.
         hasMore:
           type: "boolean"
+          description: "Vaut true si un autre changement autorisé reste à transmettre dans le snapshot après cette page."
     Equipment:
       type: "object"
       required:
@@ -434,7 +471,13 @@ components:
           type: "string"
     Problem:
       type: "object"
+      required:
+        - "code"
       properties:
+        code:
+          type: "string"
+          minLength: 1
+          description: "Code d’erreur stable destiné au traitement par le client."
         type:
           type: "string"
         title:

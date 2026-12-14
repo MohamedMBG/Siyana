@@ -58,7 +58,7 @@
 | STK-06 | P0 | 4 | R36 (G4) | À écrire | Non exécuté |
 | MOB-01 | P0 | 3 | R02 (G3) | À écrire | Non exécuté |
 | MOB-02 | P0 | 3 | R26 (G3) | À écrire | Non exécuté |
-| MOB-03 | P0 | 2 | R04 (G2 (tranche), G5) | À écrire | Non exécuté |
+| MOB-03 | P0 | 2 | [R04](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 (tranche), G5) | À écrire | Non exécuté |
 | MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | À écrire | Non exécuté |
 | MOB-05 | P0 | 4 | R05 (G2 et G5), R06 (G4), R12 (G5) | À écrire | Non exécuté |
 | MOB-06 | P0 | 5 | R07 (G5) | À écrire | Non exécuté |
@@ -74,8 +74,8 @@
 | PAN-03 | P1 | 5 | R16 (G6) | À écrire | Non exécuté |
 | PAN-04 | P1 | 3 | R16 (G6), R33 (G3) | À écrire | Non exécuté |
 | SYN-01 | P0 | 3 | R40 (G3) | À écrire | Non exécuté |
-| SYN-02 | P0 | 4 | R05 (G2 et G5), R06 (G4), R07 (G5) | À écrire | Non exécuté |
-| SYN-03 | P0 | 5 | R13 (G5), R14 (G5) | À écrire | Non exécuté |
+| SYN-02 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R07 (G5) | À écrire | Non exécuté |
+| SYN-03 | P0 | 5 | [R13, R14](sync-protocol.md#cas-de-pagination-à-vérifier-r13-r14) (G5) | À écrire | Non exécuté |
 | SYN-04 | P0 | 5 | R10 (G5) | À écrire | Non exécuté |
 | SYN-05 | P1 | 5 | R23 (G5) | À écrire | Non exécuté |
 | SYN-06 | P0 | 5 | R09 (G5) | À écrire | Non exécuté |
