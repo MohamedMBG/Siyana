@@ -8,20 +8,35 @@ class PilotFailure implements Exception {
 }
 
 class PilotApi {
-  PilotApi({required this.origin, required this.accessToken, HttpClient? http})
-    : _http = http ?? HttpClient();
+  PilotApi({
+    required this.origin,
+    required this.accessToken,
+    HttpClient? http,
+    this.dropFirstAck = false,
+  }) : _http = http ?? HttpClient();
 
   final Uri origin;
   final Future<String> Function() accessToken;
   final HttpClient _http;
+  bool dropFirstAck;
 
   void close() => _http.close();
 
   Future<Map<String, dynamic>> get(String path, {Map<String, String>? query}) =>
       _request('GET', path, query: query);
 
-  Future<Map<String, dynamic>> submit(Map<String, Object?> command) =>
-      _request('POST', '/api/v1/sync/operations', body: command);
+  Future<Map<String, dynamic>> submit(Map<String, Object?> command) async {
+    final response = await _request(
+      'POST',
+      '/api/v1/sync/operations',
+      body: command,
+    );
+    if (dropFirstAck) {
+      dropFirstAck = false;
+      throw const PilotFailure(503);
+    }
+    return response;
+  }
 
   Future<Map<String, dynamic>> _request(
     String method,
