@@ -1,13 +1,15 @@
 # Application Flutter
 
-Le prototype G2 Android enregistre un rapport fictif hors ligne. Le brouillon
-et sa commande sont enregistrés ensemble dans SQLite. Fermez puis rouvrez
-l’application hors ligne : le texte est restauré et reste modifiable.
+Le pilote G2 se connecte au backend avec un compte fictif. Il met en cache
+les ordres affectés, enregistre un rapport hors ligne et conserve la même
+commande si l’acquittement est perdu. Les jetons sont conservés dans le
+stockage sécurisé d’Android ; le rapport et la file ne sont pas effacés
+à la déconnexion.
 
 ## Vérifications
 
-Utiliser Flutter 3.47.9, Dart fourni par Flutter, le JDK 21 et le SDK Android
-indiqué par `flutter doctor`. Depuis `mobile/` :
+Avec Flutter 3.47.9, Dart fourni par Flutter, JDK 21 et un SDK Android
+complet, depuis `mobile/` :
 
 ```sh
 flutter pub get --enforce-lockfile
@@ -17,9 +19,18 @@ flutter test
 flutter build apk --debug
 ```
 
-Les tests SQLite vérifient la création sur base vide, la réouverture, la
-modification, l’isolation par compte et le rollback de la transaction.
-La démonstration utilise un compte fictif, sans API ni envoi de commande.
-Elle ne constitue pas une preuve R04 sur un appareil physique.
+## Recette physique (preuves encore attendues)
 
-Voir [ADR-020](../docs/decisions.md#adr-020--stockage-local-android-g2).
+Utiliser un backend isolé, un compte et un ordre affecté fictifs. Avec une
+liaison Android USB autorisée, `adb reverse tcp:58080 tcp:58080` permet de
+lancer `flutter run --dart-define=SIYANA_API_ORIGIN=http://127.0.0.1:58080`.
+Utiliser HTTPS hors du mode débogage.
+
+1. R04 : se connecter en ligne, sauvegarder un rapport hors ligne, forcer la
+   fermeture puis relancer sans réseau. Le brouillon doit rester éditable.
+2. R05 : faire échouer le retour de réponse après un premier envoi (service
+   d’essai isolé), puis synchroniser de nouveau. Vérifier le même identifiant
+   de commande, un seul rapport serveur et un seul changement de version.
+
+Les tests automatisés reproduisent la persistance et la reprise de la
+commande. Ils ne remplacent pas ces vérifications physiques.

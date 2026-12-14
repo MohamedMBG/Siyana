@@ -43,7 +43,7 @@ void main() {
       (await store.pending('account-a')).single['narrative'],
       'Edited offline',
     );
-    expect(await store.db.getVersion(), 1);
+    expect(await store.db.getVersion(), 2);
   });
 
   test('MOB03_queue_failure_rolls_back_draft', () async {
