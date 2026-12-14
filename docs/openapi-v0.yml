@@ -121,13 +121,19 @@ paths:
       summary: "Charger les ordres de travail autorisés"
       responses:
         "200":
-          description: "Compte et ordres de travail assignés. Le client G2 initialise séparément son curseur à 0."
+          description: "Compte, ordres assignés, changements et curseur relevés dans le même snapshot."
           content:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Bootstrap"
         "401":
           description: "Session absente, expirée, révoquée ou désactivée"
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "#/components/schemas/Problem"
+        "409":
+          description: "SNAPSHOT_TOO_LARGE : une des collections dépasse 500 résultats ; aucun résultat partiel."
           content:
             "application/problem+json":
               schema:
@@ -144,7 +150,7 @@ paths:
               "$ref": "#/components/schemas/SubmitReport"
       responses:
         "200":
-          description: "Accusé ; une répétition identique retourne le même résultat"
+          description: "Accusé ; dans le même compte une répétition identique avec le même appareil retourne le même résultat"
           content:
             application/json:
               schema:
@@ -187,7 +193,7 @@ paths:
             format: "int64"
             minimum: 0
             default: 0
-          description: "Curseur opaque à conserver comme entier ; 0 pour le premier appel."
+          description: "Curseur opaque à conserver comme entier ; utiliser le nextCursor du bootstrap ou de la dernière page appliquée."
         -
           name: "limit"
           in: "query"
@@ -306,14 +312,26 @@ components:
       required:
         - "accountId"
         - "workOrders"
+        - "changes"
+        - "nextCursor"
       properties:
         accountId:
           type: "string"
           format: "uuid"
         workOrders:
           type: "array"
+          maxItems: 500
           items:
             "$ref": "#/components/schemas/WorkOrder"
+        changes:
+          type: "array"
+          maxItems: 500
+          items:
+            "$ref": "#/components/schemas/Change"
+        nextCursor:
+          type: "integer"
+          format: "int64"
+          minimum: 0
     SubmitReport:
       type: "object"
       required:
@@ -324,6 +342,7 @@ components:
         - "narrative"
       properties:
         deviceId:
+          description: "Identifiant stable du client conservé à chaque reprise. Gestion et révocation des appareils hors G2."
           type: "string"
           format: "uuid"
         operationId:
