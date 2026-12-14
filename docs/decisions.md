@@ -308,3 +308,18 @@ La base SQLite n’est pas chiffrée par l’application. Le stockage des jetons
 relève du stockage sécurisé Android lors de l’intégration de la session.
 Avant un pilote réel, vérifier l’exigence de chiffrement de la PME et les
 règles de sauvegarde, d’isolation locale et de verrouillage du téléphone.
+
+## ADR-021 — Révisions du journal de synchronisation G2
+
+**Statut :** mis en œuvre dans le candidat G2 ; relecture d’équipe attendue.
+
+Une transaction de publication verrouille la ligne unique `sync_clock`
+jusqu’au commit. Elle valide ensemble le rapport, la version de son ordre,
+la révision et l’acquittement idempotent. Une lecture reproductible fournit
+une vue cohérente du watermark et des changements accessibles au compte.
+Une requête de reprise ne réutilise jamais un identifiant avec un contenu
+différent.
+
+Le verrou global réduit le parallélisme des écritures. On mesure ce coût au
+volume du pilote avant d’envisager une autre stratégie. Pour l’interface et
+les limites du snapshot, voir [protocole v0](sync-protocol.md).

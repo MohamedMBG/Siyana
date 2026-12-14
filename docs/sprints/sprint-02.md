@@ -22,3 +22,23 @@ Les décisions de versions et la mise en place des modules conditionnent leurs v
 - **Conception.** Faire relire le dossier de conception v1 et le protocole v0. Consigner les décisions de versions, de chiffrement local et de gestion de `sync_clock`.
 
 Le suivi démarre en planification. Les heures consommées, la réserve et les résultats de recette seront consignés au fil du sprint.
+
+## Point de vérification du 14 décembre 2026
+
+- Les PR de socle [#144](https://github.com/MohamedMBG/Siyana/pull/144),
+  [#145](https://github.com/MohamedMBG/Siyana/pull/145),
+  [#146](https://github.com/MohamedMBG/Siyana/pull/146),
+  [#147](https://github.com/MohamedMBG/Siyana/pull/147) et
+  [#150](https://github.com/MohamedMBG/Siyana/pull/150) ont passé leurs
+  vérifications GitHub ; la branche principale impose une approbation
+  indépendante avant fusion.
+- La recette locale du [candidat intégré #153](https://github.com/MohamedMBG/Siyana/pull/153)
+  a démarré sur une base Compose neuve avec données fictives. La connexion,
+  le snapshot et deux envois identiques ont donné deux acquittements
+  identiques, un seul rapport et une seule progression de version.
+- Les tests Flutter vérifient la restauration SQLite et le renvoi de la
+  commande inchangée après perte de l’acquittement. Ce n’est pas une preuve
+  sur un téléphone physique.
+- Le jalon reste ouvert. Restent à joindre la CI du dernier SHA, les
+  preuves R04/R05 sur Android physique et la relecture d’équipe du dossier
+  v1 et du protocole v0. Voir le [guide de recette](g2-recette.md).
