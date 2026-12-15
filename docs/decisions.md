@@ -40,6 +40,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
 | ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
+| [ADR-021](adr-021-sync-clock.md) | Révisions du journal de synchronisation G2 | proposée | 2026-12-14 |
 | ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
 | ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
 
@@ -311,21 +312,6 @@ La base SQLite n’est pas chiffrée par l’application. Le stockage des jetons
 relève du stockage sécurisé Android lors de l’intégration de la session.
 Avant un pilote réel, vérifier l’exigence de chiffrement de la PME et les
 règles de sauvegarde, d’isolation locale et de verrouillage du téléphone.
-
-## ADR-021 — Révisions du journal de synchronisation G2
-
-**Statut :** mis en œuvre dans le candidat G2 ; relecture d’équipe attendue.
-
-Une transaction de publication verrouille la ligne unique `sync_clock`
-jusqu’au commit. Elle valide ensemble le rapport, la version de son ordre,
-la révision et l’acquittement idempotent. Une lecture reproductible fournit
-une vue cohérente du watermark et des changements accessibles au compte.
-Une requête de reprise ne réutilise jamais un identifiant avec un contenu
-différent.
-
-Le verrou global réduit le parallélisme des écritures. On mesure ce coût au
-volume du pilote avant d’envisager une autre stratégie. Pour l’interface et
-les limites du snapshot, voir [protocole v0](sync-protocol.md).
 
 ### ADR-022 — Vérification des mots de passe et signature des JWT (#145)
 

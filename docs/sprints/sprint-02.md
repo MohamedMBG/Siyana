@@ -25,7 +25,7 @@ Le suivi démarre en planification. Les heures consommées, la réserve et les r
 
 ## Point de vérification du 14 décembre 2026
 
-- Les PR de socle [#144](https://github.com/MohamedMBG/Siyana/pull/144),
+- Sur les SHA examinés le 14 décembre à 08:15 UTC, les PR de socle [#144](https://github.com/MohamedMBG/Siyana/pull/144),
   [#145](https://github.com/MohamedMBG/Siyana/pull/145),
   [#146](https://github.com/MohamedMBG/Siyana/pull/146),
   [#147](https://github.com/MohamedMBG/Siyana/pull/147) et
@@ -39,6 +39,8 @@ Le suivi démarre en planification. Les heures consommées, la réserve et les r
 - Les tests Flutter vérifient la restauration SQLite et le renvoi de la
   commande inchangée après perte de l’acquittement. Ce n’est pas une preuve
   sur un téléphone physique.
-- Le jalon reste ouvert. Restent à joindre la CI du dernier SHA, les
+- Les six contrôles du candidat intégré à `e7e11af` sont passés. Vérifier de
+  nouveau la CI du SHA retenu après intégration.
+- Le jalon reste ouvert. Restent à joindre les
   preuves R04/R05 sur Android physique et la relecture d’équipe du dossier
   v1 et du protocole v0. Voir le [guide de recette](g2-recette.md).
