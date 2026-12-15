@@ -7,7 +7,12 @@ class SyncPilot {
   final ReportStore store;
   final PilotApi api;
 
-  Future<PilotAccount> bootstrap(String email) async {
+  static Future<ReportStore> bootstrap(
+    PilotIndex index,
+    PilotApi api,
+    String email, {
+    ReportStore? current,
+  }) async {
     final reply = await api.get('/api/v1/sync/bootstrap');
     final account = reply['accountId'] as String;
     final workOrders = (reply['workOrders'] as List).map((value) {
@@ -18,20 +23,30 @@ class SyncPilot {
         row['equipmentName'] as String,
       );
     }).toList();
-    await store.cacheAccount(
-      email,
-      account,
-      workOrders,
-      reply['nextCursor'] as int,
-      (reply['changes'] as List).cast<Map<String, dynamic>>(),
-    );
-    return PilotAccount(account, workOrders);
+    if (current != null && current.accountId != account) {
+      throw StateError('Account mismatch');
+    }
+    final store = current ?? await index.forAccount(account);
+    try {
+      await store.cacheAccount(
+        account,
+        workOrders,
+        reply['nextCursor'] as int,
+        (reply['changes'] as List).cast<Map<String, dynamic>>(),
+      );
+      await index.remember(email, account);
+      return store;
+    } catch (_) {
+      if (current == null) await store.close();
+      rethrow;
+    }
   }
 
   Future<void> sync(String account) async {
+    if (store.accountId != account) throw StateError('Account mismatch');
     await _pull(account);
     final device = await store.deviceId();
-    final pending = await store.pending(account);
+    final pending = await store.pending();
     for (final row in pending) {
       final id = row['operation_id'] as String;
       final frozen = await store.freezeOperation(account, id);

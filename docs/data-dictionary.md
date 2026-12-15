@@ -99,6 +99,28 @@ La migration `V2__identity_sessions.sql` crée les tables suivantes dans le sch�
 | `sync_state` | Curseur appliqué, compte/appareil et version du schéma |
 | `sync_conflicts` | Copie locale, version serveur et résolution choisie |
 
+La tranche Android G2 (MOB-03) utilise un fichier SQLite par compte.
+`report_draft` stocke le brouillon de rapport, son OT et la version de
+base. `pending_operations` stocke l’UUID stable et la référence au
+brouillon. Le champ `state` distingue les états `draft` (modifiable),
+`frozen` (envoyé ou prêt à renvoyer), `sent` (acquitté) et `blocked`
+(à résoudre). Seuls les deux premiers états entrent dans les envois.
+
+Tant qu’une opération n’a jamais été envoyée, elle lit le brouillon courant :
+une modification hors ligne conserve le même `operationId`. Au premier envoi,
+la transaction qui lit le rapport fige son état avant toute requête réseau.
+Le pilote interdit ensuite de modifier le brouillon lié. Chaque reprise
+relit donc le même texte, le même OT et la même version de base.
+
+SQLite v3 reconnaît les deux formats v2. La file du socle reçoit un état
+`draft` par défaut. La file du pilote conserve ses états lors du renommage
+de `pending_operation` en `pending_operations`. L’index privé de chaque
+serveur associe le courriel au compte. À la première ouverture du fichier
+de ce compte, une transaction importe uniquement ses brouillons, commandes,
+OT, changements et curseur, ainsi que l’UUID de l’appareil. Le marqueur
+`imported` empêche de réimporter une commande déjà acquittée. Le fichier
+d’origine reste conservé dans le stockage privé pour les comptes non migrés.
+
 ## 4. Contraintes communes
 
 - Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.
