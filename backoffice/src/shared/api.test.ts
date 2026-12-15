@@ -17,6 +17,7 @@ test('SOC01_web uses the server cookie and keeps bearer traffic separate', async
   await logout();
   expect(fetcher).toHaveBeenNthCalledWith(1, '/api/v1/auth/login', expect.objectContaining({
     method: 'POST',
+    redirect: 'error',
     credentials: 'same-origin',
     headers: { 'X-Siyana-Client': 'web', 'Content-Type': 'application/json' },
   }));
@@ -38,4 +39,23 @@ test('SOC01_web uses the server cookie and keeps bearer traffic separate', async
 test('SOC01_expired session preserves the 401 response for UI recovery', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
   await expect(refresh()).rejects.toSatisfy(unauthorized);
+});
+
+test.each([{}, { accessToken: ' ' }, { accessToken: 42 }])(
+  'SOC01_rejects malformed session data %j before any equipment request',
+  async (body) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(body)));
+    await expect(login('member@example.invalid', 'fictional-value')).rejects.toThrow();
+    await expect(refresh()).rejects.toThrow();
+  },
+);
+
+test('SOC01_rejects an invalid equipment list instead of rendering partial results', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([{ id: 'a', name: 'Pump' }, null])));
+  await expect(loadEquipment('fictional-token')).rejects.toThrow();
+});
+
+test('SOC01_logout requires confirmation from the session endpoint', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('<html></html>')));
+  await expect(logout()).rejects.toThrow();
 });
