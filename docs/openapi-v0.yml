@@ -163,7 +163,7 @@ paths:
   /api/v1/sync/operations:
     post:
       operationId: "submitSyncOperation"
-      summary: "Déposer un rapport de façon idempotente"
+      summary: "Ajouter une note à un OT de façon idempotente"
       requestBody:
         required: true
         content:
@@ -173,6 +173,8 @@ paths:
       responses:
         "200":
           description: >-
+            Une nouvelle note autorisée et valide est ajoutée même si la version de base est ancienne.
+            La version de l’OT reste inchangée.
             Accusé initial pour toute répétition autorisée avec le même compte, le même operationId,
             le même appareil et le même contenu, y compris si la reprise arrive avant le commit du premier envoi.
           content:
@@ -215,33 +217,17 @@ paths:
         "409":
           description: >-
             OPERATION_ID_REUSED indique que le contenu ou l’appareil diffère pour un identifiant déjà utilisé par le compte.
-            VERSION_CONFLICT indique que la version de base est périmée et fournit la version actuelle de l’OT.
           content:
             "application/problem+json":
               schema:
-                oneOf:
-                  - allOf:
-                      - "$ref": "#/components/schemas/Problem"
-                      - type: "object"
-                        properties:
-                          code:
-                            type: "string"
-                            enum:
-                              - "OPERATION_ID_REUSED"
-                  - allOf:
-                      - "$ref": "#/components/schemas/Problem"
-                      - type: "object"
-                        required:
-                          - "currentVersion"
-                        properties:
-                          code:
-                            type: "string"
-                            enum:
-                              - "VERSION_CONFLICT"
-                          currentVersion:
-                            type: "integer"
-                            minimum: 0
-                            description: "Version serveur de l’OT lors du contrôle de la commande."
+                allOf:
+                  - "$ref": "#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "OPERATION_ID_REUSED"
   /api/v1/sync/changes:
     get:
       operationId: "listSyncChanges"
@@ -439,7 +425,6 @@ components:
         - "operationId"
         - "workOrderId"
         - "baseVersion"
-        - "observedAt"
         - "narrative"
       properties:
         deviceId:
@@ -455,6 +440,7 @@ components:
         baseVersion:
           type: "integer"
           minimum: 0
+          description: "Version connue du mobile et conservée pour le rejeu à l’identique."
         observedAt:
           type: "string"
           format: "date-time"
@@ -462,7 +448,8 @@ components:
           description: >-
             Date métier relevée sur le téléphone lors de l’enregistrement local du rapport, en UTC avec le suffixe Z
             et au plus six décimales de seconde, pour que PostgreSQL la conserve sans perte. Le client la conserve
-            à chaque reprise et le serveur l’enregistre séparément de la date de réception.
+            à chaque reprise et le serveur l’enregistre séparément de la date de réception. Elle est obligatoire pour
+            toute nouvelle note. Seul le rejeu exact d’une commande déjà reçue par l’ancien pilote peut l’omettre.
         narrative:
           type: "string"
           maxLength: 4000
@@ -486,6 +473,7 @@ components:
         version:
           type: "integer"
           minimum: 0
+          description: "Version de l’OT au moment de l’accusé initial, conservée à chaque reprise."
     Change:
       type: "object"
       required:
@@ -513,11 +501,13 @@ components:
         observedAt:
           type: "string"
           format: "date-time"
-          description: "Date métier reçue dans la commande initiale, inchangée par les reprises."
+          nullable: true
+          description: "Date métier reçue dans la commande initiale, inchangée par les reprises. Absente dans l’ancien pilote, elle vaut null."
         receivedAt:
           type: "string"
           format: "date-time"
-          description: "Date UTC à laquelle le serveur a validé la commande initiale."
+          nullable: true
+          description: "Date UTC à laquelle le serveur a enregistré la commande initiale. Absente dans l’ancien pilote, elle vaut null."
         narrative:
           type: "string"
           maxLength: 4000

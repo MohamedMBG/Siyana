@@ -74,7 +74,7 @@
 | PAN-03 | P1 | 5 | R16 (G6) | À écrire | Non exécuté |
 | PAN-04 | P1 | 3 | R16 (G6), R33 (G3) | À écrire | Non exécuté |
 | SYN-01 | P0 | 3 | R40 (G3) | À écrire | Non exécuté |
-| SYN-02 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R07 (G5) | À écrire | Non exécuté |
+| SYN-02 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R07 (G5) | `SYN02_additiveNotesPreserveVersionTimestampsAndOriginalReceipt` couvre deux notes issues d’une même version ancienne, le rejeu HTTP, les refus d’accès, la réutilisation d’UUID et les dates (ADR-025, #155). | R05 sur appareil à exécuter. |
 | SYN-03 | P0 | 5 | [R13, R14](sync-protocol.md#cas-de-pagination-à-vérifier-r13-r14) (G5) | À écrire | Non exécuté |
 | SYN-04 | P0 | 5 | R10 (G5) | À écrire | Non exécuté |
 | SYN-05 | P1 | 5 | R23 (G5) | À écrire | Non exécuté |
@@ -93,13 +93,13 @@
 
 ### R05 — réponse perdue après validation serveur
 
-Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise avec le même identifiant d'opération doit retrouver le résultat initial et ne produire qu'un seul effet métier (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
+Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise à l’identique doit retrouver le résultat initial. Vérifier une seule note, une seule entrée du journal et une version d’OT inchangée (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
 
 En complément, suspendre le premier envoi avant son commit et attendre que la reprise identique atteigne le contrôle d’idempotence avant de libérer le premier envoi. Les deux réponses doivent contenir le même accusé. Vérifier un seul effet métier et un seul événement dans le journal. Le changement lu dans le journal doit porter le `observedAt` de la première soumission.
 
 ### R06 et R07 — rejet d’une commande et poursuite de la file
 
-En complément de R06, provoquer un `400` pour un rapport et vérifier après redémarrage que son brouillon est disponible, que la commande et ses dépendantes restent exclues des envois et que l’envoi indépendant d’un autre OT aboutit. Pour R07, vérifier que le `409` pour une version périmée contient `code: VERSION_CONFLICT` et `currentVersion`, et que le mobile conserve la copie locale.
+En complément de R06, provoquer un `400` pour une note et vérifier après redémarrage que son brouillon est disponible, que la commande reste exclue des envois et que l’envoi indépendant d’un autre OT aboutit. Pour R07 à G5, vérifier qu’une modification structurée sur une version périmée reçoit `409` avec `code: VERSION_CONFLICT` et `currentVersion`, et que le mobile conserve la copie locale. Au jalon G2, vérifier que deux notes distinctes valides, issues de la même version ancienne, sont ajoutées à l’OT sans changer sa version.
 
 ### R21 — détection, score ancien et échec du job (IA-02, G6)
 
