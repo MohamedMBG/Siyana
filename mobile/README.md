@@ -6,6 +6,12 @@ commande si l’acquittement est perdu. Les jetons sont conservés dans le
 stockage sécurisé d’Android ; le rapport et la file ne sont pas effacés
 à la déconnexion.
 
+En débogage sans `SIYANA_API_ORIGIN`, la démonstration locale conserve le
+fichier historique `siyana.db`. Avec une origine, le pilote ouvre un fichier
+par compte et importe les données de l’ancien pilote lors de la première
+ouverture. Le [dictionnaire](../docs/data-dictionary.md) décrit la migration
+SQLite v3 et les états de la file.
+
 ## Vérifications
 
 Avec Flutter 3.47.9, Dart fourni par Flutter, JDK 21 et un SDK Android

@@ -1,24 +1,60 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:sqflite/sqflite.dart';
 
 class ReportStore {
-  ReportStore._(this.db);
+  ReportStore._(this.db, this._accountId);
 
+  static const demoAccountId = 'g2-fictional-account';
+  static const maxNarrativeLength = 4000;
   final Database db;
+  final String _accountId;
+  String get accountId => _accountId;
 
-  static Future<ReportStore> open(DatabaseFactory factory, String path) async {
-    final db = await factory.openDatabase(
-      path,
-      options: OpenDatabaseOptions(
-        version: 2,
-        onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
-        onUpgrade: (db, oldVersion, newVersion) async {
-          if (oldVersion < 2) await _migration2(db);
-        },
-        onCreate: (db, version) async {
-          await db.execute('''
+  static Future<ReportStore> open(
+    DatabaseFactory factory,
+    String directory, {
+    required String accountId,
+  }) async {
+    if (accountId.isEmpty) throw ArgumentError('Missing account ID');
+    final accountKey = utf8
+        .encode(accountId)
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    // The first demo APK used this filename only for the fictional account.
+    final filename = accountId == demoAccountId
+        ? 'siyana.db'
+        : 'siyana-$accountKey.db';
+    return ReportStore._(
+      await _open(factory, '$directory/$filename'),
+      accountId,
+    );
+  }
+
+  static Future<Database> _open(DatabaseFactory factory, String path) =>
+      factory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+          onUpgrade: (db, oldVersion, newVersion) async {
+            if ((await db.rawQuery('PRAGMA table_info(pending_operation)'))
+                .isNotEmpty) {
+              await db.execute(
+                'ALTER TABLE pending_operation RENAME TO pending_operations',
+              );
+            }
+            final columns = await db.rawQuery(
+              'PRAGMA table_info(pending_operations)',
+            );
+            if (!columns.any((column) => column['name'] == 'state')) {
+              await _addSync(db);
+            }
+          },
+          onCreate: (db, version) async {
+            await db.execute('''
             CREATE TABLE report_draft (
               account_id TEXT NOT NULL, report_id TEXT NOT NULL,
               work_order_id TEXT NOT NULL, base_version INTEGER NOT NULL,
@@ -26,8 +62,8 @@ class ReportStore {
               PRIMARY KEY (account_id, report_id)
             )
           ''');
-          await db.execute('''
-            CREATE TABLE pending_operation (
+            await db.execute('''
+            CREATE TABLE pending_operations (
               operation_id TEXT PRIMARY KEY NOT NULL,
               account_id TEXT NOT NULL, report_id TEXT NOT NULL,
               UNIQUE (account_id, report_id),
@@ -35,77 +71,72 @@ class ReportStore {
                 REFERENCES report_draft (account_id, report_id)
             )
           ''');
-          await _migration2(db);
-        },
-      ),
-    );
-    return ReportStore._(db);
-  }
+            await _addSync(db);
+          },
+        ),
+      );
 
   Future<void> close() => db.close();
 
-  /// The caller supplies the authenticated account, not a form field.
   Future<String> saveDraft({
-    required String accountId,
     required String reportId,
     required String workOrderId,
     required int baseVersion,
     required String narrative,
   }) async {
-    final text = narrative.trim();
-    if ([accountId, reportId, workOrderId, text].any((v) => v.isEmpty) ||
+    if ([reportId, workOrderId, narrative.trim()].any((v) => v.isEmpty) ||
         baseVersion < 0 ||
-        text.length > 4000) {
+        narrative.characters.length > maxNarrativeLength) {
       throw ArgumentError('Invalid report draft');
     }
 
     return db.transaction((txn) async {
       final existing = await txn.query(
-        'pending_operation',
+        'pending_operations',
         columns: ['operation_id', 'state'],
         where: 'account_id = ? AND report_id = ?',
-        whereArgs: [accountId, reportId],
+        whereArgs: [_accountId, reportId],
       );
       final draft = {
-        'account_id': accountId,
+        'account_id': _accountId,
         'report_id': reportId,
         'work_order_id': workOrderId,
         'base_version': baseVersion,
-        'narrative': text,
+        'narrative': narrative,
       };
       if (existing.isNotEmpty) {
         if (existing.single['state'] != 'draft') {
-          throw StateError('This operation has already been sent');
+          throw StateError('Operation already submitted');
         }
         await txn.update(
           'report_draft',
           draft,
           where: 'account_id = ? AND report_id = ?',
-          whereArgs: [accountId, reportId],
+          whereArgs: [_accountId, reportId],
         );
         return existing.single['operation_id'] as String;
       }
       await txn.insert('report_draft', draft);
       final operation = newId();
-      await txn.insert('pending_operation', {
+      await txn.insert('pending_operations', {
         'operation_id': operation,
-        'account_id': accountId,
+        'account_id': _accountId,
         'report_id': reportId,
       });
       return operation;
     });
   }
 
-  Future<List<Map<String, Object?>>> pending(String accountId) => db.rawQuery(
+  Future<List<Map<String, Object?>>> pending() => db.rawQuery(
     '''SELECT p.operation_id, d.report_id, d.work_order_id, d.base_version,
-       d.narrative FROM pending_operation p JOIN report_draft d
+       d.narrative FROM pending_operations p JOIN report_draft d
        ON d.account_id = p.account_id AND d.report_id = p.report_id
        WHERE p.account_id = ? AND p.state IN ('draft', 'frozen') ORDER BY p.rowid''',
-    [accountId],
+    [_accountId],
   );
-  static Future<void> _migration2(DatabaseExecutor db) async {
+  static Future<void> _addSync(DatabaseExecutor db) async {
     await db.execute(
-      "ALTER TABLE pending_operation ADD COLUMN state TEXT NOT NULL DEFAULT 'draft'",
+      "ALTER TABLE pending_operations ADD COLUMN state TEXT NOT NULL DEFAULT 'draft'",
     );
     await db.execute(
       'CREATE TABLE pilot_meta (meta_key TEXT PRIMARY KEY, value TEXT NOT NULL)',
@@ -133,13 +164,13 @@ class ReportStore {
   });
 
   Future<void> cacheAccount(
-    String email,
     String account,
     List<PilotWorkOrder> orders,
     int nextCursor,
     List<Map<String, dynamic>> changes,
   ) => db.transaction((txn) async {
-    await _saveMeta(txn, 'account:$email', account);
+    if (account != _accountId) throw StateError('Account mismatch');
+
     await txn.delete(
       'pilot_work_order',
       where: 'account_id = ?',
@@ -168,9 +199,8 @@ class ReportStore {
     }
   });
 
-  Future<PilotAccount?> cachedAccount(String email) async {
-    final id = await _meta(db, 'account:$email');
-    if (id == null) return null;
+  Future<PilotAccount> cachedAccount() async {
+    final id = _accountId;
     final rows = await db.query(
       'pilot_work_order',
       where: 'account_id = ?',
@@ -237,14 +267,14 @@ class ReportStore {
       db.transaction((txn) async {
         final rows = await txn.rawQuery(
           '''SELECT p.operation_id, d.work_order_id, d.base_version, d.narrative
-             FROM pending_operation p JOIN report_draft d
+             FROM pending_operations p JOIN report_draft d
                ON d.account_id = p.account_id AND d.report_id = p.report_id
              WHERE p.account_id = ? AND p.operation_id = ? AND p.state IN ('draft', 'frozen')''',
           [account, id],
         );
         if (rows.isEmpty) return null;
         await txn.update(
-          'pending_operation',
+          'pending_operations',
           {'state': 'frozen'},
           where: 'account_id = ? AND operation_id = ?',
           whereArgs: [account, id],
@@ -255,20 +285,78 @@ class ReportStore {
   Future<void> markOperation(String account, String id, String state) async {
     if (state != 'sent' && state != 'blocked') throw ArgumentError.value(state);
     await db.update(
-      'pending_operation',
+      'pending_operations',
       {'state': state},
       where: "account_id = ? AND operation_id = ? AND state = 'frozen'",
       whereArgs: [account, id],
     );
   }
 
-  Future<List<Map<String, Object?>>> reports(String account) => db.rawQuery(
+  Future<List<Map<String, Object?>>> reports() => db.rawQuery(
     '''SELECT p.operation_id, p.state, d.report_id, d.work_order_id, d.base_version,
-       d.narrative FROM pending_operation p JOIN report_draft d
+       d.narrative FROM pending_operations p JOIN report_draft d
        ON d.account_id = p.account_id AND d.report_id = p.report_id
        WHERE p.account_id = ? ORDER BY p.rowid''',
-    [account],
+    [_accountId],
   );
+}
+
+class PilotIndex {
+  PilotIndex._(this._factory, this._db);
+  final DatabaseFactory _factory;
+  final Database _db;
+
+  static Future<PilotIndex> open(DatabaseFactory factory, String path) async =>
+      PilotIndex._(factory, await ReportStore._open(factory, path));
+
+  Future<void> close() => _db.close();
+
+  Future<ReportStore?> forEmail(String email) async {
+    final id = await ReportStore._meta(_db, 'account:$email');
+    if (id == null) return null;
+    return forAccount(id);
+  }
+
+  Future<void> remember(String email, String id) =>
+      ReportStore._saveMeta(_db, 'account:$email', id);
+
+  Future<ReportStore> forAccount(String id) async {
+    final store = await ReportStore.open(
+      _factory,
+      '${_db.path}.accounts',
+      accountId: id,
+    );
+    try {
+      // The pilot v2 file shared one device ID and outbox across accounts.
+      await store.db.transaction((txn) async {
+        if (await ReportStore._meta(txn, 'imported') != null) return;
+        for (final table in [
+          'report_draft',
+          'pending_operations',
+          'pilot_work_order',
+          'pilot_change',
+        ]) {
+          final rows = await _db.query(
+            table,
+            where: 'account_id = ?',
+            whereArgs: [id],
+          );
+          for (final row in rows) {
+            await txn.insert(table, row);
+          }
+        }
+        for (final key in ['device', 'cursor:$id']) {
+          final value = await ReportStore._meta(_db, key);
+          if (value != null) await ReportStore._saveMeta(txn, key, value);
+        }
+        await ReportStore._saveMeta(txn, 'imported', '1');
+      });
+      return store;
+    } catch (_) {
+      await store.close();
+      rethrow;
+    }
+  }
 }
 
 class PilotWorkOrder {
