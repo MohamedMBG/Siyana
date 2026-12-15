@@ -86,7 +86,7 @@ void main() {
             jsonEncode({
               'operationId': parsed['operationId'],
               if (sends.length > 2) 'revision': 1,
-              'version': 1,
+              'version': 0,
             }),
           );
         }
@@ -105,6 +105,16 @@ void main() {
         baseVersion: 0,
         narrative: 'Fictional report',
       );
+      final observedAt =
+          (await store.pending()).single['observed_at'] as String;
+      expect(observedAt, endsWith('Z'));
+      await store.close();
+      store = await ReportStore.open(
+        databaseFactoryFfi,
+        temporary.path,
+        accountId: ReportStore.demoAccountId,
+      );
+      expect((await store.pending()).single['observed_at'], observedAt);
       await expectLater(
         SyncPilot(store, api).sync(ReportStore.demoAccountId),
         throwsA(
@@ -115,6 +125,7 @@ void main() {
           ),
         ),
       );
+      expect(jsonDecode(sends.single)['observedAt'], observedAt);
       await store.db.insert('pilot_meta', {
         'meta_key': 'account:demo@example.invalid',
         'value': ReportStore.demoAccountId,
@@ -125,10 +136,6 @@ void main() {
         0,
         [],
       );
-      await store.db.execute(
-        'ALTER TABLE pending_operations RENAME TO pending_operation',
-      );
-      await store.db.setVersion(2);
       final oldPath = store.db.path;
       await store.close();
       await File(oldPath).copy(path);
@@ -174,6 +181,42 @@ void main() {
       await registry?.close();
       api.close();
       await server.close(force: true);
+      await store.close();
+      await temporary.delete(recursive: true);
+    }
+  });
+
+  test('SYN02_upgrade_keeps_an_undated_frozen_payload', () async {
+    final temporary = await Directory.systemTemp.createTemp('siyana_legacy_');
+    const account = ReportStore.demoAccountId;
+    Future<ReportStore> open() => ReportStore.open(
+      databaseFactoryFfi,
+      temporary.path,
+      accountId: account,
+    );
+    var store = await open();
+    try {
+      final id = await store.saveDraft(
+        reportId: 'legacy-report',
+        workOrderId: 'demo-order',
+        baseVersion: 0,
+        narrative: 'Legacy frozen report',
+      );
+      await store.freezeOperation(account, id);
+      await store.db.execute(
+        'ALTER TABLE report_draft DROP COLUMN observed_at',
+      );
+      await store.db.execute(
+        'ALTER TABLE pending_operations RENAME TO pending_operation',
+      );
+      await store.db.setVersion(2);
+      await store.close();
+      store = await open();
+      final command = await store.freezeOperation(account, id);
+      expect(command?['operation_id'], id);
+      expect(command?['narrative'], 'Legacy frozen report');
+      expect(command?['observed_at'], isNull);
+    } finally {
       await store.close();
       await temporary.delete(recursive: true);
     }

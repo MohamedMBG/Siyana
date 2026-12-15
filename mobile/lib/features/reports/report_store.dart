@@ -37,7 +37,7 @@ class ReportStore {
       factory.openDatabase(
         path,
         options: OpenDatabaseOptions(
-          version: 3,
+          version: 4,
           onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
           onUpgrade: (db, oldVersion, newVersion) async {
             if ((await db.rawQuery('PRAGMA table_info(pending_operation)'))
@@ -52,13 +52,18 @@ class ReportStore {
             if (!columns.any((column) => column['name'] == 'state')) {
               await _addSync(db);
             }
+            if (oldVersion < 4) {
+              await db.execute(
+                'ALTER TABLE report_draft ADD COLUMN observed_at TEXT',
+              );
+            }
           },
           onCreate: (db, version) async {
             await db.execute('''
             CREATE TABLE report_draft (
               account_id TEXT NOT NULL, report_id TEXT NOT NULL,
               work_order_id TEXT NOT NULL, base_version INTEGER NOT NULL,
-              narrative TEXT NOT NULL,
+              narrative TEXT NOT NULL, observed_at TEXT,
               PRIMARY KEY (account_id, report_id)
             )
           ''');
@@ -90,6 +95,7 @@ class ReportStore {
       throw ArgumentError('Invalid report draft');
     }
 
+    final observedAt = DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
       final existing = await txn.query(
         'pending_operations',
@@ -103,6 +109,7 @@ class ReportStore {
         'work_order_id': workOrderId,
         'base_version': baseVersion,
         'narrative': narrative,
+        'observed_at': observedAt,
       };
       if (existing.isNotEmpty) {
         if (existing.single['state'] != 'draft') {
@@ -129,7 +136,7 @@ class ReportStore {
 
   Future<List<Map<String, Object?>>> pending() => db.rawQuery(
     '''SELECT p.operation_id, d.report_id, d.work_order_id, d.base_version,
-       d.narrative FROM pending_operations p JOIN report_draft d
+       d.narrative, d.observed_at FROM pending_operations p JOIN report_draft d
        ON d.account_id = p.account_id AND d.report_id = p.report_id
        WHERE p.account_id = ? AND p.state IN ('draft', 'frozen') ORDER BY p.rowid''',
     [_accountId],
@@ -266,10 +273,11 @@ class ReportStore {
   Future<Map<String, Object?>?> freezeOperation(String account, String id) =>
       db.transaction((txn) async {
         final rows = await txn.rawQuery(
-          '''SELECT p.operation_id, d.work_order_id, d.base_version, d.narrative
+          '''SELECT p.operation_id, d.work_order_id, d.base_version, d.narrative, d.observed_at
              FROM pending_operations p JOIN report_draft d
                ON d.account_id = p.account_id AND d.report_id = p.report_id
-             WHERE p.account_id = ? AND p.operation_id = ? AND p.state IN ('draft', 'frozen')''',
+             WHERE p.account_id = ? AND p.operation_id = ?
+               AND (p.state = 'frozen' OR (p.state = 'draft' AND d.observed_at IS NOT NULL))''',
           [account, id],
         );
         if (rows.isEmpty) return null;

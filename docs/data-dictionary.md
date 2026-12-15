@@ -90,7 +90,8 @@ Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou 
 
 La tranche Android G2 (MOB-03) utilise un fichier SQLite par compte.
 `report_draft` stocke le brouillon de rapport, son OT et la version de
-base. `pending_operations` stocke l’UUID stable et la référence au
+base. Depuis SQLite v4, il stocke aussi `observed_at` en UTC lors de
+l’enregistrement local. `pending_operations` stocke l’UUID stable et la référence au
 brouillon. Le champ `state` distingue les états `draft` (modifiable),
 `frozen` (envoyé ou prêt à renvoyer), `sent` (acquitté) et `blocked`
 (à résoudre). Seuls les deux premiers états entrent dans les envois.
@@ -99,7 +100,10 @@ Tant qu’une opération n’a jamais été envoyée, elle lit le brouillon cour
 une modification hors ligne conserve le même `operationId`. Au premier envoi,
 la transaction qui lit le rapport fige son état avant toute requête réseau.
 Le pilote interdit ensuite de modifier le brouillon lié. Chaque reprise
-relit donc le même texte, le même OT et la même version de base.
+relit donc le même texte, le même OT, la même version de base et la même date
+métier. SQLite v4 laisse les anciens brouillons sans date. Un brouillon
+modifiable attend un nouvel enregistrement explicite. Une commande déjà
+figée conserve son contenu initial.
 
 SQLite v3 reconnaît les deux formats v2. La file du socle reçoit un état
 `draft` par défaut. La file du pilote conserve ses états lors du renommage

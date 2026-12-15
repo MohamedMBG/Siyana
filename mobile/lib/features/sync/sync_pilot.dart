@@ -57,6 +57,8 @@ class SyncPilot {
           'operationId': id,
           'workOrderId': frozen['work_order_id'],
           'baseVersion': frozen['base_version'],
+          if (frozen['observed_at'] case final String observedAt)
+            'observedAt': observedAt,
           'narrative': frozen['narrative'],
         });
         final revision = reply['revision'];

@@ -10,7 +10,7 @@ En débogage sans `SIYANA_API_ORIGIN`, la démonstration locale conserve le
 fichier historique `siyana.db`. Avec une origine, le pilote ouvre un fichier
 par compte et importe les données de l’ancien pilote lors de la première
 ouverture. Le [dictionnaire](../docs/data-dictionary.md) décrit la migration
-SQLite v3 et les états de la file.
+SQLite v4 et les états de la file.
 
 ## Vérifications
 
@@ -41,7 +41,8 @@ Utiliser HTTPS hors du mode débogage.
    fermeture puis relancer sans réseau. Le brouillon doit rester éditable.
 2. R05 : lancer avec `--dart-define=SIYANA_G2_DROP_FIRST_ACK=true` pour ignorer
    un seul acquittement en mode débogage, puis synchroniser de nouveau. Vérifier le même identifiant
-   de commande, un seul rapport serveur et un seul changement de version.
+   de commande, une seule note, une seule entrée du journal et une version
+   d’OT inchangée. Comparer les dates selon la [recette G2](../docs/sprints/g2-recette.md).
 
 Les tests automatisés reproduisent la persistance et la reprise de la
 commande. Ils ne remplacent pas ces vérifications physiques.
