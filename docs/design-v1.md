@@ -22,7 +22,7 @@ Le verrou de ligne `sync_clock` doit rester détenu jusqu’au commit pour donne
 
 ## Limites et validation
 
-- Inclus : session, première liste d’équipements, rapport textuel, reprise locale et première tranche du journal. Exclus de ce contrat : pièces jointes, purge à distance, résolution complète des conflits et resynchronisation après rétention.
+- Inclus : session, première liste d’équipements, rapport textuel, reprise locale et première tranche du journal. Exclus de ce contrat : pièces jointes, purge à distance, résolution complète des conflits, signalement d’une date de téléphone incohérente et resynchronisation après rétention.
 - **R04 :** sur Android réel, confirmer un rapport en mode hors ligne, forcer l’arrêt, relancer sous le même compte et vérifier le brouillon et la commande inchangée.
 - **R05 :** sur Android réel et données fictives, soumettre deux fois la même commande en simulant un accusé perdu. Vérifier un résultat métier et une seule révision, avec le même accusé. Ne pas comptabiliser un émulateur ou un test serveur comme preuve sur appareil réel.
 - Joindre les exécutions CI backend, web, mobile et conventions ; consigner les écarts et la relecture humaine dans le journal G2. Ce document ne constitue ni preuve d’exécution, ni approbation du jalon.

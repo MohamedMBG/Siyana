@@ -95,7 +95,7 @@
 
 Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise avec le même identifiant d'opération doit retrouver le résultat initial et ne produire qu'un seul effet métier (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
 
-En complément, suspendre le premier envoi avant son commit et attendre que la reprise identique atteigne le contrôle d’idempotence avant de libérer le premier envoi. Les deux réponses doivent contenir le même accusé. Vérifier un seul effet métier et un seul événement dans le journal.
+En complément, suspendre le premier envoi avant son commit et attendre que la reprise identique atteigne le contrôle d’idempotence avant de libérer le premier envoi. Les deux réponses doivent contenir le même accusé. Vérifier un seul effet métier et un seul événement dans le journal. Le changement lu dans le journal doit porter le `observedAt` de la première soumission.
 
 ### R06 et R07 — rejet d’une commande et poursuite de la file
 
