@@ -8,8 +8,11 @@ un frontal HTTPS avant d’exposer le service d’authentification.
 
 Utiliser le [candidat #153](https://github.com/MohamedMBG/Siyana/pull/153) au SHA à vérifier, ou la branche principale une fois les tranches G2 intégrées. Ce guide seul n’installe pas les modules.
 
-Démarrer dans le dépôt avec Docker, JDK 21, Flutter 3.47.9 et un SDK Android.
-Exemple avec Bash :
+Depuis la racine du candidat, suivre la section « Démarrage de démonstration
+avec Compose » de `backend/README.md` pour préparer le mot de passe PostgreSQL
+et la clé de signature des sessions. Conserver les mêmes valeurs à chaque
+reprise du pilote. Ne pas lancer la pile de démonstration par défaut.
+Avec Docker, JDK 21, Flutter 3.47.9 et un SDK Android, démarrer sous Bash :
 
 ```sh
 export SIYANA_HTTP_PORT=58080
@@ -26,6 +29,9 @@ commande d’initialisation ne réinitialise ni le mot de passe ni la version.
 
 ## Android physique
 
+Ouvrir un second terminal à la racine du candidat pour les commandes Android.
+Garder le premier terminal à la racine pour les commandes Compose et SQL.
+
 Une fois le téléphone connecté en USB, autoriser le débogage sur l’appareil :
 
 ```sh
@@ -36,10 +42,10 @@ flutter run --dart-define=SIYANA_API_ORIGIN=http://127.0.0.1:58080 --dart-define
 ```
 
 - **R04 :** ouvrir le pilote et se connecter. Arrêter le backend de la pile
-  locale, écrire et enregistrer un rapport fictif. Fermer de force
+  locale avec `docker compose -p siyana-g2-pilot stop backend`, écrire et enregistrer un rapport fictif. Fermer de force
   `ma.siyana.siyana_mobile` et relancer sans remettre le backend en service.
   Le texte et son état « En attente » doivent rester affichés et modifiables.
-- **R05 :** redémarrer le backend local. Synchroniser le brouillon. Dans cette
+- **R05 :** redémarrer le backend avec `docker compose -p siyana-g2-pilot up -d --wait backend`. Synchroniser le brouillon. Dans cette
   compilation de débogage, le premier succès HTTP est ignoré après
   l’écriture serveur. Le rapport reste en attente de confirmation. Sans
   changer ce rapport ni quitter l’application, toucher de nouveau « Synchroniser » : il passe à
