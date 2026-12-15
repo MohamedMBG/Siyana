@@ -1,18 +1,43 @@
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:sqflite/sqflite.dart';
 
 class ReportStore {
-  ReportStore._(this.db);
+  ReportStore._(this.db, this._accountId);
 
+  static const demoAccountId = 'g2-fictional-account';
+  static const maxNarrativeLength = 4000;
   final Database db;
+  final String _accountId;
 
-  static Future<ReportStore> open(DatabaseFactory factory, String path) async {
+  static Future<ReportStore> open(
+    DatabaseFactory factory,
+    String directory, {
+    required String accountId,
+  }) async {
+    if (accountId.isEmpty) throw ArgumentError('Missing account ID');
+    final accountKey = utf8
+        .encode(accountId)
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    // The first demo APK used this filename only for the fictional account.
+    final filename = accountId == demoAccountId
+        ? 'siyana.db'
+        : 'siyana-$accountKey.db';
     final db = await factory.openDatabase(
-      path,
+      '$directory/$filename',
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute(
+              'ALTER TABLE pending_operation RENAME TO pending_operations',
+            );
+          }
+        },
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE report_draft (
@@ -23,7 +48,7 @@ class ReportStore {
             )
           ''');
           await db.execute('''
-            CREATE TABLE pending_operation (
+            CREATE TABLE pending_operations (
               operation_id TEXT PRIMARY KEY NOT NULL,
               account_id TEXT NOT NULL, report_id TEXT NOT NULL,
               UNIQUE (account_id, report_id),
@@ -34,66 +59,63 @@ class ReportStore {
         },
       ),
     );
-    return ReportStore._(db);
+    return ReportStore._(db, accountId);
   }
 
   Future<void> close() => db.close();
 
-  /// The caller supplies the authenticated account, not a form field.
   Future<String> saveDraft({
-    required String accountId,
     required String reportId,
     required String workOrderId,
     required int baseVersion,
     required String narrative,
   }) async {
-    final text = narrative.trim();
-    if ([accountId, reportId, workOrderId, text].any((v) => v.isEmpty) ||
+    if ([reportId, workOrderId, narrative.trim()].any((v) => v.isEmpty) ||
         baseVersion < 0 ||
-        text.length > 4000) {
+        narrative.characters.length > maxNarrativeLength) {
       throw ArgumentError('Invalid report draft');
     }
 
     return db.transaction((txn) async {
       final existing = await txn.query(
-        'pending_operation',
+        'pending_operations',
         columns: ['operation_id'],
         where: 'account_id = ? AND report_id = ?',
-        whereArgs: [accountId, reportId],
+        whereArgs: [_accountId, reportId],
       );
       final draft = {
-        'account_id': accountId,
+        'account_id': _accountId,
         'report_id': reportId,
         'work_order_id': workOrderId,
         'base_version': baseVersion,
-        'narrative': text,
+        'narrative': narrative,
       };
       if (existing.isNotEmpty) {
         await txn.update(
           'report_draft',
           draft,
           where: 'account_id = ? AND report_id = ?',
-          whereArgs: [accountId, reportId],
+          whereArgs: [_accountId, reportId],
         );
         return existing.single['operation_id'] as String;
       }
       await txn.insert('report_draft', draft);
       final operation = newId();
-      await txn.insert('pending_operation', {
+      await txn.insert('pending_operations', {
         'operation_id': operation,
-        'account_id': accountId,
+        'account_id': _accountId,
         'report_id': reportId,
       });
       return operation;
     });
   }
 
-  Future<List<Map<String, Object?>>> pending(String accountId) => db.rawQuery(
+  Future<List<Map<String, Object?>>> pending() => db.rawQuery(
     '''SELECT p.operation_id, d.report_id, d.work_order_id, d.base_version,
-       d.narrative FROM pending_operation p JOIN report_draft d
+       d.narrative FROM pending_operations p JOIN report_draft d
        ON d.account_id = p.account_id AND d.report_id = p.report_id
        WHERE p.account_id = ? ORDER BY p.rowid''',
-    [accountId],
+    [_accountId],
   );
 }
 
