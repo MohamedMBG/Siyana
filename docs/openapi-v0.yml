@@ -148,7 +148,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "409":
-          description: "Le code SNAPSHOT_TOO_LARGE indique qu’une collection dépasse 500 résultats et que le chargement exige une pagination cohérente du snapshot. Aucun résultat partiel."
+          description: "Le code SNAPSHOT_TOO_LARGE indique qu’une collection dépasse 500 résultats. Aucun résultat partiel. La pagination du snapshot relève de SYN-01 (G3)."
           content:
             "application/problem+json":
               schema:

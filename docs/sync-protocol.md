@@ -6,7 +6,7 @@ Version de travail soumise à une relecture distincte du [dossier de conception]
 
 À la première connexion en ligne, le mobile obtient un jeton d’accès JWT signé valable 10 minutes. À chaque requête, le serveur valide sa signature, ses dates de validité, son émetteur et son destinataire, puis vérifie que la session n’est ni révoquée ni expirée et que le compte est actif. Un compte désactivé ou une session révoquée reçoit donc `401` avec le code `SESSION_REJECTED` dès la requête suivante. Le compte authentifié détermine l’auteur et le périmètre autorisé pour chaque ressource. Le mobile conserve les jetons dans le stockage sécurisé du système et isole la base SQLite par compte.
 
-`GET /api/v1/sync/bootstrap` fournit, dans un même snapshot PostgreSQL, le compte, les OT assignés, les changements de rapport visibles et la révision haute du journal dans `nextCursor`. Le mobile enregistre les données et le curseur du chargement réussi dans une même transaction SQLite. Si l’une des deux collections dépasse 500 éléments, le serveur répond `409` avec le code `SNAPSHOT_TOO_LARGE`. Le chargement exige alors une pagination cohérente du snapshot.
+`GET /api/v1/sync/bootstrap` fournit, dans un même snapshot PostgreSQL, le compte, les OT assignés, les changements de rapport visibles et la révision haute du journal dans `nextCursor`. Le mobile enregistre les données et le curseur du chargement réussi dans une même transaction SQLite. Si l’une des deux collections dépasse 500 éléments, le serveur répond `409` avec le code `SNAPSHOT_TOO_LARGE`, sans résultat partiel, et le mobile affiche l’échec du chargement. La pagination cohérente du snapshot relève de SYN-01 ([#61](https://github.com/MohamedMBG/Siyana/issues/61), R40, G3).
 
 ## Enregistrement et envoi d’un rapport (MOB-03, MOB-05, SYN-02)
 
@@ -24,7 +24,9 @@ Sur `400` (`INVALID_OPERATION`), le mobile conserve le brouillon et enregistre l
 
 Chaque transaction qui publie un changement verrouille la ligne `sync_clock`, alloue la révision sous ce verrou et le garde jusqu’au commit. Les révisions suivent ainsi l’ordre des commits des transactions qui publient.
 
-Pour chaque appel à `GET /api/v1/sync/changes`, le serveur relève la révision haute du journal et lit les changements dans le même snapshot PostgreSQL. Il sélectionne les changements autorisés dans l’intervalle `]cursor, révision haute]` et les ordonne par révision croissante. `limit` borne le nombre de changements transmis après filtrage. La réponse indique `protocolVersion: 0`.
+Pour chaque appel à `GET /api/v1/sync/changes`, le serveur relève la révision haute du journal et lit les changements dans le même snapshot PostgreSQL. Il sélectionne les changements autorisés dans l’intervalle `]cursor, révision haute]` et les ordonne par révision croissante. `limit` borne le nombre de changements transmis après filtrage. La réponse indique `protocolVersion: 0`. Un curseur supérieur à la révision haute, par exemple après une restauration de la base, reçoit `400` avec le code `INVALID_CURSOR_OR_LIMIT` : le mobile conserve son curseur et n’applique aucune page.
+
+Aucune purge du journal n’est active en G2 : tout curseur valide reste donc complet. La réponse à un curseur antérieur à l’horizon de rétention de 90 jours (ADR-005) sera définie avec la purge et la resynchronisation contrôlée (SYN-05, R23, [#26](https://github.com/MohamedMBG/Siyana/issues/26), G5).
 
 - S’il reste au moins un changement autorisé dans le snapshot après la page, `hasMore` vaut `true` et `nextCursor` est la révision du dernier changement transmis.
 - Si la page termine le rattrapage, `hasMore` vaut `false` et `nextCursor` est la révision haute relevée, y compris lorsque la page est vide ou contient exactement `limit` changements.
@@ -41,7 +43,7 @@ Avec `limit=2` et une révision haute à 20, les seules révisions autorisées s
 | 16 | 19 | `false` | 20 |
 | 19 | Aucune | `false` | 20 |
 
-Pour R13, vérifier aussi qu’avec les seules révisions autorisées 12 et 16, la première page pleine renvoie `hasMore=false` et `nextCursor=20`. Interrompre l’application avant le commit local de la première page, puis après ce commit, et vérifier la reprise depuis 10, puis 16.
+Pour R13, vérifier aussi qu’avec les seules révisions autorisées 12 et 16, la première page pleine renvoie `hasMore=false` et `nextCursor=20`. Interrompre l’application avant le commit local de la première page, puis après ce commit, et vérifier la reprise depuis 10, puis 16. Vérifier enfin qu’un appel depuis 21 reçoit `400` avec le code `INVALID_CURSOR_OR_LIMIT`.
 
 Pour R14, partir d’un journal rattrapé au curseur `C`, avec deux écritures sur des OT distincts et visibles par le même lecteur.
 
