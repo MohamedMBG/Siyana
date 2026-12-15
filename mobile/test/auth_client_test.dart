@@ -4,8 +4,62 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:siyana_mobile/features/identity/auth_client.dart';
+import 'package:siyana_mobile/features/reports/report_store.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  test('SOC01_logout_retry_preserves_the_offline_queue', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    sqfliteFfiInit();
+    final directory = await Directory.systemTemp.createTemp('siyana_logout_');
+    addTearDown(() => directory.delete(recursive: true));
+    Future<ReportStore> open() => ReportStore.open(
+      databaseFactoryFfi,
+      directory.path,
+      accountId: 'fictional-account',
+    );
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var attempts = 0;
+    server.listen((request) async {
+      final body = jsonDecode(await utf8.decoder.bind(request).join());
+      if (request.uri.path == '/api/v1/auth/login') {
+        request.response.write(
+          '{"accessToken":"access","refreshToken":"first"}',
+        );
+      } else {
+        expect(request.uri.path, '/api/v1/auth/logout');
+        expect(body['refreshToken'], 'first');
+        request.response.statusCode = ++attempts == 1 ? 503 : 204;
+      }
+      await request.response.close();
+    });
+    final client = AuthClient(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      now: () => DateTime.utc(2026, 12, 15),
+    );
+    await client.login('member@example.invalid', 'demo password');
+    final store = await open();
+    final id = await store.saveDraft(
+      reportId: 'report',
+      workOrderId: 'ot',
+      baseVersion: 2,
+      narrative: 'Fictional inspection',
+    );
+    await store.close();
+    await expectLater(client.logout(), throwsA(isA<AuthFailure>()));
+    expect(await client.restore(), isNotNull);
+    await client.logout();
+    expect(await client.restore(), isNull);
+    expect(attempts, 2);
+    final reopened = await open();
+    addTearDown(reopened.close);
+    final row = (await reopened.pending()).single;
+    expect(row['operation_id'], id);
+    expect(row['narrative'], 'Fictional inspection');
+    expect(row['base_version'], 2);
+  });
+
   test('SOC01_restores offline, rotates once, and revokes on logout', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

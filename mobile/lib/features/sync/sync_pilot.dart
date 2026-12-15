@@ -59,7 +59,13 @@ class SyncPilot {
           'baseVersion': frozen['base_version'],
           'narrative': frozen['narrative'],
         });
-        if (reply['operationId'] != id) {
+        final revision = reply['revision'];
+        final version = reply['version'];
+        if (reply['operationId'] != id ||
+            revision is! int ||
+            revision < 1 ||
+            version is! int ||
+            version < 0) {
           throw const FormatException('Acquittement');
         }
         await store.markOperation(account, id, 'sent');

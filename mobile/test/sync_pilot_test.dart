@@ -83,7 +83,11 @@ void main() {
         } else {
           final parsed = jsonDecode(input) as Map<String, dynamic>;
           request.response.write(
-            jsonEncode({'operationId': parsed['operationId']}),
+            jsonEncode({
+              'operationId': parsed['operationId'],
+              if (sends.length > 2) 'revision': 1,
+              'version': 1,
+            }),
           );
         }
       } else {
@@ -151,8 +155,15 @@ void main() {
         throwsStateError,
       );
       expect(sends, hasLength(1));
-      await SyncPilot(store, api).sync(ReportStore.demoAccountId);
+      await expectLater(
+        SyncPilot(store, api).sync(ReportStore.demoAccountId),
+        throwsFormatException,
+      );
       expect(sends, hasLength(2));
+      expect(sends.last, sends.first);
+      expect((await store.reports()).single['state'], 'frozen');
+      await SyncPilot(store, api).sync(ReportStore.demoAccountId);
+      expect(sends, hasLength(3));
       expect(sends.last, sends.first);
       expect(await store.pending(), isEmpty);
       expect((await store.reports()).single['state'], 'sent');
