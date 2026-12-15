@@ -22,4 +22,9 @@ modification, l’isolation par compte et le rollback de la transaction.
 La démonstration utilise un compte fictif, sans API ni envoi de commande.
 Elle ne constitue pas une preuve R04 sur un appareil physique.
 
+Les tests du client de session utilisent un serveur HTTP local fictif.
+Après un échec de déconnexion, le client garde le jeton nécessaire pour
+réessayer. Une fois la révocation confirmée, il efface les jetons. Le test
+rouvre la base SQLite et vérifie le texte, la version et l’UUID en attente.
+
 Voir [ADR-020](../docs/decisions.md#adr-020--stockage-local-android-g2).

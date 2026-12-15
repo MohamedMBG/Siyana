@@ -25,7 +25,7 @@
 
 | Exigence | Priorité | Sprint | Scénarios (porte) | Test automatisé | Résultat |
 |---|---|---|---|---|---|
-| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | À écrire | Non exécuté |
+| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | [Session Android, reprise de la déconnexion et conservation de la file SQLite](../mobile/test/auth_client_test.dart) | Scénarios G5 non exécutés |
 | SOC-02 | P0 | 3 | R03 (G3), R32 (G5) | À écrire | Non exécuté |
 | SOC-03 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
 | SOC-04 | P0 | 2 | R39 (G6) | `SOC04_appliesInitialMigrationOnEmptyPostgreSqlAndRestarts`. Erreurs de validation à couvrir avec les endpoints. | Test réussi en local le 12 décembre 2026. R39 à exécuter à G6. |
