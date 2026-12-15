@@ -105,7 +105,9 @@ public class SyncService {
             return new Ack(operation.operationId(), applied.revision(), applied.baseVersion() + 1);
         }
         if (version != operation.baseVersion()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "VERSION_CONFLICT");
+            var conflict = new ResponseStatusException(HttpStatus.CONFLICT, "VERSION_CONFLICT");
+            conflict.getBody().setProperty("currentVersion", version);
+            throw conflict;
         }
 
         long revision =

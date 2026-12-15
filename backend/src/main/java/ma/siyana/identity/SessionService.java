@@ -8,41 +8,87 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class SessionService {
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String EMAIL_ATOM = "[\\p{L}\\p{M}\\p{N}!#$%&'*+/=?^_`{|}~+-]+";
+    private static final String DOMAIN_LABEL =
+            "[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?";
+    private static final Pattern EMAIL =
+            Pattern.compile(
+                    EMAIL_ATOM
+                            + "(?:\\."
+                            + EMAIL_ATOM
+                            + ")*@"
+                            + DOMAIN_LABEL
+                            + "(?:\\."
+                            + DOMAIN_LABEL
+                            + ")+");
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder();
     private final String missingPasswordHash = passwords.encode(token());
     private final JdbcTemplate jdbc;
+    private final AccessTokens accessTokens;
+    private final LoginAttemptLimits attempts;
+    private final TransactionTemplate transactions;
 
-    public SessionService(DataSource dataSource) {
+    SessionService(
+            DataSource dataSource,
+            AccessTokens accessTokens,
+            LoginAttemptLimits attempts,
+            PlatformTransactionManager transactionManager) {
         this.jdbc = new JdbcTemplate(dataSource);
+        this.accessTokens = accessTokens;
+        this.attempts = attempts;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     record Tokens(String accessToken, String refreshToken) {}
 
     record Account(UUID id, String passwordHash, boolean enabled) {}
 
+    record Session(UUID id, UUID user) {}
+
     public static final class Rejected extends RuntimeException {
         private static final long serialVersionUID = 1L;
     }
 
-    @Transactional
-    public Tokens login(String email, String password, String client) {
-        if (email == null
-                || email.isBlank()
-                || email.length() > 254
+    static final class InvalidLogin extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    public Tokens login(String email, String password, String client, String address) {
+        String normalized =
+                email == null || email.length() > 254 ? "" : email.strip().toLowerCase(Locale.ROOT);
+        if (normalized.length() > 254
+                || !EMAIL.matcher(normalized).matches()
                 || password == null
                 || password.isBlank()
+                || password.length() > 72
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new InvalidLogin();
+        }
+        attempts.reserveAddress(hash("address\n" + address));
+        Tokens tokens =
+                transactions.execute(status ->
+                        verifyLogin(normalized, password, client, normalized + "\n" + address));
+        if (tokens == null) {
             throw new Rejected();
         }
+        return tokens;
+    }
+
+    private Tokens verifyLogin(String email, String password, String client, String accountKey) {
+        String bucket = hash(accountKey);
+        attempts.reserveAccount(bucket);
         Account account =
                 jdbc
                         .query(
@@ -55,7 +101,7 @@ public class SessionService {
                                                 row.getObject(1, UUID.class),
                                                 row.getString(2),
                                                 row.getBoolean(3)),
-                                email.strip().toLowerCase(Locale.ROOT))
+                                email)
                         .stream()
                         .findFirst()
                         .orElse(null);
@@ -63,69 +109,104 @@ public class SessionService {
                 passwords.matches(
                         password, account == null ? missingPasswordHash : account.passwordHash());
         if (!matches || account == null || !account.enabled()) {
-            throw new Rejected();
+            return null;
         }
-        Tokens tokens = issue();
+        attempts.clearAccount(bucket);
+        UUID session = UUID.randomUUID();
+        Tokens tokens = issue(account.id());
+        String refreshHash = hash(tokens.refreshToken());
         jdbc.update(
                 """
                 INSERT INTO siyana.refresh_sessions
-                (id, user_id, client, access_hash, refresh_hash, access_until, refresh_until)
-                VALUES (?, ?, ?, ?, ?, now() + interval '10 minutes', now() + interval '7 days')
+                (id, user_id, client, access_hash, refresh_hash, refresh_until)
+                VALUES (?, ?, ?, ?, ?, now() + interval '7 days')
                 """,
-                UUID.randomUUID(),
+                session,
                 account.id(),
                 client,
                 hash(tokens.accessToken()),
-                hash(tokens.refreshToken()));
+                refreshHash);
+        rememberRefreshToken(session, refreshHash);
         return tokens;
     }
 
     @Transactional
     public Tokens refresh(String refreshToken, String client) {
-        Tokens tokens = issue();
-        int count =
-                jdbc.update(
-                        """
-                        UPDATE siyana.refresh_sessions AS s
-                        SET access_hash = ?, refresh_hash = ?, access_until = now() + interval '10 minutes'
-                        FROM siyana.users AS u WHERE u.id = s.user_id AND u.enabled
-                        AND s.refresh_hash = ? AND s.client = ? AND NOT s.revoked AND s.refresh_until > now()
-                        """,
-                        hash(tokens.accessToken()),
-                        hash(tokens.refreshToken()),
-                        checkedHash(refreshToken),
-                        client);
-        if (count != 1) {
-            throw new Rejected();
-        }
+        String presented = checkedHash(refreshToken);
+        Session session =
+                jdbc
+                        .query(
+                                """
+                                SELECT s.id, s.user_id FROM siyana.refresh_sessions AS s
+                                JOIN siyana.users AS u ON u.id = s.user_id AND u.enabled
+                                WHERE (s.refresh_hash = ? OR s.previous_refresh_hash = ?)
+                                AND s.client = ? AND NOT s.revoked
+                                AND s.refresh_until > now() FOR UPDATE OF s
+                                """,
+                                (row, index) ->
+                                        new Session(
+                                                row.getObject(1, UUID.class),
+                                                row.getObject(2, UUID.class)),
+                                presented,
+                                presented,
+                                client)
+                        .stream()
+                        .findFirst()
+                        .orElseThrow(Rejected::new);
+        Tokens tokens = issue(session.user());
+        String refreshHash = hash(tokens.refreshToken());
+        // The presented token stays valid until its successor is used: a lost response can retry.
+        jdbc.update(
+                """
+                UPDATE siyana.refresh_sessions
+                SET access_hash = ?, refresh_hash = ?, previous_refresh_hash = ? WHERE id = ?
+                """,
+                hash(tokens.accessToken()),
+                refreshHash,
+                presented,
+                session.id());
+        rememberRefreshToken(session.id(), refreshHash);
         return tokens;
     }
 
     public void logout(String refreshToken, String client) {
         jdbc.update(
-                "UPDATE siyana.refresh_sessions SET revoked = true WHERE refresh_hash = ? AND client = ?",
+                """
+                UPDATE siyana.refresh_sessions SET revoked = true
+                WHERE id = (SELECT session_id FROM siyana.session_refresh_tokens WHERE token_hash = ?)
+                AND client = ? AND NOT revoked AND refresh_until > now()
+                """,
                 checkedHash(refreshToken),
                 client);
     }
 
     public UUID authenticate(String accessToken) {
+        UUID subject = accessTokens.subject(accessToken);
         return jdbc
                 .query(
                         """
                         SELECT u.id FROM siyana.refresh_sessions AS s
                         JOIN siyana.users AS u ON u.id = s.user_id
-                        WHERE s.access_hash = ? AND NOT s.revoked AND u.enabled
-                        AND s.access_until > now() AND s.refresh_until > now()
+                        WHERE s.access_hash = ? AND u.id = ? AND NOT s.revoked AND u.enabled
+                        AND s.refresh_until > now()
                         """,
                         (row, index) -> row.getObject(1, UUID.class),
-                        checkedHash(accessToken))
+                        hash(accessToken),
+                        subject)
                 .stream()
                 .findFirst()
                 .orElseThrow(Rejected::new);
     }
 
-    private static Tokens issue() {
-        return new Tokens(token(), token());
+    private void rememberRefreshToken(UUID session, String tokenHash) {
+        jdbc.update(
+                "INSERT INTO siyana.session_refresh_tokens (session_id, token_hash) VALUES (?, ?)",
+                session,
+                tokenHash);
+    }
+
+    private Tokens issue(UUID user) {
+        return new Tokens(accessTokens.issue(user), token());
     }
 
     private static String token() {

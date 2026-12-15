@@ -2,7 +2,9 @@ package ma.siyana.sync;
 
 import java.util.List;
 import java.util.UUID;
+import ma.siyana.ProblemResponses;
 import ma.siyana.identity.SessionService;
+import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -20,9 +22,12 @@ public class SyncController {
     private final SessionService sessions;
     private final SyncService sync;
 
-    public SyncController(SessionService sessions, SyncService sync) {
+    private final MessageSource messages;
+
+    public SyncController(SessionService sessions, SyncService sync, MessageSource messages) {
         this.sessions = sessions;
         this.sync = sync;
+        this.messages = messages;
     }
 
     @GetMapping("/api/v1/sync/bootstrap")
@@ -54,12 +59,15 @@ public class SyncController {
 
     @ExceptionHandler(SessionService.Rejected.class)
     public ProblemDetail unauthorized() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Invalid session.");
+        return ProblemResponses.problem(messages, HttpStatus.UNAUTHORIZED, "SESSION_REJECTED");
     }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail problem(ResponseStatusException error) {
-        return error.getBody();
+        var problem = ProblemResponses.problem(messages, error.getStatusCode(), error.getReason());
+        var properties = error.getBody().getProperties();
+        if (properties != null) properties.forEach(problem::setProperty);
+        return problem;
     }
 
     private UUID account(String header) {

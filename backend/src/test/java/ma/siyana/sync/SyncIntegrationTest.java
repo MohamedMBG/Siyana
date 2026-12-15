@@ -7,6 +7,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import ma.siyana.SiyanaBackendApplication;
@@ -27,6 +29,8 @@ class SyncIntegrationTest {
                         new DriverManagerDataSource(base + "postgres", "siyana", "siyana-test"));
         admin.execute("create database " + dbName);
 
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
         try (var context =
                         SpringApplication.run(
                                 SiyanaBackendApplication.class,
@@ -34,7 +38,9 @@ class SyncIntegrationTest {
                                 "--server.port=0",
                                 "--spring.datasource.url=" + base + dbName,
                                 "--spring.datasource.username=siyana",
-                                "--spring.datasource.password=siyana-test");
+                                "--spring.datasource.password=siyana-test",
+                                "--siyana.auth.signing-key="
+                                        + Base64.getEncoder().encodeToString(key));
                 var http = HttpClient.newHttpClient()) {
             String url =
                     "http://127.0.0.1:"
@@ -65,6 +71,19 @@ class SyncIntegrationTest {
                     "Fictional pump");
             String token = login(http, url, "owner@example.invalid", password);
             String otherToken = login(http, url, "other@example.invalid", password);
+            for (String path : List.of("/equipment", "/sync/bootstrap", "/sync/changes")) {
+                var denied = get(http, url + path, "invalid");
+                assertThat(denied.statusCode()).isEqualTo(401);
+                assertThat((String) JsonPath.read(denied.body(), "$.code"))
+                        .isEqualTo("SESSION_REJECTED");
+            }
+            assertThat(
+                            (List<?>)
+                                    JsonPath.read(
+                                            get(http, url + "/equipment", otherToken).body(), "$"))
+                    .isEmpty();
+            var snapshot = get(http, url + "/sync/bootstrap", otherToken);
+            assertThat((List<?>) JsonPath.read(snapshot.body(), "$.workOrders")).isEmpty();
             String json =
                     """
                     {"deviceId":"%s","operationId":"%s","workOrderId":"%s","baseVersion":0,"narrative":"Fictional visit"}
@@ -85,8 +104,24 @@ class SyncIntegrationTest {
                                             json.replace("Fictional visit", "Different text"))
                                     .statusCode())
                     .isEqualTo(409);
-            assertThat(post(http, url + "/sync/operations", otherToken, json).statusCode())
-                    .isEqualTo(404);
+            var deniedOrder = post(http, url + "/sync/operations", otherToken, json);
+            assertThat(deniedOrder.statusCode()).isEqualTo(404);
+            assertThat((String) JsonPath.read(deniedOrder.body(), "$.code"))
+                    .isEqualTo("WORK_ORDER_NOT_FOUND");
+            var stale =
+                    post(
+                            http,
+                            url + "/sync/operations",
+                            token,
+                            json.replace(operation.toString(), UUID.randomUUID().toString()));
+            assertThat(stale.statusCode()).isEqualTo(409);
+            assertThat((String) JsonPath.read(stale.body(), "$.code"))
+                    .isEqualTo("VERSION_CONFLICT");
+            assertThat((Integer) JsonPath.read(stale.body(), "$.currentVersion")).isEqualTo(1);
+            var invalid = get(http, url + "/sync/changes?cursor=2", token);
+            assertThat(invalid.statusCode()).isEqualTo(400);
+            assertThat((String) JsonPath.read(invalid.body(), "$.code"))
+                    .isEqualTo("INVALID_CURSOR_OR_LIMIT");
             String next =
                     json.replace(operation.toString(), UUID.randomUUID().toString())
                             .replace("\"baseVersion\":0", "\"baseVersion\":1");
