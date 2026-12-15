@@ -37,17 +37,9 @@ paths:
               schema:
                 type: "string"
         "400":
-          description: "Requête invalide"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/InvalidRequest"
         "401":
-          description: "Session absente, expirée, révoquée ou désactivée"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/SessionRejected"
         "429":
           description: "Limite de tentatives atteinte. Attendre le délai indiqué avant une nouvelle tentative."
           headers:
@@ -73,6 +65,10 @@ paths:
     post:
       operationId: "refreshSession"
       summary: "Renouveler une session"
+      description: >-
+        Chaque renouvellement remplace les deux jetons. Seul le dernier jeton de renouvellement émis reste
+        accepté. Si la réponse est perdue après la rotation, la reprise avec l’ancien jeton reçoit 401 :
+        le mobile suspend les envois, conserve brouillons et commandes en attente et demande une connexion en ligne.
       security: []
       parameters:
         -
@@ -96,17 +92,9 @@ paths:
               schema:
                 type: "string"
         "400":
-          description: "Requête invalide"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/InvalidRequest"
         "401":
-          description: "Session absente, expirée, révoquée ou désactivée"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/SessionRejected"
   /api/v1/auth/logout:
     post:
       operationId: "logout"
@@ -143,17 +131,9 @@ paths:
               schema:
                 type: "string"
         "400":
-          description: "Requête invalide"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/InvalidRequest"
         "401":
-          description: "Session absente, expirée, révoquée ou désactivée"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/SessionRejected"
   /api/v1/sync/bootstrap:
     get:
       operationId: "getSyncBootstrap"
@@ -166,11 +146,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Bootstrap"
         "401":
-          description: "Session absente, expirée, révoquée ou désactivée"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/SessionRejected"
         "409":
           description: "Le code SNAPSHOT_TOO_LARGE indique qu’une collection dépasse 500 résultats et que le chargement exige une pagination cohérente du snapshot. Aucun résultat partiel."
           content:
@@ -204,23 +180,38 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Acknowledgement"
         "400":
-          description: "Commande invalide. Le mobile conserve le brouillon et exclut cette commande des reprises."
+          description: >-
+            Le code INVALID_OPERATION indique une commande invalide. Le mobile conserve le brouillon,
+            exclut cette commande des reprises et n’envoie pas ses dépendantes tant qu’elle n’est pas résolue.
           content:
             "application/problem+json":
               schema:
-                "$ref": "#/components/schemas/Problem"
+                allOf:
+                  - "$ref": "#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "INVALID_OPERATION"
         "401":
-          description: "Session absente, expirée, révoquée ou désactivée"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/SessionRejected"
         "404":
-          description: "Ressource inaccessible"
+          description: >-
+            Le code WORK_ORDER_NOT_FOUND couvre un OT inexistant ou non assigné au compte, y compris après une
+            réaffectation. Le serveur ne distingue pas ces cas pour ne pas révéler l’existence de l’OT. Le mobile
+            conserve le brouillon et suspend les commandes de cet OT.
           content:
             "application/problem+json":
               schema:
-                "$ref": "#/components/schemas/Problem"
+                allOf:
+                  - "$ref": "#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "WORK_ORDER_NOT_FOUND"
         "409":
           description: >-
             OPERATION_ID_REUSED indique que le contenu ou l’appareil diffère pour un identifiant déjà utilisé par le compte.
@@ -285,17 +276,22 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ChangePage"
         "400":
-          description: "Requête invalide"
+          description: >-
+            Le code INVALID_CURSOR_OR_LIMIT indique un limit hors bornes ou un curseur supérieur à la révision haute
+            du journal, par exemple après une restauration de la base. Le mobile conserve son curseur et n’applique aucune page.
           content:
             "application/problem+json":
               schema:
-                "$ref": "#/components/schemas/Problem"
+                allOf:
+                  - "$ref": "#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "INVALID_CURSOR_OR_LIMIT"
         "401":
-          description: "Session absente, expirée, révoquée ou désactivée"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/SessionRejected"
   /api/v1/equipment:
     get:
       operationId: "listEquipment"
@@ -310,11 +306,7 @@ paths:
                 items:
                   "$ref": "#/components/schemas/Equipment"
         "401":
-          description: "Session absente, expirée, révoquée ou désactivée"
-          content:
-            "application/problem+json":
-              schema:
-                "$ref": "#/components/schemas/Problem"
+          "$ref": "#/components/responses/SessionRejected"
 components:
   securitySchemes:
     bearerAuth:
@@ -322,8 +314,39 @@ components:
       scheme: "bearer"
       bearerFormat: "JWT"
       description: >-
-        Jeton d’accès JWT signé de courte durée. Le serveur valide la signature, les dates de validité,
-        l’émetteur et le destinataire attendus. Le client peut traiter le jeton comme une chaîne opaque.
+        Jeton d’accès JWT signé valable 10 minutes. À chaque requête, le serveur valide la signature, les dates
+        de validité, l’émetteur et le destinataire attendus, puis vérifie que la session n’est ni révoquée ni
+        expirée et que le compte est actif. Le client peut traiter le jeton comme une chaîne opaque.
+  responses:
+    InvalidRequest:
+      description: "Le code INVALID_REQUEST indique un en-tête client absent, un corps illisible ou un champ invalide."
+      content:
+        "application/problem+json":
+          schema:
+            allOf:
+              - "$ref": "#/components/schemas/Problem"
+              - type: "object"
+                properties:
+                  code:
+                    type: "string"
+                    enum:
+                      - "INVALID_REQUEST"
+    SessionRejected:
+      description: >-
+        Le code SESSION_REJECTED couvre des identifiants invalides et une session absente, expirée ou révoquée,
+        ainsi qu’un compte désactivé. Le mobile tente un renouvellement, puis suspend les envois et demande une
+        connexion en ligne si la session ne peut pas être rétablie.
+      content:
+        "application/problem+json":
+          schema:
+            allOf:
+              - "$ref": "#/components/schemas/Problem"
+              - type: "object"
+                properties:
+                  code:
+                    type: "string"
+                    enum:
+                      - "SESSION_REJECTED"
   parameters:
     Client:
       name: "X-Siyana-Client"
