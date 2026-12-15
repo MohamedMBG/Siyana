@@ -586,6 +586,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
               onPressed: busy || dirty ? null : () => action(sync),
               child: const Text('Synchroniser'),
             ),
+            if (reports.any((report) => report['state'] != 'sent'))
+              Text(ReportLocalizations.of(context).unsentWarning),
             TextButton(
               onPressed: busy || dirty
                   ? null
@@ -594,11 +596,11 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
                       if (mounted) {
                         setState(() {
                           clearScreen();
-                          message = 'Déconnecté. Brouillons conservés.';
+                          message = ReportLocalizations.of(context).signedOut;
                         });
                       }
                     }),
-              child: const Text('Se déconnecter'),
+              child: Text(ReportLocalizations.of(context).signOut),
             ),
           ],
         ],

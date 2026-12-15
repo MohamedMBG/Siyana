@@ -25,6 +25,11 @@ flutter test
 flutter build apk --debug
 ```
 
+Les tests du client de session vérifient qu’une déconnexion après un échec
+réseau conserve le texte, la version et l’UUID en attente. Le pilote signale
+les rapports non transmis avant la déconnexion. Un accusé incomplet laisse
+la commande figée pour une reprise à l’identique.
+
 ## Recette physique (preuves encore attendues)
 
 Utiliser un backend isolé, un compte et un ordre affecté fictifs. Avec une
