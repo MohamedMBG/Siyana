@@ -43,6 +43,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | [ADR-021](adr-021-sync-clock.md) | Révisions du journal de synchronisation G2 | proposée | 2026-12-14 |
 | ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
 | ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
+| ADR-024 | Point de santé Actuator pour Compose (#139) | proposée | 2026-12-15 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -339,3 +340,18 @@ règles de sauvegarde, d’isolation locale et de verrouillage du téléphone.
   - Conserver un compteur par adresse électronique seule à côté du compteur par adresse du client : il freine une attaque répartie sur un compte, mais permet toujours de bloquer un utilisateur connu depuis une autre machine.
 - Conséquences : un client ne peut plus bloquer que ses propres tentatives. Une attaque répartie sur de nombreuses adresses n’est limitée que par leur nombre et par le coût de BCrypt, y compris pour la charge processeur. Derrière un proxy inverse, les en-têtes de transfert de confiance doivent être configurés ; sinon tous les clients partagent l’adresse du proxy et donc un seul compteur. Plusieurs utilisateurs derrière une même adresse publique partagent la limite de 20 tentatives par minute.
 - Condition de réexamen : mise en place du proxy inverse du déploiement, limite de 20 tentatives atteinte par des utilisateurs légitimes partageant une adresse, ou attaque répartie observée pendant le pilote.
+
+### ADR-024 — Point de santé Actuator pour Compose (#139)
+
+- Date : 2026-12-15
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à donner lors de la revue de la [PR #144](https://github.com/MohamedMBG/Siyana/pull/144).
+- Exigences concernées : NFR-OPS-01, NFR-QUAL-01, R39.
+- Contexte : le démarrage Compose doit attendre que l'API soit prête, migrations Flyway appliquées et base joignable, avant que la CI vérifie la migration initiale. Un port HTTP ouvert ne prouve pas que l'application est prête.
+- Décision : ajouter `spring-boot-starter-actuator`, dont la version est fixée par Spring Boot 4.1.3, et garder sa configuration par défaut. Seul `/actuator/health` est exposé en HTTP. Il renvoie l'état global et les noms des groupes de sondes, sans détail ni composant. Le test `NFROPS01_exposesOnlyHealthStatusOverHttp` fixe la réponse exacte et vérifie que `env`, `beans`, `configprops`, `heapdump` et `health/db` renvoient 404.
+- Dépendance d'exécution : Spring Boot Actuator et Micrometer utilisent Apache 2.0. HdrHistogram est placé dans le domaine public (CC0) ou sous BSD-2-Clause. Les trois projets sont maintenus. Les bibliothèques ajoutées pèsent 2,2 Mo dans le JAR exécutable, qui pesait 54,5 Mo lors de la vérification locale du 15 décembre 2026.
+- Alternatives écartées :
+  - Contrôleur de santé écrit dans le projet : il refait ce que le framework fournit et ajoute un endpoint hors du contrat `/api/v1`.
+  - Contrôle du seul port TCP de l'API : il réussit avant la fin du démarrage et ne vérifie pas la base.
+- Conséquences : `/actuator/health` répond sans authentification sur la boucle locale de la machine Compose. Toute exposition d'un autre endpoint Actuator, ou des détails de santé, fait échouer le test.
+- Condition de réexamen : besoin de métriques ou d'un autre endpoint Actuator, avis de sécurité sur Actuator ou Micrometer, ou exposition de l'API hors de la boucle locale.
