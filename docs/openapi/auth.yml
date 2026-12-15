@@ -24,6 +24,8 @@ paths:
           $ref: '#/components/responses/Rejected'
         '429':
           $ref: '#/components/responses/Throttled'
+        default:
+          $ref: '#/components/responses/Error'
   /api/v1/auth/refresh:
     post:
       operationId: refreshSession
@@ -40,6 +42,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Rejected'
+        default:
+          $ref: '#/components/responses/Error'
   /api/v1/auth/logout:
     post:
       operationId: logout
@@ -61,6 +65,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Rejected'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   parameters:
     Client:
@@ -99,6 +105,22 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Tokens'
+    Error:
+      description: >-
+        Autre erreur de requête (type de contenu ou méthode refusés, par exemple) avec son statut
+        HTTP et le code INVALID_REQUEST, ou défaillance interne avec le statut 500 et le code
+        INTERNAL_ERROR, sans trace.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [INVALID_REQUEST, INTERNAL_ERROR]
     BadRequest:
       description: >-
         En-tête obligatoire absent ou corps illisible. Pour la connexion, couvre aussi les champs

@@ -11,8 +11,11 @@ All three endpoints are POST under `/api/v1/auth`. Send `X-Siyana-Client: web` o
 
 Send the signed JWT as a Bearer credential. The backend validates its HS256 signature, issuer
 (`urn:siyana:identity`), audience (`siyana-api`), validity dates, active session and account status.
-Access tokens last 10 minutes, and refresh is bounded by the original 7-day session. Only the latest
-refresh token can renew a session. Logout accepts any refresh token issued for that session and
+Access tokens last 10 minutes, and refresh is bounded by the original 7-day session. A refresh
+token renews the session until its successor has been used: if a refresh response is lost, the
+client retries with the same token and receives a new pair, and two concurrent refreshes with the
+same token both succeed. Once the client renews with the newer token, the older one is rejected.
+Logout accepts any refresh token issued for that session and
 client so it still revokes the session if a refresh just rotated the credentials. The server keeps
 token hashes in PostgreSQL.
 
@@ -26,15 +29,19 @@ Login requires an email and a non-blank password of at most 72 UTF-8 bytes, both
 The server trims and lowercases the email before checking its format and looking up the account.
 Invalid login fields, missing client headers and unreadable request bodies return HTTP 400
 with `INVALID_REQUEST`.
-Login allows five attempts per normalized email in a 60-second window. A successful login clears
-that email's counter. A shared limit of 120 requests per 60-second window caps password checks
-across email addresses. Both limits apply before password verification and return HTTP 429 with
-`LOGIN_THROTTLED` and `Retry-After: 60`.
+Login allows 20 attempts per client address and five attempts per normalized email from the same
+client address, each in a 60-second window (ADR-023). A successful login clears that email's
+counter for that address. Both limits apply before password verification and return HTTP 429 with
+`LOGIN_THROTTLED` and `Retry-After: 60`. The client address is the peer address of the HTTP
+connection. Behind a reverse proxy, configure trusted forwarded headers so that each client keeps
+its own counter.
+Unsupported content types, unsupported methods and other request errors return their HTTP status
+with `INVALID_REQUEST`. Unexpected server failures return HTTP 500 with `INTERNAL_ERROR`, without
+a stack trace.
 
 Set `SIYANA_AUTH_SIGNING_KEY` from the deployment secret store to a Base64-encoded key of at least
-32 random bytes. Use the same key across replicas. A process without a configured key generates
-one at startup for single-instance development. Restarting that process requires clients to refresh
-their access tokens. Use the session's `refresh_until` column when purging expired sessions; deleting
+32 random bytes. Use the same key across replicas. The application does not start without it.
+Use the session's `refresh_until` column when purging expired sessions; deleting
 a session cascades to its refresh-token hashes.
 
 `SessionIntegrationTest` verifies the server-side portion of R11 and R31 with a fictional account

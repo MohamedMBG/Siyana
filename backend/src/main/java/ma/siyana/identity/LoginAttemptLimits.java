@@ -9,8 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 class LoginAttemptLimits {
     static final int WINDOW_SECONDS = 60;
     private static final int ACCOUNT_LIMIT = 5;
-    private static final int GLOBAL_LIMIT = 120;
-    private static final String GLOBAL_BUCKET = "global";
+    private static final int ADDRESS_LIMIT = 20;
     private final JdbcTemplate jdbc;
 
     LoginAttemptLimits(DataSource dataSource) {
@@ -18,17 +17,16 @@ class LoginAttemptLimits {
     }
 
     @Transactional
-    public void reserveGlobal() {
-        reserve(GLOBAL_BUCKET, GLOBAL_LIMIT);
+    public void reserveAddress(String bucket) {
+        reserve(bucket, ADDRESS_LIMIT);
         jdbc.update(
                 """
                 DELETE FROM siyana.login_attempts WHERE bucket IN (
                     SELECT bucket FROM siyana.login_attempts
-                    WHERE expires_at <= statement_timestamp() AND bucket <> ?
+                    WHERE expires_at <= statement_timestamp()
                     FOR UPDATE SKIP LOCKED
                 )
-                """,
-                GLOBAL_BUCKET);
+                """);
     }
 
     void reserveAccount(String bucket) {

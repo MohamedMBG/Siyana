@@ -25,10 +25,10 @@
 
 | Exigence | Priorité | Sprint | Scénarios (porte) | Test automatisé | Résultat |
 |---|---|---|---|---|---|
-| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | `SessionIntegrationTest` (connexion, renouvellement, déconnexion et compte désactivé côté API) | Scénarios G5 non exécutés |
+| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | `SessionIntegrationTest` (connexion, renouvellement, réponse de renouvellement perdue, renouvellements concurrents, déconnexion et compte désactivé côté API) | Scénarios G5 non exécutés |
 | SOC-02 | P0 | 3 | R03 (G3), R32 (G5) | À écrire | Non exécuté |
 | SOC-03 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
-| SOC-04 | P0 | 2 | R39 (G6) | `SOC04_appliesInitialMigrationOnEmptyPostgreSqlAndRestarts`, `SOC01_SOC04_NFRSEC02_enforceSessionLifecycleAndLoginLimits` (requête de connexion invalide et réponse structurée, sans identifiants dans le corps). | Démarrage et redémarrage vérifiés en local le 12 décembre 2026. R39 à exécuter à G6. |
+| SOC-04 | P0 | 2 | R39 (G6) | `SOC04_appliesInitialMigrationOnEmptyPostgreSqlAndRestarts`, `SOC01_SOC04_NFRSEC02_enforceSessionLifecycleAndLoginLimits` (requête de connexion invalide, type de contenu refusé, méthode refusée et erreur interne : réponses structurées avec code stable, sans identifiants ni trace dans le corps). | Démarrage et redémarrage vérifiés en local le 12 décembre 2026. R39 à exécuter à G6. |
 | SOC-05 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
 | SOC-06 | P1 | 5 | R31 (G5) | À écrire | Non exécuté |
 | SOC-07 | P0 | 3 | R31 (G5) | À écrire | Non exécuté |
@@ -80,7 +80,7 @@
 | SYN-05 | P1 | 5 | R23 (G5) | À écrire | Non exécuté |
 | SYN-06 | P0 | 5 | R09 (G5) | À écrire | Non exécuté |
 | NFR-SEC-01 | P0 | 5 | R32 (G5) | À écrire | Non exécuté |
-| NFR-SEC-02 | P0 | 3 | R11 (G5) | `AccessTokensTest` et `SessionIntegrationTest` (signature, émetteur, destinataire, dates et limitation des tentatives) | Scénario G5 non exécuté |
+| NFR-SEC-02 | P0 | 3 | R11 (G5) | `AccessTokensTest` et `SessionIntegrationTest` (signature, émetteur, destinataire, dates, clé de signature obligatoire et limitation des tentatives par adresse du client) | Scénario G5 non exécuté |
 | NFR-SEC-03 | P0 | 2 | R39 (G6) | Analyses des secrets et des dépendances backend en CI. Le test `NFRSEC03_rejects_affected_dependency` vérifie que le scanner signale l'avis synthétique et renvoie le code 1. | R39 à exécuter à G6. |
 | NFR-PERF-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
 | NFR-OPS-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |

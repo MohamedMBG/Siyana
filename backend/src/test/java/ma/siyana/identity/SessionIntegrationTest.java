@@ -11,7 +11,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,7 +52,8 @@ class SessionIntegrationTest {
                                 "--server.port=0",
                                 "--spring.datasource.url=" + baseUrl + database,
                                 "--spring.datasource.username=siyana",
-                                "--spring.datasource.password=siyana-test");
+                                "--spring.datasource.password=siyana-test",
+                                "--siyana.auth.signing-key=" + signingKey());
                 var client = HttpClient.newHttpClient()) {
             var jdbc = context.getBean(JdbcTemplate.class);
             var service = context.getBean(SessionService.class);
@@ -83,9 +86,11 @@ class SessionIntegrationTest {
             var webRotated = post(client, endpoint + "refresh", "web", "", cookie);
             assertThat(webRotated.statusCode()).isEqualTo(200);
             assertThat(webRotated.body()).doesNotContain("refreshToken");
-            String webAccess = JsonPath.read(webRotated.body(), "$.accessToken");
             String rotatedCookie = refreshCookie(webRotated);
             assertThat(rotatedCookie).isNotEqualTo(cookie);
+            var webNext = post(client, endpoint + "refresh", "web", "", rotatedCookie);
+            assertThat(webNext.statusCode()).isEqualTo(200);
+            String webAccess = JsonPath.read(webNext.body(), "$.accessToken");
             assertThat(service.authenticate(webAccess)).isEqualTo(user);
             assertRejected(post(client, endpoint + "refresh", "web", "", cookie));
             var webLogout = post(client, endpoint + "logout", "web", "", rotatedCookie);
@@ -99,40 +104,51 @@ class SessionIntegrationTest {
             assertProblem(
                     post(client, endpoint + "login", "", credentials), 400, "INVALID_REQUEST");
             verifyInvalidLoginRequests(client, endpoint + "login");
+            verifyStructuredErrors(client, endpoint + "login", jdbc, credentials);
 
             var login = post(client, endpoint + "login", "mobile", credentials);
             assertThat(login.statusCode()).isEqualTo(200);
             String access = JsonPath.read(login.body(), "$.accessToken");
             String refresh = JsonPath.read(login.body(), "$.refreshToken");
             assertThat(service.authenticate(access)).isEqualTo(user);
+            var lost = post(client, endpoint + "refresh", "mobile", tokenBody(refresh));
+            assertThat(lost.statusCode()).isEqualTo(200);
+            String lostRefresh = JsonPath.read(lost.body(), "$.refreshToken");
             var rotated = post(client, endpoint + "refresh", "mobile", tokenBody(refresh));
             assertThat(rotated.statusCode()).isEqualTo(200);
             String rotatedAccess = JsonPath.read(rotated.body(), "$.accessToken");
             String rotatedRefresh = JsonPath.read(rotated.body(), "$.refreshToken");
-            assertThat(
-                            post(client, endpoint + "refresh", "mobile", tokenBody(refresh))
-                                    .statusCode())
-                    .isEqualTo(401);
+            assertThat(rotatedRefresh).isNotEqualTo(lostRefresh);
             assertThatThrownBy(() -> service.authenticate(access))
                     .isInstanceOf(SessionService.Rejected.class);
             assertThat(service.authenticate(rotatedAccess)).isEqualTo(user);
+            var next = post(client, endpoint + "refresh", "mobile", tokenBody(rotatedRefresh));
+            assertThat(next.statusCode()).isEqualTo(200);
+            String nextAccess = JsonPath.read(next.body(), "$.accessToken");
+            String nextRefresh = JsonPath.read(next.body(), "$.refreshToken");
+            for (String retired : List.of(refresh, lostRefresh)) {
+                assertRejected(post(client, endpoint + "refresh", "mobile", tokenBody(retired)));
+            }
             assertThat(
-                            post(client, endpoint + "logout", "mobile", tokenBody(rotatedRefresh))
+                            post(client, endpoint + "logout", "mobile", tokenBody(nextRefresh))
                                     .statusCode())
                     .isEqualTo(204);
-            assertThatThrownBy(() -> service.authenticate(rotatedAccess))
+            assertThatThrownBy(() -> service.authenticate(nextAccess))
                     .isInstanceOf(SessionService.Rejected.class);
-            assertThat(
-                            post(client, endpoint + "refresh", "mobile", tokenBody(rotatedRefresh))
-                                    .statusCode())
-                    .isEqualTo(401);
+            assertRejected(post(client, endpoint + "refresh", "mobile", tokenBody(nextRefresh)));
 
+            var tx = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
             logoutDuringRefresh(
                     service,
                     jdbc,
-                    new TransactionTemplate(context.getBean(PlatformTransactionManager.class)),
-                    service.login(email, password, "mobile").refreshToken());
-            verifyLoginLimits(client, endpoint, jdbc, credentials);
+                    tx,
+                    service.login(email, password, "mobile", "198.51.100.6").refreshToken());
+            concurrentRefresh(
+                    service,
+                    jdbc,
+                    tx,
+                    service.login(email, password, "mobile", "198.51.100.6").refreshToken());
+            verifyLoginLimits(client, endpoint, jdbc, service, email, password, credentials);
 
             var active = post(client, endpoint + "login", "mobile", credentials);
             String activeAccess = JsonPath.read(active.body(), "$.accessToken");
@@ -191,15 +207,7 @@ class SessionIntegrationTest {
                     tx.execute(status -> {
                         var tokens = service.refresh(original, "mobile");
                         refreshUpdated.countDown();
-                        await().pollInSameThread()
-                                .atMost(Duration.ofSeconds(5))
-                                .until(() ->
-                                        logoutPid.isDone()
-                                                && Boolean.TRUE.equals(
-                                                        jdbc.queryForObject(
-                                                                "SELECT pg_backend_pid() = ANY(pg_blocking_pids(?))",
-                                                                Boolean.class,
-                                                                logoutPid.join())));
+                        awaitBlocked(jdbc, logoutPid);
                         return tokens;
                     });
             logout.get(5, TimeUnit.SECONDS);
@@ -210,8 +218,57 @@ class SessionIntegrationTest {
         }
     }
 
+    private static void concurrentRefresh(
+            SessionService service, JdbcTemplate jdbc, TransactionTemplate tx, String original)
+            throws Exception {
+        var firstUpdated = new CountDownLatch(1);
+        var secondPid = new CompletableFuture<Integer>();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var second =
+                    executor.submit(() -> {
+                        if (!firstUpdated.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Refresh did not acquire the session");
+                        }
+                        return tx.execute(status -> {
+                            secondPid.complete(
+                                    jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                            return service.refresh(original, "mobile");
+                        });
+                    });
+            tx.executeWithoutResult(status -> {
+                service.refresh(original, "mobile");
+                firstUpdated.countDown();
+                awaitBlocked(jdbc, secondPid);
+            });
+            var latest = second.get(5, TimeUnit.SECONDS);
+            assertThat(latest).isNotNull();
+            assertThat(service.authenticate(latest.accessToken())).isNotNull();
+            assertThat(service.refresh(latest.refreshToken(), "mobile")).isNotNull();
+            assertThatThrownBy(() -> service.refresh(original, "mobile"))
+                    .isInstanceOf(SessionService.Rejected.class);
+        }
+    }
+
+    private static void awaitBlocked(JdbcTemplate jdbc, CompletableFuture<Integer> pid) {
+        await().pollInSameThread()
+                .atMost(Duration.ofSeconds(5))
+                .until(() ->
+                        pid.isDone()
+                                && Boolean.TRUE.equals(
+                                        jdbc.queryForObject(
+                                                "SELECT pg_backend_pid() = ANY(pg_blocking_pids(?))",
+                                                Boolean.class,
+                                                pid.join())));
+    }
+
     private static void verifyLoginLimits(
-            HttpClient client, String endpoint, JdbcTemplate jdbc, String credentials)
+            HttpClient client,
+            String endpoint,
+            JdbcTemplate jdbc,
+            SessionService service,
+            String email,
+            String password,
+            String credentials)
             throws Exception {
         String login = endpoint + "login";
         String invalid =
@@ -222,12 +279,55 @@ class SessionIntegrationTest {
             assertRejected(post(client, login, "mobile", invalid));
         }
         assertThrottled(post(client, login, "web", credentials));
-        jdbc.update("UPDATE siyana.login_attempts SET expires_at = now() WHERE bucket <> 'global'");
+        assertThat(service.login(email, password, "mobile", "198.51.100.7")).isNotNull();
+        jdbc.update("UPDATE siyana.login_attempts SET expires_at = now()");
         assertThat(post(client, login, "web", credentials).statusCode()).isEqualTo(200);
 
-        jdbc.update("UPDATE siyana.login_attempts SET attempts = 120 WHERE bucket = 'global'");
-        assertThrottled(post(client, login, "mobile", credentials));
-        jdbc.update("UPDATE siyana.login_attempts SET expires_at = now() WHERE bucket = 'global'");
+        String crowded = "198.51.100.8";
+        for (int i = 0; i < 20; i++) {
+            String unknown = "unknown" + i + "@example.invalid";
+            assertThatThrownBy(() -> service.login(unknown, "incorrect", "mobile", crowded))
+                    .isInstanceOf(SessionService.Rejected.class);
+        }
+        assertThatThrownBy(() -> service.login(email, password, "mobile", crowded))
+                .isInstanceOf(LoginAttemptLimits.Throttled.class);
+        assertThat(post(client, login, "mobile", credentials).statusCode()).isEqualTo(200);
+        jdbc.update("UPDATE siyana.login_attempts SET expires_at = now()");
+    }
+
+    private static void verifyStructuredErrors(
+            HttpClient client, String login, JdbcTemplate jdbc, String credentials)
+            throws Exception {
+        var unsupported =
+                client.send(
+                        HttpRequest.newBuilder(URI.create(login))
+                                .header("Content-Type", "text/plain")
+                                .header("X-Siyana-Client", "web")
+                                .POST(HttpRequest.BodyPublishers.ofString(credentials))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertProblem(unsupported, 415, "INVALID_REQUEST");
+        var wrongMethod =
+                client.send(
+                        HttpRequest.newBuilder(URI.create(login)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertProblem(wrongMethod, 405, "INVALID_REQUEST");
+        assertThat(wrongMethod.headers().firstValue("allow")).contains("POST");
+
+        jdbc.execute("ALTER TABLE siyana.users RENAME TO users_unavailable");
+        try {
+            var failure = post(client, login, "mobile", credentials);
+            assertProblem(failure, 500, "INTERNAL_ERROR");
+            assertThat(failure.body()).doesNotContain("users", "SQL", "trace", "Exception");
+        } finally {
+            jdbc.execute("ALTER TABLE siyana.users_unavailable RENAME TO users");
+        }
+    }
+
+    private static String signingKey() {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        return Base64.getEncoder().encodeToString(key);
     }
 
     private static void assertThrottled(HttpResponse<String> response) {

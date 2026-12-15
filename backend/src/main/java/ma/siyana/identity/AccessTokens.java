@@ -1,6 +1,5 @@
 package ma.siyana.identity;
 
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,7 +26,6 @@ final class AccessTokens {
     private static final String ISSUER = "urn:siyana:identity";
     private static final String AUDIENCE = "siyana-api";
     private static final Duration LIFETIME = Duration.ofMinutes(10);
-    private static final SecureRandom RANDOM = new SecureRandom();
     private static final JwsHeader HEADER = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
     private final NimbusJwtEncoder encoder;
     private final NimbusJwtDecoder decoder;
@@ -84,9 +82,7 @@ final class AccessTokens {
 
     private static byte[] signingKey(String configuredKey) {
         if (configuredKey.isEmpty()) {
-            byte[] key = new byte[32];
-            RANDOM.nextBytes(key);
-            return key;
+            throw new IllegalStateException("siyana.auth.signing-key is required");
         }
         byte[] key;
         try {

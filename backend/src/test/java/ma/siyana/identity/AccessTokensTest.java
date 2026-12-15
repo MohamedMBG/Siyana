@@ -51,6 +51,13 @@ class AccessTokensTest {
         }
     }
 
+    @Test
+    void NFRSEC02_refusesToStartWithoutSigningKey() {
+        assertThatThrownBy(() -> new AccessTokens("", Clock.systemUTC()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("siyana.auth.signing-key");
+    }
+
     private static String sign(byte[] key, JwtClaimsSet claims) {
         var signer = NimbusJwtEncoder.withSecretKey(new SecretKeySpec(key, "HmacSHA256")).build();
         var header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();

@@ -41,6 +41,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
 | ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
+| ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -306,5 +307,19 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 - Décision : conserver `spring-security-crypto` et son `BCryptPasswordEncoder`, et utiliser `spring-security-oauth2-jose` pour émettre et vérifier des JWT HS256. Spring Boot fixe les deux modules à la version 7.1.3 et Nimbus JOSE + JWT, dépendance transitive, à la version 10.9.1.
 - Licence, maintenance et taille : les modules sont maintenus par le projet Spring Security et Nimbus par Connect2id, sous licence Apache 2.0. Le JAR de `spring-security-crypto` 7.1.3 téléchargé par Maven pèse 118 835 octets. Celui du module JOSE pèse 152 486 octets. Avec Spring Security Core, OAuth2 Core et Nimbus, l’ajout JOSE représente 1 734 872 octets de JAR. [Spring Security](https://spring.io/projects/spring-security) · [Nimbus JOSE + JWT](https://connect2id.com/products/nimbus-jose-jwt)
 - Alternatives écartées : une implémentation locale de BCrypt et de JWT ferait porter au projet la maintenance des primitives et de la validation du format. Un fournisseur d’identité externe ajouterait un service à exploiter pour le pilote. Une signature asymétrique serait pertinente si d’autres services devaient vérifier les jetons sans partager la clé de signature.
-- Conséquences : en déploiement, la clé de signature provient du gestionnaire de secrets. PostgreSQL permet de révoquer l’accès et le renouvellement ensemble. Les deux modules et leurs dépendances transitives entrent dans l’analyse de sécurité du backend.
+- Conséquences : en déploiement, la clé de signature provient du gestionnaire de secrets ; sans clé configurée, l’application refuse de démarrer, ce qui évite des jetons signés par des clés différentes selon les instances. PostgreSQL permet de révoquer l’accès et le renouvellement ensemble. Les deux modules et leurs dépendances transitives entrent dans l’analyse de sécurité du backend.
 - Condition de réexamen : avis de sécurité, fin de maintenance ou besoin d’un vérificateur indépendant du service de session.
+
+### ADR-023 — Limitation des tentatives de connexion par adresse du client (#145)
+
+- Date : 2026-12-15
+- Statut : proposée
+- Décideurs : développeurs A et B lors de la revue de la PR #145.
+- Exigences concernées : SOC-01, NFR-SEC-02, R11.
+- Contexte : NFR-SEC-02 exige qu’une série d’échecs de connexion soit limitée. Un plafond commun à tous les clients, compté avant la vérification du mot de passe, permettait à n’importe quel client anonyme d’épuiser le quota et de bloquer toutes les connexions. Un plafond par adresse électronique seule permettait aussi de bloquer un utilisateur connu par cinq mauvais mots de passe par minute.
+- Décision : compter les tentatives avant la vérification du mot de passe, dans des fenêtres de 60 secondes : 20 tentatives par adresse du client, et 5 tentatives par adresse électronique normalisée depuis une même adresse du client. Une connexion réussie remet à zéro le compteur de cette adresse électronique pour cette adresse du client. L’adresse du client est l’adresse de l’homologue de la connexion HTTP. Les clés de compteur sont des empreintes SHA-256, comme auparavant.
+- Alternatives écartées :
+  - Ne compter que les échecs dans les compteurs existants : une suite de connexions invalides remplit toujours le plafond commun et bloque tous les utilisateurs.
+  - Conserver un compteur par adresse électronique seule à côté du compteur par adresse du client : il freine une attaque répartie sur un compte, mais permet toujours de bloquer un utilisateur connu depuis une autre machine.
+- Conséquences : un client ne peut plus bloquer que ses propres tentatives. Une attaque répartie sur de nombreuses adresses n’est limitée que par leur nombre et par le coût de BCrypt, y compris pour la charge processeur. Derrière un proxy inverse, les en-têtes de transfert de confiance doivent être configurés ; sinon tous les clients partagent l’adresse du proxy et donc un seul compteur. Plusieurs utilisateurs derrière une même adresse publique partagent la limite de 20 tentatives par minute.
+- Condition de réexamen : mise en place du proxy inverse du déploiement, limite de 20 tentatives atteinte par des utilisateurs légitimes partageant une adresse, ou attaque répartie observée pendant le pilote.

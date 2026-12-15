@@ -11,6 +11,7 @@ CREATE TABLE siyana.refresh_sessions (
     client varchar(6) NOT NULL CHECK (client IN ('web', 'mobile')),
     access_hash char(64) NOT NULL UNIQUE,
     refresh_hash char(64) NOT NULL UNIQUE,
+    previous_refresh_hash char(64) UNIQUE,
     refresh_until timestamptz NOT NULL,
     revoked boolean NOT NULL DEFAULT false
 );

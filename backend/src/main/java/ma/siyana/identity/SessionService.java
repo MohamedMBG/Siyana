@@ -65,7 +65,7 @@ public class SessionService {
         private static final long serialVersionUID = 1L;
     }
 
-    public Tokens login(String email, String password, String client) {
+    public Tokens login(String email, String password, String client, String address) {
         String normalized =
                 email == null || email.length() > 254 ? "" : email.strip().toLowerCase(Locale.ROOT);
         if (normalized.length() > 254
@@ -76,16 +76,18 @@ public class SessionService {
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new InvalidLogin();
         }
-        attempts.reserveGlobal();
-        Tokens tokens = transactions.execute(status -> verifyLogin(normalized, password, client));
+        attempts.reserveAddress(hash("address\n" + address));
+        Tokens tokens =
+                transactions.execute(status ->
+                        verifyLogin(normalized, password, client, normalized + "\n" + address));
         if (tokens == null) {
             throw new Rejected();
         }
         return tokens;
     }
 
-    private Tokens verifyLogin(String email, String password, String client) {
-        String bucket = hash(email);
+    private Tokens verifyLogin(String email, String password, String client, String accountKey) {
+        String bucket = hash(accountKey);
         attempts.reserveAccount(bucket);
         Account account =
                 jdbc
@@ -130,30 +132,38 @@ public class SessionService {
 
     @Transactional
     public Tokens refresh(String refreshToken, String client) {
+        String presented = checkedHash(refreshToken);
         Session session =
                 jdbc
                         .query(
                                 """
                                 SELECT s.id, s.user_id FROM siyana.refresh_sessions AS s
                                 JOIN siyana.users AS u ON u.id = s.user_id AND u.enabled
-                                WHERE s.refresh_hash = ? AND s.client = ? AND NOT s.revoked
+                                WHERE (s.refresh_hash = ? OR s.previous_refresh_hash = ?)
+                                AND s.client = ? AND NOT s.revoked
                                 AND s.refresh_until > now() FOR UPDATE OF s
                                 """,
                                 (row, index) ->
                                         new Session(
                                                 row.getObject(1, UUID.class),
                                                 row.getObject(2, UUID.class)),
-                                checkedHash(refreshToken),
+                                presented,
+                                presented,
                                 client)
                         .stream()
                         .findFirst()
                         .orElseThrow(Rejected::new);
         Tokens tokens = issue(session.user());
         String refreshHash = hash(tokens.refreshToken());
+        // The presented token stays valid until its successor is used: a lost response can retry.
         jdbc.update(
-                "UPDATE siyana.refresh_sessions SET access_hash = ?, refresh_hash = ? WHERE id = ?",
+                """
+                UPDATE siyana.refresh_sessions
+                SET access_hash = ?, refresh_hash = ?, previous_refresh_hash = ? WHERE id = ?
+                """,
                 hash(tokens.accessToken()),
                 refreshHash,
+                presented,
                 session.id());
         rememberRefreshToken(session.id(), refreshHash);
         return tokens;

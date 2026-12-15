@@ -1,8 +1,9 @@
 package ma.siyana.identity;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
+import ma.siyana.ProblemResponses;
 import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -40,9 +41,16 @@ public class SessionController {
 
     @PostMapping("/login")
     public ResponseEntity<Object> login(
-            @RequestHeader(CLIENT) String client, @RequestBody Login login) {
+            @RequestHeader(CLIENT) String client,
+            @RequestBody Login login,
+            HttpServletRequest request) {
         return response(
-                isWeb(client), sessions.login(text(login.email()), text(login.password()), client));
+                isWeb(client),
+                sessions.login(
+                        text(login.email()),
+                        text(login.password()),
+                        client,
+                        request.getRemoteAddr()));
     }
 
     @PostMapping("/refresh")
@@ -95,11 +103,7 @@ public class SessionController {
     }
 
     private ProblemDetail problem(HttpStatus status, String code) {
-        String detail = messages.getMessage(code, null, LocaleContextHolder.getLocale());
-        var problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setTitle(detail);
-        problem.setProperty("code", code);
-        return problem;
+        return ProblemResponses.problem(messages, status, code);
     }
 
     private static boolean isWeb(String client) {
