@@ -21,6 +21,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/siyana
       SPRING_DATASOURCE_USERNAME: siyana
       SPRING_DATASOURCE_PASSWORD: ${SIYANA_DB_PASSWORD:?Set SIYANA_DB_PASSWORD, see backend/README.md}
+      SIYANA_AUTH_SIGNING_KEY: ${SIYANA_AUTH_SIGNING_KEY:?Set SIYANA_AUTH_SIGNING_KEY, see backend/README.md}
     ports:
       - "127.0.0.1:${SIYANA_HTTP_PORT:-8080}:8080"
     healthcheck:

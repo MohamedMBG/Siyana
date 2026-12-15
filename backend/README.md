@@ -35,10 +35,13 @@ Pour démarrer le backend hors test, configurer `SPRING_DATASOURCE_URL`, `SPRING
 
 ## Démarrage de démonstration avec Compose
 
-Depuis la racine du dépôt, avec Docker Compose v2, créer d'abord un fichier `.env` contenant le mot de passe de la base. Ce fichier est ignoré par git et Compose le lit à chaque commande. Sans lui, Compose refuse de démarrer.
+Depuis la racine du dépôt, avec Docker Compose v2 et Bash, préparer le mot de passe PostgreSQL et la clé de signature de session (SOC-01). La première commande crée un fichier `.env` privé, ignoré par Git, sans écraser un fichier existant. Si le fichier existe déjà, conserver le mot de passe et compléter la clé manquante avec 32 octets aléatoires en Base64. Compose exige les deux variables.
 
 ```sh
-echo "SIYANA_DB_PASSWORD=$(openssl rand -hex 16)" > .env
+(umask 077 && set -C && {
+  echo "SIYANA_DB_PASSWORD=$(openssl rand -hex 16)"
+  echo "SIYANA_AUTH_SIGNING_KEY=$(openssl rand -base64 32)"
+} > .env)
 docker compose up --build --wait
 curl http://127.0.0.1:8080/actuator/health
 docker compose exec db psql -U siyana -d siyana -c "SELECT version, success FROM public.flyway_schema_history"

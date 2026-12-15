@@ -6,6 +6,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.security.SecureRandom;
+import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,12 +29,15 @@ class ActuatorExposureTest {
         admin.execute("drop database if exists " + DATABASE);
         admin.execute("create database " + DATABASE);
 
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
         String[] startupArguments = {
             "--server.address=127.0.0.1",
             "--server.port=0",
             "--spring.datasource.url=" + SERVER + DATABASE,
             "--spring.datasource.username=" + USERNAME,
-            "--spring.datasource.password=" + PASSWORD
+            "--spring.datasource.password=" + PASSWORD,
+            "--siyana.auth.signing-key=" + Base64.getEncoder().encodeToString(key)
         };
 
         try (var context = SpringApplication.run(SiyanaBackendApplication.class, startupArguments);
