@@ -57,6 +57,4 @@ Pour R14, partir d’un journal rattrapé au curseur `C`, avec deux écritures s
 - **R04.** En mode avion, confirmer un rapport puis forcer l’arrêt de l’application. Au redémarrage sous le même compte, vérifier que le brouillon et la commande, y compris `observedAt`, sont retrouvés.
 - **R05.** Perdre l’accusé après validation serveur, puis renvoyer la même commande. Vérifier le même accusé, un seul effet métier, une seule révision et la conservation de la date métier initiale : le changement lu dans le journal porte le `observedAt` de la première soumission.
 
-## Limites connues
-
-- **Réponse de renouvellement perdue.** Seul le dernier jeton de renouvellement émis reste accepté. Si la réponse d’une rotation est perdue, la reprise avec l’ancien jeton reçoit `401` et le technicien doit se reconnecter en ligne. Les brouillons et les commandes en attente sont conservés. Réexaminer si des reconnexions forcées répétées sont relevées pendant le pilote.
+- **Réponse de renouvellement perdue.** Pour une session active, perdre la réponse au renouvellement avec le jeton A, puis réessayer avec A. Vérifier que la reprise délivre un jeton B. Après un renouvellement réussi avec B, vérifier que A reçoit `401`. Les brouillons et les commandes en attente restent intacts.

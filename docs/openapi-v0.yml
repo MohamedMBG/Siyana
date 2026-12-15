@@ -66,9 +66,9 @@ paths:
       operationId: "refreshSession"
       summary: "Renouveler une session"
       description: >-
-        Chaque renouvellement remplace les deux jetons. Seul le dernier jeton de renouvellement émis reste
-        accepté. Si la réponse est perdue après la rotation, la reprise avec l’ancien jeton reçoit 401 :
-        le mobile suspend les envois, conserve brouillons et commandes en attente et demande une connexion en ligne.
+        Chaque renouvellement remplace les deux jetons. Pour une session active, le jeton de renouvellement présenté
+        reste utilisable jusqu’à l’utilisation de son successeur. Si la réponse se perd, le client peut donc
+        reprendre avec le même jeton. Une fois le successeur utilisé, le premier jeton reçoit 401.
       security: []
       parameters:
         -
