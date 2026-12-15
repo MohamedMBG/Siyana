@@ -40,7 +40,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
 | ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
-| ADR-020 | Point de santé Actuator pour Compose (#139) | proposée | 2026-12-15 |
+| ADR-024 | Point de santé Actuator pour Compose (#139) | proposée | 2026-12-15 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -295,7 +295,7 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 - Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. La [règle de protection de `main`](https://github.com/MohamedMBG/Siyana/rules/27326749) exige la réussite du job `backend` avant la fusion.
 - Condition de réexamen : création du premier module métier, faux positif ne pouvant être traité par une exception ciblée, ou fin de maintenance d'un outil.
 
-### ADR-020 — Point de santé Actuator pour Compose (#139)
+### ADR-024 — Point de santé Actuator pour Compose (#139)
 
 - Date : 2026-12-15
 - Statut : proposée
