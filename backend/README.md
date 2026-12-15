@@ -32,3 +32,20 @@ Arrêter la base de test avec `docker stop siyana-soc04-postgres`. Recréer le c
 Pour démarrer le backend hors test, configurer `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` pour la base cible, puis exécuter `java -jar target/siyana-backend-0.0.1-SNAPSHOT.jar`. Flyway applique les migrations au démarrage. Hibernate est configuré en mode `validate`.
 
 [Retour au dépôt Siyana](../Readme.md)
+
+## Démarrage de démonstration avec Compose
+
+Depuis la racine du dépôt, avec Docker Compose v2 et Bash, préparer le mot de passe PostgreSQL et la clé de signature de session (SOC-01). La première commande crée un fichier `.env` privé, ignoré par Git, sans écraser un fichier existant. Si le fichier existe déjà, conserver le mot de passe et compléter la clé manquante avec 32 octets aléatoires en Base64. Compose exige les deux variables.
+
+```sh
+(umask 077 && set -C && {
+  echo "SIYANA_DB_PASSWORD=$(openssl rand -hex 16)"
+  echo "SIYANA_AUTH_SIGNING_KEY=$(openssl rand -base64 32)"
+} > .env)
+docker compose up --build --wait
+curl http://127.0.0.1:8080/actuator/health
+docker compose exec db psql -U siyana -d siyana -c "SELECT version, success FROM public.flyway_schema_history"
+docker compose down
+```
+
+Le point de santé doit indiquer `UP` et la migration initiale doit réussir. PostgreSQL reste sur le réseau interne Compose ; l'API est accessible uniquement sur la boucle locale. Si le port 8080 est occupé, définir `SIYANA_HTTP_PORT` avant le démarrage. PostgreSQL enregistre le mot de passe au premier démarrage du volume : conserver le même fichier `.env` tant que le volume existe. Les données survivent à `docker compose down` ; utiliser `docker compose down --volumes` uniquement pour effacer volontairement la base de démonstration du projet.
