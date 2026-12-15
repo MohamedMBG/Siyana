@@ -334,7 +334,13 @@ catalogue du rapport fournit les libellés de l’écran et les messages d’ét
 
 La base SQLite n’est pas chiffrée par l’application. Le stockage des jetons
 relève du stockage sécurisé Android lors de l’intégration de la session.
+`android:allowBackup="false"` exclut l’application de la sauvegarde jusqu’à
+Android 11. À partir d’Android 12, il ne couvre que la sauvegarde dans le
+cloud : les règles `data_extraction_rules.xml` excluent aussi les bases
+SQLite du transfert d’appareil à appareil, afin que les brouillons et UUID
+en attente d’un compte ne soient pas copiés sur un autre téléphone. Cette
+exclusion est vérifiée sur appareil avec la recette R04 (#138).
 Avant un pilote réel, vérifier l’exigence de chiffrement de la PME et les
-règles de sauvegarde, d’isolation locale et de verrouillage du téléphone.
+règles d’isolation locale et de verrouillage du téléphone.
 Réexaminer le choix de `sqflite` si le pilote exige un chiffrement
 applicatif ou si le paquet cesse d’être maintenu.
