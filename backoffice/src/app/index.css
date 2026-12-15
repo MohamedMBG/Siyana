@@ -22,3 +22,19 @@ main p {
   max-width: 60ch;
   line-height: 1.5;
 }
+
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 24rem;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+input, button {
+  font: inherit;
+  padding: 0.5em;
+}
