@@ -1,11 +1,16 @@
 package ma.siyana.identity;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
+import ma.siyana.ProblemResponses;
+import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -20,12 +26,14 @@ public class SessionController {
     private static final String CLIENT = "X-Siyana-Client";
     private static final String COOKIE = "__Secure-siyana-refresh";
     private final SessionService sessions;
+    private final MessageSource messages;
 
-    public SessionController(SessionService sessions) {
+    public SessionController(SessionService sessions, MessageSource messages) {
         this.sessions = sessions;
+        this.messages = messages;
     }
 
-    record Login(String email, String password) {}
+    record Login(JsonNode email, JsonNode password) {}
 
     record Refresh(String refreshToken) {}
 
@@ -33,8 +41,16 @@ public class SessionController {
 
     @PostMapping("/login")
     public ResponseEntity<Object> login(
-            @RequestHeader(CLIENT) String client, @RequestBody Login login) {
-        return response(isWeb(client), sessions.login(login.email(), login.password(), client));
+            @RequestHeader(CLIENT) String client,
+            @RequestBody Login login,
+            HttpServletRequest request) {
+        return response(
+                isWeb(client),
+                sessions.login(
+                        text(login.email()),
+                        text(login.password()),
+                        client,
+                        request.getRemoteAddr()));
     }
 
     @PostMapping("/refresh")
@@ -65,8 +81,29 @@ public class SessionController {
 
     @ExceptionHandler(SessionService.Rejected.class)
     public ProblemDetail rejected() {
-        return ProblemDetail.forStatusAndDetail(
-                HttpStatus.UNAUTHORIZED, "Invalid credentials or session.");
+        return problem(HttpStatus.UNAUTHORIZED, "SESSION_REJECTED");
+    }
+
+    @ExceptionHandler({
+        MissingRequestHeaderException.class,
+        HttpMessageNotReadableException.class,
+        SessionService.InvalidLogin.class
+    })
+    public ProblemDetail badRequest() {
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+    }
+
+    @ExceptionHandler(LoginAttemptLimits.Throttled.class)
+    public ResponseEntity<ProblemDetail> throttled() {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(
+                        HttpHeaders.RETRY_AFTER,
+                        Integer.toString(LoginAttemptLimits.WINDOW_SECONDS))
+                .body(problem(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_THROTTLED"));
+    }
+
+    private ProblemDetail problem(HttpStatus status, String code) {
+        return ProblemResponses.problem(messages, status, code);
     }
 
     private static boolean isWeb(String client) {
@@ -81,6 +118,10 @@ public class SessionController {
 
     private static String credential(boolean web, String cookie, Refresh request) {
         return web ? cookie : request == null ? null : request.refreshToken();
+    }
+
+    private static String text(JsonNode value) {
+        return value == null ? null : value.stringValue(null);
     }
 
     private static ResponseEntity<Object> response(boolean web, SessionService.Tokens tokens) {
