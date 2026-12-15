@@ -40,6 +40,10 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
 | ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
+| [ADR-021](adr-021-sync-clock.md) | Révisions du journal de synchronisation G2 | proposée | 2026-12-14 |
+| ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
+| ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
+| ADR-024 | Point de santé Actuator pour Compose (#139) | proposée | 2026-12-15 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -287,9 +291,105 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 - Contexte : le planning demande des portes bloquantes dès la première PR de code. ADR-001 prévoit l'analyse des dépendances avec les premiers manifestes. Le socle ne contient encore ni module métier ni endpoint.
 - Décision : `clean verify` échoue sur un écart de format (Spotless 3.12.0 avec google-java-format 2.0.0, style AOSP), sur un avertissement du compilateur (`-Xlint:all` et `failOnWarning`) et sur une anomalie SpotBugs (greffon Maven 4.10.5.0). Le job `backend` produit ensuite l'inventaire CycloneDX des dépendances résolues, tests compris, et l'analyse avec osv-scanner 2.7.1. Toute vulnérabilité signalée fait échouer le job, sans seuil de gravité. Le binaire est vérifié par sa somme SHA-256 avant exécution.
 - Dépendances de construction : Spotless, google-java-format, le greffon SpotBugs, CycloneDX et osv-scanner utilisent Apache 2.0. SpotBugs utilise LGPL-2.1. Aucun de ces outils n'est embarqué dans le JAR. La version du greffon CycloneDX est fixée par Spring Boot.
-- Portes différées : les tests d'architecture et le seuil de couverture arrivent avec le premier module métier, le contrôle OpenAPI avec le premier endpoint. Sans code à contrôler, ces portes réussiraient sans rien vérifier. Leur suivi reste dans [#139](https://github.com/MohamedMBG/Siyana/issues/139).
+- Le même job bloquant analyse aussi les versions résolues dans `mobile/pubspec.lock`. Le test hors ligne vérifie la détection d’un avis synthétique Maven et d’un avis synthétique Pub.
+- Frontières entre modules : à partir du module identité, le test `NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes` utilise `jdeps` du JDK pour refuser une dépendance Java entre modules vers un type interne. `SessionService` et son exception `Rejected` sont les types exposés pour le contrôle de la session.
+- Le seuil de couverture est prévu avec le premier module métier. Le contrôle des routes OpenAPI commence avec les endpoints de session. Leur suivi reste dans [#139](https://github.com/MohamedMBG/Siyana/issues/139).
 - Alternatives écartées :
   - Analyse directe de `pom.xml` par osv-scanner : les versions héritées de Spring Boot ne sont pas résolues et l'analyse réussit sans contrôler les dépendances.
   - OWASP Dependency-Check : télécharge la base NVD complète et recommande une clé d'API, donc un secret de plus en CI.
 - Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. La [règle de protection de `main`](https://github.com/MohamedMBG/Siyana/rules/27326749) exige la réussite du job `backend` avant la fusion.
 - Condition de réexamen : création du premier module métier, faux positif ne pouvant être traité par une exception ciblée, ou fin de maintenance d'un outil.
+
+## ADR-020 — Stockage local Android G2
+
+**Statut :** décision technique proposée pour revue G2 (#143).
+
+Flutter 3.47.9 utilise `sqflite` pour accéder au moteur SQLite fourni par
+Android et gérer les transactions et les migrations sans couche ORM. La
+version verrouillée 2.4.7 est publiée par Tekartik sous licence BSD-2-Clause.
+Les publications 2.4.6 et 2.4.7 de novembre et décembre 2026 attestent d’une
+maintenance active. L’archive publiée de 2.4.7 pèse 81 667 octets. Cette
+mesure porte sur le paquet source compressé.
+[Historique des versions](https://pub.dev/packages/sqflite/versions) ·
+[Licence](https://github.com/tekartik/sqflite/blob/master/sqflite/LICENSE) ·
+[Archive mesurée](https://pub.dev/api/archives/sqflite-2.4.7.tar.gz)
+
+Drift apporterait des requêtes typées et réactives, au prix d’une couche
+supplémentaire pour les deux tables de cette tranche. Un canal de plateforme
+vers l’API SQLite Android imposerait de maintenir le pont natif et ses tests.
+[Drift](https://pub.dev/packages/drift)
+
+Chaque compte ouvre son propre fichier SQLite dans le répertoire privé de
+l’application. Le compte fictif G2 conserve le fichier historique
+`siyana.db`. La migration de la version 1 renomme la file en
+`pending_operations` et préserve les brouillons et UUID existants. Le
+schéma initial d’une nouvelle base crée directement `pending_operations`.
+Une transaction enregistre le brouillon et sa commande. Le test de rollback
+provoque l’échec de l’insertion dans la file et vérifie que le brouillon
+n’est pas enregistré.
+
+Cette tranche n’envoie aucune commande : l’opération lit le brouillon courant
+et une modification conserve son UUID. Le contenu et la version attendue
+doivent être figés au premier envoi, comme le décrit le dictionnaire de
+données. La tranche d’envoi (SYN-02, côté mobile) ajoute cette copie à
+`pending_operations` avant de rendre un premier envoi possible.
+
+Les contrôles intégrés utilisent les délégués français du SDK Flutter. Le
+catalogue du rapport fournit les libellés de l’écran et les messages d’état.
+
+La base SQLite n’est pas chiffrée par l’application. Le stockage des jetons
+relève du stockage sécurisé Android lors de l’intégration de la session.
+`android:allowBackup="false"` exclut l’application de la sauvegarde jusqu’à
+Android 11. À partir d’Android 12, il ne couvre que la sauvegarde dans le
+cloud : les règles `data_extraction_rules.xml` excluent aussi les bases
+SQLite du transfert d’appareil à appareil, afin que les brouillons et UUID
+en attente d’un compte ne soient pas copiés sur un autre téléphone. Cette
+exclusion est vérifiée sur appareil avec la recette R04 (#138).
+Avant un pilote réel, vérifier l’exigence de chiffrement de la PME et les
+règles d’isolation locale et de verrouillage du téléphone.
+Réexaminer le choix de `sqflite` si le pilote exige un chiffrement
+applicatif ou si le paquet cesse d’être maintenu.
+
+règles de sauvegarde, d’isolation locale et de verrouillage du téléphone.
+
+### ADR-022 — Vérification des mots de passe et signature des JWT (#145)
+
+- Date : 2026-12-14
+- Statut : proposée
+- Décideurs : développeurs A et B lors de la revue de la PR #145.
+- Exigences concernées : SOC-01, NFR-SEC-02, R11, R31.
+- Contexte : l’API de session vérifie des mots de passe et doit valider la signature, les dates, l’émetteur et le destinataire de ses jetons d’accès.
+- Décision : conserver `spring-security-crypto` et son `BCryptPasswordEncoder`, et utiliser `spring-security-oauth2-jose` pour émettre et vérifier des JWT HS256. Spring Boot fixe les deux modules à la version 7.1.3 et Nimbus JOSE + JWT, dépendance transitive, à la version 10.9.1.
+- Licence, maintenance et taille : les modules sont maintenus par le projet Spring Security et Nimbus par Connect2id, sous licence Apache 2.0. Le JAR de `spring-security-crypto` 7.1.3 téléchargé par Maven pèse 118 835 octets. Celui du module JOSE pèse 152 486 octets. Avec Spring Security Core, OAuth2 Core et Nimbus, l’ajout JOSE représente 1 734 872 octets de JAR. [Spring Security](https://spring.io/projects/spring-security) · [Nimbus JOSE + JWT](https://connect2id.com/products/nimbus-jose-jwt)
+- Alternatives écartées : une implémentation locale de BCrypt et de JWT ferait porter au projet la maintenance des primitives et de la validation du format. Un fournisseur d’identité externe ajouterait un service à exploiter pour le pilote. Une signature asymétrique serait pertinente si d’autres services devaient vérifier les jetons sans partager la clé de signature.
+- Conséquences : en déploiement, la clé de signature provient du gestionnaire de secrets ; sans clé configurée, l’application refuse de démarrer, ce qui évite des jetons signés par des clés différentes selon les instances. PostgreSQL permet de révoquer l’accès et le renouvellement ensemble. Les deux modules et leurs dépendances transitives entrent dans l’analyse de sécurité du backend.
+- Condition de réexamen : avis de sécurité, fin de maintenance ou besoin d’un vérificateur indépendant du service de session.
+
+### ADR-023 — Limitation des tentatives de connexion par adresse du client (#145)
+
+- Date : 2026-12-15
+- Statut : proposée
+- Décideurs : développeurs A et B lors de la revue de la PR #145.
+- Exigences concernées : SOC-01, NFR-SEC-02, R11.
+- Contexte : NFR-SEC-02 exige qu’une série d’échecs de connexion soit limitée. Un plafond commun à tous les clients, compté avant la vérification du mot de passe, permettait à n’importe quel client anonyme d’épuiser le quota et de bloquer toutes les connexions. Un plafond par adresse électronique seule permettait aussi de bloquer un utilisateur connu par cinq mauvais mots de passe par minute.
+- Décision : compter les tentatives avant la vérification du mot de passe, dans des fenêtres de 60 secondes : 20 tentatives par adresse du client, et 5 tentatives par adresse électronique normalisée depuis une même adresse du client. Une connexion réussie remet à zéro le compteur de cette adresse électronique pour cette adresse du client. L’adresse du client est l’adresse de l’homologue de la connexion HTTP. Les clés de compteur sont des empreintes SHA-256, comme auparavant.
+- Alternatives écartées :
+  - Ne compter que les échecs dans les compteurs existants : une suite de connexions invalides remplit toujours le plafond commun et bloque tous les utilisateurs.
+  - Conserver un compteur par adresse électronique seule à côté du compteur par adresse du client : il freine une attaque répartie sur un compte, mais permet toujours de bloquer un utilisateur connu depuis une autre machine.
+- Conséquences : un client ne peut plus bloquer que ses propres tentatives. Une attaque répartie sur de nombreuses adresses n’est limitée que par leur nombre et par le coût de BCrypt, y compris pour la charge processeur. Derrière un proxy inverse, les en-têtes de transfert de confiance doivent être configurés ; sinon tous les clients partagent l’adresse du proxy et donc un seul compteur. Plusieurs utilisateurs derrière une même adresse publique partagent la limite de 20 tentatives par minute.
+- Condition de réexamen : mise en place du proxy inverse du déploiement, limite de 20 tentatives atteinte par des utilisateurs légitimes partageant une adresse, ou attaque répartie observée pendant le pilote.
+
+### ADR-024 — Point de santé Actuator pour Compose (#139)
+
+- Date : 2026-12-15
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à donner lors de la revue de la [PR #144](https://github.com/MohamedMBG/Siyana/pull/144).
+- Exigences concernées : NFR-OPS-01, NFR-QUAL-01, R39.
+- Contexte : le démarrage Compose doit attendre que l'API soit prête, migrations Flyway appliquées et base joignable, avant que la CI vérifie la migration initiale. Un port HTTP ouvert ne prouve pas que l'application est prête.
+- Décision : ajouter `spring-boot-starter-actuator`, dont la version est fixée par Spring Boot 4.1.3, et garder sa configuration par défaut. Seul `/actuator/health` est exposé en HTTP. Il renvoie l'état global et les noms des groupes de sondes, sans détail ni composant. Le test `NFROPS01_exposesOnlyHealthStatusOverHttp` fixe la réponse exacte et vérifie que `env`, `beans`, `configprops`, `heapdump` et `health/db` renvoient 404.
+- Dépendance d'exécution : Spring Boot Actuator et Micrometer utilisent Apache 2.0. HdrHistogram est placé dans le domaine public (CC0) ou sous BSD-2-Clause. Les trois projets sont maintenus. Les bibliothèques ajoutées pèsent 2,2 Mo dans le JAR exécutable, qui pesait 54,5 Mo lors de la vérification locale du 15 décembre 2026.
+- Alternatives écartées :
+  - Contrôleur de santé écrit dans le projet : il refait ce que le framework fournit et ajoute un endpoint hors du contrat `/api/v1`.
+  - Contrôle du seul port TCP de l'API : il réussit avant la fin du démarrage et ne vérifie pas la base.
+- Conséquences : `/actuator/health` répond sans authentification sur la boucle locale de la machine Compose. Toute exposition d'un autre endpoint Actuator, ou des détails de santé, fait échouer le test.
+- Condition de réexamen : besoin de métriques ou d'un autre endpoint Actuator, avis de sécurité sur Actuator ou Micrometer, ou exposition de l'API hors de la boucle locale.

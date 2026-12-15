@@ -1,0 +1,49 @@
+# Session API (Sprint 2, SOC-01)
+
+All three endpoints are POST under `/api/v1/auth`. Send `X-Siyana-Client: web` or
+`X-Siyana-Client: mobile`. The [OpenAPI contract](../docs/openapi/auth.yml) defines the payloads.
+
+| Endpoint | Request | Success |
+| --- | --- | --- |
+| /login | JSON email and password | 200, accessToken; mobile also receives refreshToken |
+| /refresh | Web: existing cookie (no body). Mobile: JSON refreshToken. | 200 with the same shape as login; both tokens rotate |
+| /logout | Same credential transport as refresh | 204; the session is revoked and the web cookie is cleared |
+
+Send the signed JWT as a Bearer credential. The backend validates its HS256 signature, issuer
+(`urn:siyana:identity`), audience (`siyana-api`), validity dates, active session and account status.
+Access tokens last 10 minutes, and refresh is bounded by the original 7-day session. A refresh
+token renews the session until its successor has been used: if a refresh response is lost, the
+client retries with the same token and receives a new pair, and two concurrent refreshes with the
+same token both succeed. Once the client renews with the newer token, the older one is rejected.
+Logout accepts any refresh token issued for that session and
+client so it still revokes the session if a refresh just rotated the credentials. The server keeps
+token hashes in PostgreSQL.
+
+Web keeps access tokens in memory and receives a Secure, HttpOnly, SameSite=Strict refresh
+cookie scoped to the auth route. Serve web and API on the same origin over HTTPS; do not grant
+untrusted origins CORS permission. The required custom header prevents ordinary cross-origin
+form submissions. Mobile must keep its refresh token in OS-backed secure storage, and never log it.
+
+Rejected credentials and sessions return HTTP 401 with the Problem Detail code `SESSION_REJECTED`.
+Login requires an email and a non-blank password of at most 72 UTF-8 bytes, both JSON strings.
+The server trims and lowercases the email before checking its format and looking up the account.
+Invalid login fields, missing client headers and unreadable request bodies return HTTP 400
+with `INVALID_REQUEST`.
+Login allows 20 attempts per client address and five attempts per normalized email from the same
+client address, each in a 60-second window (ADR-023). A successful login clears that email's
+counter for that address. Both limits apply before password verification and return HTTP 429 with
+`LOGIN_THROTTLED` and `Retry-After: 60`. The client address is the peer address of the HTTP
+connection. Behind a reverse proxy, configure trusted forwarded headers so that each client keeps
+its own counter.
+Unsupported content types, unsupported methods and other request errors return their HTTP status
+with `INVALID_REQUEST`. Unexpected server failures return HTTP 500 with `INTERNAL_ERROR`, without
+a stack trace.
+
+Set `SIYANA_AUTH_SIGNING_KEY` from the deployment secret store to a Base64-encoded key of at least
+32 random bytes. Use the same key across replicas. The application does not start without it.
+Use the session's `refresh_until` column when purging expired sessions; deleting
+a session cascades to its refresh-token hashes.
+
+`SessionIntegrationTest` verifies the server-side portion of R11 and R31 with a fictional account
+in an isolated PostgreSQL database. The full G5 scenarios are tracked in the
+[test plan](../docs/test-plan.md).
