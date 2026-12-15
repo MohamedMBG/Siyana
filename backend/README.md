@@ -35,13 +35,14 @@ Pour démarrer le backend hors test, configurer `SPRING_DATASOURCE_URL`, `SPRING
 
 ## Démarrage de démonstration avec Compose
 
-Depuis la racine du dépôt, avec Docker Compose v2 :
+Depuis la racine du dépôt, avec Docker Compose v2, créer d'abord un fichier `.env` contenant le mot de passe de la base. Ce fichier est ignoré par git et Compose le lit à chaque commande. Sans lui, Compose refuse de démarrer.
 
 ```sh
+echo "SIYANA_DB_PASSWORD=$(openssl rand -hex 16)" > .env
 docker compose up --build --wait
 curl http://127.0.0.1:8080/actuator/health
 docker compose exec db psql -U siyana -d siyana -c "SELECT version, success FROM public.flyway_schema_history"
 docker compose down
 ```
 
-Le point de santé doit indiquer `UP` et la migration initiale doit réussir. PostgreSQL reste sur le réseau interne Compose ; l'API est accessible uniquement sur la boucle locale. Si le port 8080 est occupé, définir `SIYANA_HTTP_PORT` avant le démarrage. Le mot de passe par défaut est réservé à cette démonstration locale ; pour le remplacer, définir `SIYANA_DB_PASSWORD` avant le premier démarrage. Les données survivent à `docker compose down` ; utiliser `docker compose down --volumes` uniquement pour effacer volontairement la base de démonstration du projet.
+Le point de santé doit indiquer `UP` et la migration initiale doit réussir. PostgreSQL reste sur le réseau interne Compose ; l'API est accessible uniquement sur la boucle locale. Si le port 8080 est occupé, définir `SIYANA_HTTP_PORT` avant le démarrage. PostgreSQL enregistre le mot de passe au premier démarrage du volume : conserver le même fichier `.env` tant que le volume existe. Les données survivent à `docker compose down` ; utiliser `docker compose down --volumes` uniquement pour effacer volontairement la base de démonstration du projet.

@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: siyana
       POSTGRES_USER: siyana
-      POSTGRES_PASSWORD: ${SIYANA_DB_PASSWORD:-siyana-local-only}
+      POSTGRES_PASSWORD: ${SIYANA_DB_PASSWORD:?Set SIYANA_DB_PASSWORD, see backend/README.md}
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "siyana", "-d", "siyana"]
       interval: 2s
@@ -20,7 +20,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/siyana
       SPRING_DATASOURCE_USERNAME: siyana
-      SPRING_DATASOURCE_PASSWORD: ${SIYANA_DB_PASSWORD:-siyana-local-only}
+      SPRING_DATASOURCE_PASSWORD: ${SIYANA_DB_PASSWORD:?Set SIYANA_DB_PASSWORD, see backend/README.md}
     ports:
       - "127.0.0.1:${SIYANA_HTTP_PORT:-8080}:8080"
     healthcheck:
