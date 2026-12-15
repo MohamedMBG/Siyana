@@ -95,6 +95,13 @@ brouillon. La présence dans la file indique l’état « en attente ». Les
 dépendances, statuts de synchronisation et tentatives relèvent des tranches
 qui introduisent l’envoi.
 
+Tant qu’une opération n’a jamais été envoyée, elle lit le brouillon courant :
+une modification hors ligne conserve le même `operationId`. Au premier envoi,
+la commande et la version attendue sont copiées dans `pending_operations` et
+ne changent plus ; chaque nouvelle tentative renvoie cette copie. Une
+modification ultérieure du brouillon crée une nouvelle opération. Cette copie
+est ajoutée par la tranche qui introduit l’envoi (SYN-02, côté mobile).
+
 ## 4. Contraintes communes
 
 - Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.

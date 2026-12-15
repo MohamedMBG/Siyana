@@ -323,6 +323,12 @@ Une transaction enregistre le brouillon et sa commande. Le test de rollback
 provoque l’échec de l’insertion dans la file et vérifie que le brouillon
 n’est pas enregistré.
 
+Cette tranche n’envoie aucune commande : l’opération lit le brouillon courant
+et une modification conserve son UUID. Le contenu et la version attendue
+doivent être figés au premier envoi, comme le décrit le dictionnaire de
+données. La tranche d’envoi (SYN-02, côté mobile) ajoute cette copie à
+`pending_operations` avant de rendre un premier envoi possible.
+
 Les contrôles intégrés utilisent les délégués français du SDK Flutter. Le
 catalogue du rapport fournit les libellés de l’écran et les messages d’état.
 
