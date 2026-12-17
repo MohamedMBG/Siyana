@@ -12,9 +12,11 @@ All three endpoints are POST under `/api/v1/auth`. Send `X-Siyana-Client: web` o
 Send the signed JWT as a Bearer credential. The backend validates its HS256 signature, issuer
 (`urn:siyana:identity`), audience (`siyana-api`), validity dates, active session and account status.
 Access tokens last 10 minutes, and refresh is bounded by the original 7-day session. A refresh
-token renews the session until its successor has been used: if a refresh response is lost, the
-client retries with the same token and receives a new pair, and two concurrent refreshes with the
-same token both succeed. Once the client renews with the newer token, the older one is rejected.
+token renews the session until one of its successors has been used: if a refresh response is lost,
+the client retries with the same token and receives a new pair. Every pair issued from the same
+token stays valid together, so when two refreshes run concurrently (for example two browser tabs),
+the client keeps a working session whichever response it receives last. Once the client renews with
+one of those newer tokens, the older token, the other pairs and their access tokens are rejected.
 Logout accepts any refresh token issued for that session and
 client so it still revokes the session if a refresh just rotated the credentials. The server keeps
 token hashes in PostgreSQL.

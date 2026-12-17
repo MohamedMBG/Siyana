@@ -143,11 +143,7 @@ class SessionIntegrationTest {
                     jdbc,
                     tx,
                     service.login(email, password, "mobile", "198.51.100.6").refreshToken());
-            concurrentRefresh(
-                    service,
-                    jdbc,
-                    tx,
-                    service.login(email, password, "mobile", "198.51.100.6").refreshToken());
+            concurrentWebRefresh(client, endpoint + "refresh", service, jdbc, tx, email, password);
             verifyLoginLimits(client, endpoint, jdbc, service, email, password, credentials);
 
             var active = post(client, endpoint + "login", "mobile", credentials);
@@ -218,7 +214,37 @@ class SessionIntegrationTest {
         }
     }
 
-    private static void concurrentRefresh(
+    private static void concurrentWebRefresh(
+            HttpClient client,
+            String refresh,
+            SessionService service,
+            JdbcTemplate jdbc,
+            TransactionTemplate tx,
+            String email,
+            String password)
+            throws Exception {
+        for (int lastArrival = 0; lastArrival < 2; lastArrival++) {
+            var login = service.login(email, password, "web", "198.51.100.6");
+            UUID user = service.authenticate(login.accessToken());
+            var responses = concurrentRefresh(service, jdbc, tx, login.refreshToken());
+            var kept = responses.get(lastArrival);
+            var other = responses.get(1 - lastArrival);
+            assertThat(service.authenticate(kept.accessToken())).isEqualTo(user);
+            assertThat(service.authenticate(other.accessToken())).isEqualTo(user);
+            var renewed = post(client, refresh, "web", "", webCookie(kept.refreshToken()));
+            assertThat(renewed.statusCode()).isEqualTo(200);
+            String renewedAccess = JsonPath.read(renewed.body(), "$.accessToken");
+            assertThat(service.authenticate(renewedAccess)).isEqualTo(user);
+            assertThat(refreshCookie(renewed)).isNotEqualTo(webCookie(kept.refreshToken()));
+            for (String retired : List.of(login.refreshToken(), other.refreshToken())) {
+                assertRejected(post(client, refresh, "web", "", webCookie(retired)));
+            }
+            assertThatThrownBy(() -> service.authenticate(other.accessToken()))
+                    .isInstanceOf(SessionService.Rejected.class);
+        }
+    }
+
+    private static List<SessionService.Tokens> concurrentRefresh(
             SessionService service, JdbcTemplate jdbc, TransactionTemplate tx, String original)
             throws Exception {
         var firstUpdated = new CountDownLatch(1);
@@ -232,20 +258,17 @@ class SessionIntegrationTest {
                         return tx.execute(status -> {
                             secondPid.complete(
                                     jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                            return service.refresh(original, "mobile");
+                            return service.refresh(original, "web");
                         });
                     });
-            tx.executeWithoutResult(status -> {
-                service.refresh(original, "mobile");
-                firstUpdated.countDown();
-                awaitBlocked(jdbc, secondPid);
-            });
-            var latest = second.get(5, TimeUnit.SECONDS);
-            assertThat(latest).isNotNull();
-            assertThat(service.authenticate(latest.accessToken())).isNotNull();
-            assertThat(service.refresh(latest.refreshToken(), "mobile")).isNotNull();
-            assertThatThrownBy(() -> service.refresh(original, "mobile"))
-                    .isInstanceOf(SessionService.Rejected.class);
+            var first =
+                    tx.execute(status -> {
+                        var tokens = service.refresh(original, "web");
+                        firstUpdated.countDown();
+                        awaitBlocked(jdbc, secondPid);
+                        return tokens;
+                    });
+            return List.of(first, second.get(5, TimeUnit.SECONDS));
         }
     }
 
@@ -373,6 +396,10 @@ class SessionIntegrationTest {
         assertThat(response.headers().firstValue("content-type").orElseThrow())
                 .startsWith("application/problem+json");
         assertThat(JsonPath.<String>read(response.body(), "$.code")).isEqualTo(code);
+    }
+
+    private static String webCookie(String token) {
+        return "__Secure-siyana-refresh=" + token;
     }
 
     private static String tokenBody(String token) {

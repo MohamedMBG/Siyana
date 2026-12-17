@@ -113,21 +113,15 @@ public class SessionService {
         }
         attempts.clearAccount(bucket);
         UUID session = UUID.randomUUID();
-        Tokens tokens = issue(account.id());
-        String refreshHash = hash(tokens.refreshToken());
         jdbc.update(
                 """
-                INSERT INTO siyana.refresh_sessions
-                (id, user_id, client, access_hash, refresh_hash, refresh_until)
-                VALUES (?, ?, ?, ?, ?, now() + interval '7 days')
+                INSERT INTO siyana.refresh_sessions (id, user_id, client, refresh_until)
+                VALUES (?, ?, ?, now() + interval '7 days')
                 """,
                 session,
                 account.id(),
-                client,
-                hash(tokens.accessToken()),
-                refreshHash);
-        rememberRefreshToken(session, refreshHash);
-        return tokens;
+                client);
+        return issue(session, account.id(), null);
     }
 
     @Transactional
@@ -138,8 +132,11 @@ public class SessionService {
                         .query(
                                 """
                                 SELECT s.id, s.user_id FROM siyana.refresh_sessions AS s
+                                JOIN siyana.session_refresh_tokens AS t ON t.session_id = s.id
                                 JOIN siyana.users AS u ON u.id = s.user_id AND u.enabled
-                                WHERE (s.refresh_hash = ? OR s.previous_refresh_hash = ?)
+                                WHERE t.token_hash = ?
+                                AND (t.token_hash = s.renewed_from
+                                OR t.presented_hash IS NOT DISTINCT FROM s.renewed_from)
                                 AND s.client = ? AND NOT s.revoked
                                 AND s.refresh_until > now() FOR UPDATE OF s
                                 """,
@@ -148,25 +145,17 @@ public class SessionService {
                                                 row.getObject(1, UUID.class),
                                                 row.getObject(2, UUID.class)),
                                 presented,
-                                presented,
                                 client)
                         .stream()
                         .findFirst()
                         .orElseThrow(Rejected::new);
-        Tokens tokens = issue(session.user());
-        String refreshHash = hash(tokens.refreshToken());
-        // The presented token stays valid until its successor is used: a lost response can retry.
+        // Every pair issued for the last renewed token stays valid until one of them renews, so
+        // retried or concurrent refreshes leave the client usable whichever response it keeps.
         jdbc.update(
-                """
-                UPDATE siyana.refresh_sessions
-                SET access_hash = ?, refresh_hash = ?, previous_refresh_hash = ? WHERE id = ?
-                """,
-                hash(tokens.accessToken()),
-                refreshHash,
+                "UPDATE siyana.refresh_sessions SET renewed_from = ? WHERE id = ?",
                 presented,
                 session.id());
-        rememberRefreshToken(session.id(), refreshHash);
-        return tokens;
+        return issue(session.id(), session.user(), presented);
     }
 
     public void logout(String refreshToken, String client) {
@@ -185,9 +174,11 @@ public class SessionService {
         return jdbc
                 .query(
                         """
-                        SELECT u.id FROM siyana.refresh_sessions AS s
+                        SELECT u.id FROM siyana.session_refresh_tokens AS t
+                        JOIN siyana.refresh_sessions AS s ON s.id = t.session_id
                         JOIN siyana.users AS u ON u.id = s.user_id
-                        WHERE s.access_hash = ? AND u.id = ? AND NOT s.revoked AND u.enabled
+                        WHERE t.access_hash = ? AND u.id = ? AND NOT s.revoked AND u.enabled
+                        AND t.presented_hash IS NOT DISTINCT FROM s.renewed_from
                         AND s.refresh_until > now()
                         """,
                         (row, index) -> row.getObject(1, UUID.class),
@@ -198,15 +189,18 @@ public class SessionService {
                 .orElseThrow(Rejected::new);
     }
 
-    private void rememberRefreshToken(UUID session, String tokenHash) {
+    private Tokens issue(UUID session, UUID user, String presented) {
+        Tokens tokens = new Tokens(accessTokens.issue(user), token());
         jdbc.update(
-                "INSERT INTO siyana.session_refresh_tokens (session_id, token_hash) VALUES (?, ?)",
+                """
+                INSERT INTO siyana.session_refresh_tokens
+                (token_hash, session_id, access_hash, presented_hash) VALUES (?, ?, ?, ?)
+                """,
+                hash(tokens.refreshToken()),
                 session,
-                tokenHash);
-    }
-
-    private Tokens issue(UUID user) {
-        return new Tokens(accessTokens.issue(user), token());
+                hash(tokens.accessToken()),
+                presented);
+        return tokens;
     }
 
     private static String token() {
