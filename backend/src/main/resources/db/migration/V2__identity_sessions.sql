@@ -10,8 +10,10 @@ CREATE TABLE siyana.refresh_sessions (
     user_id uuid NOT NULL REFERENCES siyana.users(id),
     client varchar(6) NOT NULL CHECK (client IN ('web', 'mobile')),
     renewed_from char(64),
+    renewed_at timestamptz,
     refresh_until timestamptz NOT NULL,
-    revoked boolean NOT NULL DEFAULT false
+    revoked boolean NOT NULL DEFAULT false,
+    CHECK ((renewed_from IS NULL) = (renewed_at IS NULL))
 );
 
 CREATE INDEX refresh_sessions_user_id_idx ON siyana.refresh_sessions(user_id);

@@ -136,7 +136,8 @@ public class SessionService {
                                 JOIN siyana.session_refresh_tokens AS t ON t.session_id = s.id
                                 JOIN siyana.users AS u ON u.id = s.user_id AND u.enabled
                                 WHERE t.token_hash = ?
-                                AND (t.token_hash = s.renewed_from
+                                AND ((t.token_hash = s.renewed_from
+                                AND s.renewed_at > now() - interval '2 minutes')
                                 OR t.presented_hash IS NOT DISTINCT FROM s.renewed_from)
                                 AND s.client = ? AND NOT s.revoked
                                 AND s.refresh_until > now() FOR UPDATE OF s
@@ -152,8 +153,17 @@ public class SessionService {
                         .orElseThrow(Rejected::new);
         // Every pair issued for the last renewed token stays valid until one of them renews, so
         // retried or concurrent refreshes leave the client usable whichever response it keeps.
+        // That token itself is replayable for two minutes after its first use (ADR-025); a
+        // replay does not restart the window.
         jdbc.update(
-                "UPDATE siyana.refresh_sessions SET renewed_from = ? WHERE id = ?",
+                """
+                UPDATE siyana.refresh_sessions SET
+                renewed_at = CASE WHEN renewed_from IS NOT DISTINCT FROM ? THEN renewed_at
+                                  ELSE now() END,
+                renewed_from = ?
+                WHERE id = ?
+                """,
+                presented,
                 presented,
                 session.id());
         return issue(session.id(), session.user(), presented);

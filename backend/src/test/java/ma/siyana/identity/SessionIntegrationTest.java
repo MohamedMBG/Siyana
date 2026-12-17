@@ -152,6 +152,7 @@ class SessionIntegrationTest {
                     service.login(email, password, "mobile", "198.51.100.6").refreshToken());
             concurrentWebRefresh(client, endpoint + "refresh", service, jdbc, tx, email, password);
             loginDuringAccountUpdate(service, jdbc, tx, user, email, password);
+            boundReplayWindow(service, jdbc, user, email, password);
             verifyLoginLimits(client, endpoint, jdbc, service, email, password, credentials);
 
             var active = post(client, endpoint + "login", "mobile", credentials);
@@ -268,6 +269,40 @@ class SessionIntegrationTest {
                 assertThat(login).succeedsWithin(Duration.ofSeconds(5));
             });
         }
+    }
+
+    private static void boundReplayWindow(
+            SessionService service, JdbcTemplate jdbc, UUID user, String email, String password) {
+        String original = service.login(email, password, "mobile", "198.51.100.6").refreshToken();
+        var first = service.refresh(original, "mobile");
+        var retried = service.refresh(original, "mobile");
+        ageRenewal(jdbc, original, "2 minutes");
+        assertThatThrownBy(() -> service.refresh(original, "mobile"))
+                .isInstanceOf(SessionService.Rejected.class);
+        assertThat(service.authenticate(first.accessToken())).isEqualTo(user);
+        assertThat(service.authenticate(retried.accessToken())).isEqualTo(user);
+        assertThat(service.refresh(first.refreshToken(), "mobile")).isNotNull();
+
+        String replayed = service.login(email, password, "mobile", "198.51.100.6").refreshToken();
+        service.refresh(replayed, "mobile");
+        ageRenewal(jdbc, replayed, "1 minute");
+        service.refresh(replayed, "mobile");
+        ageRenewal(jdbc, replayed, "1 minute");
+        assertThatThrownBy(() -> service.refresh(replayed, "mobile"))
+                .isInstanceOf(SessionService.Rejected.class);
+    }
+
+    private static void ageRenewal(JdbcTemplate jdbc, String token, String age) {
+        jdbc.update(
+                """
+                UPDATE siyana.refresh_sessions SET renewed_at = renewed_at - ?::interval
+                WHERE id = (
+                    SELECT session_id FROM siyana.session_refresh_tokens
+                    WHERE token_hash = encode(sha256(convert_to(?, 'UTF8')), 'hex')
+                )
+                """,
+                age,
+                token);
     }
 
     private static List<SessionService.Tokens> concurrentRefresh(

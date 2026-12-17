@@ -42,6 +42,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
 | ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
 | ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
+| ADR-025 | Rotation des jetons de renouvellement et fenêtre de rejeu (#145) | proposée | 2026-12-17 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -323,3 +324,19 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
   - Conserver un compteur par adresse électronique seule à côté du compteur par adresse du client : il freine une attaque répartie sur un compte, mais permet toujours de bloquer un utilisateur connu depuis une autre machine.
 - Conséquences : un client ne peut plus bloquer que ses propres tentatives. Une attaque répartie sur de nombreuses adresses n’est limitée que par leur nombre et par le coût de BCrypt, y compris pour la charge processeur. Derrière un proxy inverse, les en-têtes de transfert de confiance doivent être configurés ; sinon tous les clients partagent l’adresse du proxy et donc un seul compteur. Plusieurs utilisateurs derrière une même adresse publique partagent la limite de 20 tentatives par minute.
 - Condition de réexamen : mise en place du proxy inverse du déploiement, limite de 20 tentatives atteinte par des utilisateurs légitimes partageant une adresse, ou attaque répartie observée pendant le pilote.
+
+### ADR-025 — Rotation des jetons de renouvellement et fenêtre de rejeu (#145)
+
+- Date : 2026-12-17
+- Statut : proposée
+- Décideurs : développeurs A et B lors de la revue de la PR #145.
+- Exigences concernées : SOC-01, NFR-SEC-02, R11, R31.
+- Contexte : chaque renouvellement remplace le jeton de renouvellement. Une réponse perdue sur un réseau instable, ou deux renouvellements simultanés depuis deux onglets qui partagent le même cookie, ne doivent pas déconnecter le client. La revue a aussi relevé qu’un jeton déjà utilisé restait rejouable sans limite de durée tant qu’aucun de ses successeurs n’avait servi, soit jusqu’à 7 jours pour un appareil resté hors ligne après un renouvellement.
+- Décision : toutes les paires émises à partir du dernier jeton utilisé restent valides jusqu’à ce que l’une d’elles serve ; les autres et leurs JWT sont alors refusés. Le dernier jeton utilisé peut être présenté de nouveau pendant 2 minutes après sa première utilisation (`renewed_at`) ; un rejeu ne prolonge pas cette fenêtre. Au-delà, le serveur répond 401 `SESSION_REJECTED`.
+- Alternatives écartées :
+  - Aucun délai de rejeu : une réponse perdue ou un second onglet déconnecte l’utilisateur.
+  - Rejeu sans limite de durée : un jeton divulgué reste utilisable jusqu’à l’échéance de la session.
+  - Nombre de rejeux limité sans durée : un jeton divulgué reste utilisable plusieurs jours.
+  - Révocation de la session au rejeu d’un jeton périmé : un nouvel essai légitime mais tardif fermerait la session ; la détection de réutilisation n’est pas exigée par le CDC.
+- Conséquences : un client qui rejoue son ancien jeton plus de 2 minutes après son utilisation doit se reconnecter en ligne ; le mobile suspend alors ses envois et conserve ses brouillons (CDC, section 9). Chaque renouvellement ajoute une ligne à `session_refresh_tokens`, soit au plus environ 1 000 lignes par semaine pour une session renouvelée toutes les 10 minutes sans interruption. Ces lignes sont supprimées avec leur session ; aucune purge planifiée n’est livrée, l’exploitation supprime les sessions échues d’après `refresh_until`.
+- Condition de réexamen : sessions légitimes refusées après un nouvel essai tardif pendant le pilote, volume de `session_refresh_tokens` qui pèse sur l’exploitation, ou gestion des appareils prévue au sprint 9.
