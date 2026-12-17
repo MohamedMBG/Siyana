@@ -19,6 +19,7 @@ void main() {
     );
 
     await tester.enterText(field, 'Fictional inspection');
+    await tester.pump();
     await tester.tap(find.text('Enregistrer hors ligne'));
     await tester.pump();
     expect(find.text('Brouillon enregistré · en attente'), findsNothing);
@@ -31,6 +32,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Brouillon enregistré · en attente'), findsNothing);
     expect(find.text('Modifications non enregistrées'), findsOneWidget);
+  });
+
+  testWidgets('MOB03_blank_report_cannot_be_saved', (tester) async {
+    final store = _TestStore()..draft.complete([]);
+    await tester.pumpWidget(SiyanaApp(store: Future.value(store)));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    bool canSave() =>
+        tester.widget<FilledButton>(find.byType(FilledButton)).enabled;
+    expect(canSave(), isFalse);
+
+    for (final (text, expected) in [
+      ('Fictional inspection', true),
+      (' \n ', false),
+      ('Fictional inspection', true),
+      ('', false),
+    ]) {
+      await tester.enterText(field, text);
+      await tester.pump();
+      expect(canSave(), expected);
+    }
   });
 
   testWidgets('MOB03_retry_restores_draft_before_enabling_edits', (
