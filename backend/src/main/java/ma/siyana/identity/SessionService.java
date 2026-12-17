@@ -61,7 +61,7 @@ public class SessionService {
         private static final long serialVersionUID = 1L;
     }
 
-    static final class InvalidLogin extends RuntimeException {
+    static final class InvalidRequest extends RuntimeException {
         private static final long serialVersionUID = 1L;
     }
 
@@ -74,54 +74,55 @@ public class SessionService {
                 || password.isBlank()
                 || password.length() > 72
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new InvalidLogin();
+            throw new InvalidRequest();
         }
         attempts.reserveAddress(hash("address\n" + address));
-        Tokens tokens =
-                transactions.execute(status ->
-                        verifyLogin(normalized, password, client, normalized + "\n" + address));
+        String bucket = hash(normalized + "\n" + address);
+        attempts.reserveAccount(bucket);
+        Account account =
+                jdbc
+                        .query(
+                                "SELECT id, password_hash, enabled FROM siyana.users WHERE email = ?",
+                                (row, index) ->
+                                        new Account(
+                                                row.getObject(1, UUID.class),
+                                                row.getString(2),
+                                                row.getBoolean(3)),
+                                normalized)
+                        .stream()
+                        .findFirst()
+                        .orElse(null);
+        // BCrypt runs outside any transaction so that slow checks hold no lock or connection.
+        boolean matches =
+                passwords.matches(
+                        password, account == null ? missingPasswordHash : account.passwordHash());
+        if (!matches || account == null || !account.enabled()) {
+            throw new Rejected();
+        }
+        Tokens tokens = transactions.execute(status -> openSession(account.id(), client, bucket));
         if (tokens == null) {
             throw new Rejected();
         }
         return tokens;
     }
 
-    private Tokens verifyLogin(String email, String password, String client, String accountKey) {
-        String bucket = hash(accountKey);
-        attempts.reserveAccount(bucket);
-        Account account =
-                jdbc
-                        .query(
-                                """
-                                SELECT id, password_hash, enabled FROM siyana.users
-                                WHERE email = ? FOR UPDATE
-                                """,
-                                (row, index) ->
-                                        new Account(
-                                                row.getObject(1, UUID.class),
-                                                row.getString(2),
-                                                row.getBoolean(3)),
-                                email)
-                        .stream()
-                        .findFirst()
-                        .orElse(null);
-        boolean matches =
-                passwords.matches(
-                        password, account == null ? missingPasswordHash : account.passwordHash());
-        if (!matches || account == null || !account.enabled()) {
+    private Tokens openSession(UUID user, String client, String bucket) {
+        UUID session = UUID.randomUUID();
+        int opened =
+                jdbc.update(
+                        """
+                        INSERT INTO siyana.refresh_sessions (id, user_id, client, refresh_until)
+                        SELECT ?, id, ?, now() + interval '7 days' FROM siyana.users
+                        WHERE id = ? AND enabled
+                        """,
+                        session,
+                        client,
+                        user);
+        if (opened == 0) {
             return null;
         }
         attempts.clearAccount(bucket);
-        UUID session = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO siyana.refresh_sessions (id, user_id, client, refresh_until)
-                VALUES (?, ?, ?, now() + interval '7 days')
-                """,
-                session,
-                account.id(),
-                client);
-        return issue(session, account.id(), null);
+        return issue(session, user, null);
     }
 
     @Transactional

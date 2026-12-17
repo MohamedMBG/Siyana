@@ -129,6 +129,13 @@ class SessionIntegrationTest {
             for (String retired : List.of(refresh, lostRefresh)) {
                 assertRejected(post(client, endpoint + "refresh", "mobile", tokenBody(retired)));
             }
+            for (String missing : List.of("", "{}")) {
+                assertProblem(
+                        post(client, endpoint + "logout", "mobile", missing),
+                        400,
+                        "INVALID_REQUEST");
+            }
+            assertThat(service.authenticate(nextAccess)).isEqualTo(user);
             assertThat(
                             post(client, endpoint + "logout", "mobile", tokenBody(nextRefresh))
                                     .statusCode())
@@ -144,6 +151,7 @@ class SessionIntegrationTest {
                     tx,
                     service.login(email, password, "mobile", "198.51.100.6").refreshToken());
             concurrentWebRefresh(client, endpoint + "refresh", service, jdbc, tx, email, password);
+            loginDuringAccountUpdate(service, jdbc, tx, user, email, password);
             verifyLoginLimits(client, endpoint, jdbc, service, email, password, credentials);
 
             var active = post(client, endpoint + "login", "mobile", credentials);
@@ -241,6 +249,24 @@ class SessionIntegrationTest {
             }
             assertThatThrownBy(() -> service.authenticate(other.accessToken()))
                     .isInstanceOf(SessionService.Rejected.class);
+        }
+    }
+
+    private static void loginDuringAccountUpdate(
+            SessionService service,
+            JdbcTemplate jdbc,
+            TransactionTemplate tx,
+            UUID user,
+            String email,
+            String password) {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(status -> {
+                jdbc.update("UPDATE siyana.users SET enabled = true WHERE id = ?", user);
+                var login =
+                        executor.submit(
+                                () -> service.login(email, password, "mobile", "198.51.100.9"));
+                assertThat(login).succeedsWithin(Duration.ofSeconds(5));
+            });
         }
     }
 

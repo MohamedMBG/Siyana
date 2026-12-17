@@ -71,6 +71,8 @@ public class SessionController {
         String token = credential(web, cookie, request);
         if (token != null) {
             sessions.logout(token, client);
+        } else if (!web) {
+            throw new SessionService.InvalidRequest();
         }
         var response = ResponseEntity.noContent();
         if (web) {
@@ -87,7 +89,7 @@ public class SessionController {
     @ExceptionHandler({
         MissingRequestHeaderException.class,
         HttpMessageNotReadableException.class,
-        SessionService.InvalidLogin.class
+        SessionService.InvalidRequest.class
     })
     public ProblemDetail badRequest() {
         return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");

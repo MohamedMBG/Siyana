@@ -29,8 +29,10 @@ form submissions. Mobile must keep its refresh token in OS-backed secure storage
 Rejected credentials and sessions return HTTP 401 with the Problem Detail code `SESSION_REJECTED`.
 Login requires an email and a non-blank password of at most 72 UTF-8 bytes, both JSON strings.
 The server trims and lowercases the email before checking its format and looking up the account.
-Invalid login fields, missing client headers and unreadable request bodies return HTTP 400
-with `INVALID_REQUEST`.
+Invalid login fields, missing client headers, unreadable request bodies and a mobile logout
+without a refresh token return HTTP 400 with `INVALID_REQUEST`.
+Password checks run outside any database transaction and take no lock on the account, so
+concurrent attempts for one account do not queue behind each other or hold connections.
 Login allows 20 attempts per client address and five attempts per normalized email from the same
 client address, each in a 60-second window (ADR-023). A successful login clears that email's
 counter for that address. Both limits apply before password verification and return HTTP 429 with
