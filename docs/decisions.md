@@ -317,8 +317,12 @@ vers l’API SQLite Android imposerait de maintenir le pont natif et ses tests.
 Chaque compte ouvre son propre fichier SQLite dans le répertoire privé de
 l’application. Le compte fictif G2 conserve le fichier historique
 `siyana.db`. La migration de la version 1 renomme la file en
-`pending_operations` et préserve les brouillons et UUID existants. Le
-schéma initial d’une nouvelle base crée directement `pending_operations`.
+`pending_operations` et préserve les brouillons et UUID existants. Elle ne
+renomme la file que si l’ancienne table existe : réinstaller l’APK de la
+version 1 remet la version du schéma à 1 sans restaurer l’ancien nom. Le
+numéro de build passe à 2 pour qu’Android refuse ce retour en arrière lors
+d’une installation normale. Le schéma initial d’une nouvelle base crée
+directement `pending_operations`.
 Une transaction enregistre le brouillon et sa commande. Le test de rollback
 provoque l’échec de l’insertion dans la file et vérifie que le brouillon
 n’est pas enregistré.
