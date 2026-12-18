@@ -2,7 +2,9 @@ package ma.siyana;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,7 +40,8 @@ class SiyanaBackendApplicationTest {
             "--server.port=0",
             "--spring.datasource.url=" + url,
             "--spring.datasource.username=" + username,
-            "--spring.datasource.password=" + password
+            "--spring.datasource.password=" + password,
+            "--siyana.auth.signing-key=" + signingKey()
         };
 
         LocalDateTime installedOn;
@@ -62,5 +65,11 @@ class SiyanaBackendApplicationTest {
                                     Boolean.class))
                     .isTrue();
         }
+    }
+
+    private static String signingKey() {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        return Base64.getEncoder().encodeToString(key);
     }
 }
