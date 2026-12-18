@@ -43,6 +43,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
 | ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
 | ADR-025 | Rotation des jetons de renouvellement et fenêtre de rejeu (#145) | proposée | 2026-12-17 |
+| ADR-026 | Stockage des jetons de session Android (#149) | proposée | 2026-12-18 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -396,3 +397,27 @@ applicatif ou si le paquet cesse d’être maintenu.
   - Révocation de la session au rejeu d’un jeton périmé : un nouvel essai légitime mais tardif fermerait la session ; la détection de réutilisation n’est pas exigée par le CDC.
 - Conséquences : un client qui rejoue son ancien jeton plus de 2 minutes après son utilisation doit se reconnecter en ligne ; le mobile suspend alors ses envois et conserve ses brouillons (CDC, section 9). Chaque renouvellement ajoute une ligne à `session_refresh_tokens`, soit au plus environ 1 000 lignes par semaine pour une session renouvelée toutes les 10 minutes sans interruption. Ces lignes sont supprimées avec leur session ; aucune purge planifiée n’est livrée, l’exploitation supprime les sessions échues d’après `refresh_until`.
 - Condition de réexamen : sessions légitimes refusées après un nouvel essai tardif pendant le pilote, volume de `session_refresh_tokens` qui pèse sur l’exploitation, ou gestion des appareils prévue au sprint 9.
+
+### ADR-026 — Stockage des jetons de session Android (#149)
+
+La session Android doit survivre au redémarrage pendant la fenêtre hors ligne
+prévue par ADR-005. Le technicien doit pouvoir réessayer une déconnexion après
+une erreur réseau (SOC-01, R11, R31).
+
+Le projet utilise `flutter_secure_storage` 11.2.0, verrouillé dans
+`pubspec.lock`. Le stockage Android chiffre les données avec AES-GCM et
+protège la clé avec Android Keystore. Les jetons sont enregistrés ensemble
+pour chaque origine du serveur. La dépendance est maintenue, sous licence BSD
+à trois clauses, et son archive publiée pèse 385 215 octets. Un pont natif
+vers Android Keystore ferait porter au projet l’entretien du chiffrement,
+du stockage et des migrations.
+[Paquet publié](https://pub.dev/packages/flutter_secure_storage/versions/11.2.0)
+
+Les préférences de l’application sont exclues de la sauvegarde et du transfert
+Android. Le changement de compte attend la révocation de la session précédente.
+Une erreur transitoire laisse les jetons disponibles pour réessayer, même après
+la fermeture de l’accès hors ligne. Les brouillons et la file SQLite restent
+disponibles à la prochaine connexion de leur compte.
+
+Réexaminer ce choix si un avis de sécurité concerne la dépendance, si sa
+maintenance prend fin ou si le pilote exige un verrouillage local supplémentaire.

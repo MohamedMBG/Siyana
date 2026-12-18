@@ -22,6 +22,14 @@ modification, l’isolation par compte et le rollback de la transaction.
 La démonstration utilise un compte fictif, sans API ni envoi de commande.
 Elle ne constitue pas une preuve R04 sur un appareil physique.
 
+Le client de session exige HTTPS. Les compilations de débogage autorisent
+aussi HTTP sur `localhost`, `127.0.0.1` et `10.0.2.2`, pour le serveur de
+test local ou l’émulateur. Un changement de compte révoque d’abord la
+session précédente. Après un échec de déconnexion, le client garde le
+jeton nécessaire pour réessayer, même après la fin de l’accès hors ligne.
+Le test rouvre la base SQLite et vérifie le texte, la version et l’UUID en attente.
+[ADR-026](../docs/decisions.md#adr-026--stockage-des-jetons-de-session-android-149)
+
 Voir [ADR-020](../docs/decisions.md#adr-020--stockage-local-android-g2).
 
 ## Mise à jour de l’APK de démonstration (R04)
