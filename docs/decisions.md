@@ -290,13 +290,69 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 - Contexte : le planning demande des portes bloquantes dès la première PR de code. ADR-001 prévoit l'analyse des dépendances avec les premiers manifestes. Le socle ne contient encore ni module métier ni endpoint.
 - Décision : `clean verify` échoue sur un écart de format (Spotless 3.12.0 avec google-java-format 2.0.0, style AOSP), sur un avertissement du compilateur (`-Xlint:all` et `failOnWarning`) et sur une anomalie SpotBugs (greffon Maven 4.10.5.0). Le job `backend` produit ensuite l'inventaire CycloneDX des dépendances résolues, tests compris, et l'analyse avec osv-scanner 2.7.1. Toute vulnérabilité signalée fait échouer le job, sans seuil de gravité. Le binaire est vérifié par sa somme SHA-256 avant exécution.
 - Dépendances de construction : Spotless, google-java-format, le greffon SpotBugs, CycloneDX et osv-scanner utilisent Apache 2.0. SpotBugs utilise LGPL-2.1. Aucun de ces outils n'est embarqué dans le JAR. La version du greffon CycloneDX est fixée par Spring Boot.
+- Le même job bloquant analyse aussi les versions résolues dans `mobile/pubspec.lock`. Le test hors ligne vérifie la détection d’un avis synthétique Maven et d’un avis synthétique Pub.
+- Couverture Android au sprint 2. Le job `mobile` exige au moins 80 % des lignes exécutables de `report_store.dart`, qui écrit les brouillons et la file `pending_operations`. Le seuil reprend le plancher proposé dans `AGENTS.md`. Le contrôle échoue également si le rapport LCOV ne contient aucune ligne pour ce fichier. Étendre le périmètre à la synchronisation mobile lors de l’introduction des envois.
 - Frontières entre modules : à partir du module identité, le test `NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes` utilise `jdeps` du JDK pour refuser une dépendance Java entre modules vers un type interne. `SessionService` et son exception `Rejected` sont les types exposés pour le contrôle de la session.
 - Le seuil de couverture est prévu avec le premier module métier. Le contrôle des routes OpenAPI commence avec les endpoints de session. Leur suivi reste dans [#139](https://github.com/MohamedMBG/Siyana/issues/139).
 - Alternatives écartées :
   - Analyse directe de `pom.xml` par osv-scanner : les versions héritées de Spring Boot ne sont pas résolues et l'analyse réussit sans contrôler les dépendances.
   - OWASP Dependency-Check : télécharge la base NVD complète et recommande une clé d'API, donc un secret de plus en CI.
-- Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. La [règle de protection de `main`](https://github.com/MohamedMBG/Siyana/rules/27326749) exige la réussite du job `backend` avant la fusion.
+- Conséquences : une vulnérabilité publiée peut bloquer une PR sans rapport avec elle, jusqu'à la mise à jour ou une exception ciblée et justifiée. L'analyse dépend de la disponibilité du service OSV. La règle de protection de `main` exige la réussite des jobs `backend` et `mobile` avant la fusion. [Règle de protection](https://github.com/MohamedMBG/Siyana/rules/27326749)
 - Condition de réexamen : création du premier module métier, faux positif ne pouvant être traité par une exception ciblée, ou fin de maintenance d'un outil.
+
+### ADR-020 — Stockage local Android G2
+
+**Statut :** décision technique proposée pour revue G2 (#143).
+
+Flutter 3.47.9 utilise `sqflite` pour accéder au moteur SQLite fourni par
+Android et gérer les transactions et les migrations sans couche ORM. La
+version verrouillée 2.4.7 est publiée par Tekartik sous licence BSD-2-Clause.
+Les publications 2.4.6 et 2.4.7 de novembre et décembre 2026 attestent d’une
+maintenance active. L’archive publiée de 2.4.7 pèse 81 667 octets. Cette
+mesure porte sur le paquet source compressé.
+[Historique des versions](https://pub.dev/packages/sqflite/versions) ·
+[Licence](https://github.com/tekartik/sqflite/blob/master/sqflite/LICENSE) ·
+[Archive mesurée](https://pub.dev/api/archives/sqflite-2.4.7.tar.gz)
+
+Drift apporterait des requêtes typées et réactives, au prix d’une couche
+supplémentaire pour les deux tables de cette tranche. Un canal de plateforme
+vers l’API SQLite Android imposerait de maintenir le pont natif et ses tests.
+[Drift](https://pub.dev/packages/drift)
+
+Chaque compte ouvre son propre fichier SQLite dans le répertoire privé de
+l’application. Le compte fictif G2 conserve le fichier historique
+`siyana.db`. La migration de la version 1 renomme la file en
+`pending_operations` et préserve les brouillons et UUID existants. Elle ne
+renomme la file que si l’ancienne table existe : réinstaller l’APK de la
+version 1 remet la version du schéma à 1 sans restaurer l’ancien nom. Le
+numéro de build passe à 2 pour qu’Android refuse ce retour en arrière lors
+d’une installation normale. Le schéma initial d’une nouvelle base crée
+directement `pending_operations`.
+Une transaction enregistre le brouillon et sa commande. Le test de rollback
+provoque l’échec de l’insertion dans la file et vérifie que le brouillon
+n’est pas enregistré.
+
+Cette tranche n’envoie aucune commande : l’opération lit le brouillon courant
+et une modification conserve son UUID. Le contenu et la version attendue
+doivent être figés au premier envoi, comme le décrit le dictionnaire de
+données. La tranche d’envoi (SYN-02, côté mobile) ajoute cette copie à
+`pending_operations` avant de rendre un premier envoi possible.
+
+Les contrôles intégrés utilisent les délégués français du SDK Flutter. Le
+catalogue du rapport fournit les libellés de l’écran et les messages d’état.
+
+La base SQLite n’est pas chiffrée par l’application. Le stockage des jetons
+relève du stockage sécurisé Android lors de l’intégration de la session.
+`android:allowBackup="false"` exclut l’application de la sauvegarde jusqu’à
+Android 11. À partir d’Android 12, il ne couvre que la sauvegarde dans le
+cloud : les règles `data_extraction_rules.xml` excluent aussi les bases
+SQLite du transfert d’appareil à appareil, afin que les brouillons et UUID
+en attente d’un compte ne soient pas copiés sur un autre téléphone. Cette
+exclusion est vérifiée sur appareil avec la recette R04 (#138).
+Avant un pilote réel, vérifier l’exigence de chiffrement de la PME et les
+règles d’isolation locale et de verrouillage du téléphone.
+Réexaminer le choix de `sqflite` si le pilote exige un chiffrement
+applicatif ou si le paquet cesse d’être maintenu.
 
 ### ADR-022 — Vérification des mots de passe et signature des JWT (#145)
 
