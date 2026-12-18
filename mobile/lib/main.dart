@@ -34,6 +34,8 @@ class SiyanaApp extends StatelessWidget {
     ],
     supportedLocales: ReportLocalizations.supportedLocales,
     home: FutureBuilder<ReportStore>(
+      // FutureBuilder otherwise keeps the previous account's snapshot.
+      key: ObjectKey(store),
       future: store,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -179,7 +181,9 @@ class _ReportScreenState extends State<_ReportScreen> {
           FilledButton(
             onPressed: restoreFailed
                 ? retryRestore
-                : (status.canEdit ? save : null),
+                : (status.canEdit && narrative.text.trim().isNotEmpty
+                      ? save
+                      : null),
             child: Text(restoreFailed ? strings.retry : strings.save),
           ),
           const SizedBox(height: 12),

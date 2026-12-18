@@ -40,19 +40,24 @@ class AuthClient {
   final Uri baseUri;
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final DateTime Function() _now;
-  Future<void> _tail = Future.value();
+  static Future<void> _tail = Future.value();
 
   String get _key => 'siyana.session.v1.${baseUri.origin}';
 
   Future<MobileSession?> restore() => _serial(() async {
     final record = await _read();
-    if (record == null) return null;
+    if (record == null || !_allowsOfflineAccess(_age(record))) return null;
     return MobileSession(record.email, record.accessToken);
   });
 
   Future<MobileSession> login(String email, String password) =>
       _serial(() async {
         final normalized = email.trim().toLowerCase();
+        final previous = await _read();
+        if (previous != null && previous.email != normalized) {
+          await _revoke(previous);
+          await _storage.delete(key: _key);
+        }
         final response = await _request('login', {
           'email': normalized,
           'password': password,
@@ -63,10 +68,10 @@ class AuthClient {
 
   Future<String> accessToken() => _serial(() async {
     final record = await _read();
-    if (record == null) {
+    if (record == null || !_allowsOfflineAccess(_age(record))) {
       throw const AuthFailure('Reconnectez-vous.', unauthorized: true);
     }
-    if (_now().difference(record.verifiedAt) < const Duration(minutes: 9)) {
+    if (_age(record) < const Duration(minutes: 9)) {
       return record.accessToken;
     }
     try {
@@ -84,19 +89,29 @@ class AuthClient {
   /// revoke the server session. No draft or queue files are touched.
   Future<void> logout() => _serial(() async {
     final record = await _read();
-    if (record != null) {
-      try {
-        await _request('logout', {'refreshToken': record.refreshToken});
-      } on AuthFailure catch (failure) {
-        if (!failure.unauthorized) rethrow;
-      }
-    }
+    if (record != null) await _revoke(record);
     await _storage.delete(key: _key);
   });
 
   /// Discards tokens after a protected endpoint confirms session revocation.
-  /// Never touches drafts or pending operations.
-  Future<void> clearSession() => _serial(() => _storage.delete(key: _key));
+  Future<void> clearSession(String rejectedAccessToken) => _serial(() async {
+    if ((await _read())?.accessToken == rejectedAccessToken) {
+      await _storage.delete(key: _key);
+    }
+  });
+
+  Future<void> _revoke(_Record record) async {
+    try {
+      await _request('logout', {'refreshToken': record.refreshToken});
+    } on AuthFailure catch (failure) {
+      if (!failure.unauthorized) rethrow;
+    }
+  }
+
+  Duration _age(_Record record) => _now().difference(record.verifiedAt);
+
+  bool _allowsOfflineAccess(Duration age) =>
+      !age.isNegative && age < const Duration(days: 7);
 
   Future<T> _serial<T>(Future<T> Function() action) {
     final result = _tail.then((_) => action());
@@ -110,8 +125,6 @@ class AuthClient {
     try {
       final value = jsonDecode(raw) as Map<String, dynamic>;
       final verifiedAt = DateTime.parse(value['verifiedAt'] as String);
-      final age = _now().difference(verifiedAt);
-      if (age.isNegative || age >= const Duration(days: 7)) return null;
       return _Record(
         email: value['email'] as String,
         accessToken: value['accessToken'] as String,
@@ -167,16 +180,11 @@ class AuthClient {
       request.write(jsonEncode(body));
       final response = await request.close().timeout(timeout);
       final status = response.statusCode;
-      if (status == HttpStatus.unauthorized || status == HttpStatus.forbidden) {
-        throw const AuthFailure(
-          'Identifiants ou session invalides.',
-          unauthorized: true,
-        );
-      }
-      if (status == HttpStatus.noContent && action == 'logout') return {};
-      if (status != HttpStatus.ok) {
+      final success = action == 'logout' ? HttpStatus.noContent : HttpStatus.ok;
+      if (status != success && status != HttpStatus.unauthorized) {
         throw const AuthFailure('Service de session indisponible.');
       }
+      if (status == HttpStatus.noContent) return {};
       final raw = await response
           .transform(utf8.decoder)
           .join()
@@ -184,6 +192,12 @@ class AuthClient {
       final json = jsonDecode(raw);
       if (json is! Map<String, dynamic>) {
         throw const AuthFailure('Réponse de session invalide.');
+      }
+      if (status == HttpStatus.unauthorized) {
+        throw AuthFailure(
+          'Identifiants ou session invalides.',
+          unauthorized: json['code'] == 'SESSION_REJECTED',
+        );
       }
       return json;
     } on IOException {

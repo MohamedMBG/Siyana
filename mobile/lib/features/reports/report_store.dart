@@ -32,7 +32,9 @@ class ReportStore {
         version: 2,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onUpgrade: (db, oldVersion, newVersion) async {
-          if (oldVersion < 2) {
+          // Reinstalling the v1 APK resets the version but keeps the new name.
+          if ((await db.rawQuery('PRAGMA table_info(pending_operation)'))
+              .isNotEmpty) {
             await db.execute(
               'ALTER TABLE pending_operation RENAME TO pending_operations',
             );
