@@ -153,6 +153,7 @@ class SessionIntegrationTest {
             concurrentWebRefresh(client, endpoint + "refresh", service, jdbc, tx, email, password);
             loginDuringAccountUpdate(service, jdbc, tx, user, email, password);
             boundReplayWindow(service, jdbc, user, email, password);
+            rejectExpiredSession(client, endpoint, service, jdbc, email, password);
             verifyLoginLimits(client, endpoint, jdbc, service, email, password, credentials);
 
             var active = post(client, endpoint + "login", "mobile", credentials);
@@ -290,6 +291,36 @@ class SessionIntegrationTest {
         ageRenewal(jdbc, replayed, "1 minute");
         assertThatThrownBy(() -> service.refresh(replayed, "mobile"))
                 .isInstanceOf(SessionService.Rejected.class);
+    }
+
+    private static void rejectExpiredSession(
+            HttpClient client,
+            String endpoint,
+            SessionService service,
+            JdbcTemplate jdbc,
+            String email,
+            String password)
+            throws Exception {
+        var tokens = service.login(email, password, "mobile", "198.51.100.6");
+        assertThat(
+                        jdbc.update(
+                                """
+                                UPDATE siyana.refresh_sessions SET refresh_until = now()
+                                WHERE id = (
+                                    SELECT session_id FROM siyana.session_refresh_tokens
+                                    WHERE token_hash = encode(sha256(convert_to(?, 'UTF8')), 'hex')
+                                )
+                                """,
+                                tokens.refreshToken()))
+                .isEqualTo(1);
+        assertThatThrownBy(() -> service.authenticate(tokens.accessToken()))
+                .isInstanceOf(SessionService.Rejected.class);
+        String body = tokenBody(tokens.refreshToken());
+        assertRejected(post(client, endpoint + "refresh", "mobile", body));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThat(post(client, endpoint + "logout", "mobile", body).statusCode())
+                    .isEqualTo(204);
+        }
     }
 
     private static void ageRenewal(JdbcTemplate jdbc, String token, String age) {
