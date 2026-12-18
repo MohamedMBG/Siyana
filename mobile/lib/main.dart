@@ -34,6 +34,8 @@ class SiyanaApp extends StatelessWidget {
     ],
     supportedLocales: ReportLocalizations.supportedLocales,
     home: FutureBuilder<ReportStore>(
+      // FutureBuilder otherwise keeps the previous account's snapshot.
+      key: ObjectKey(store),
       future: store,
       builder: (context, snapshot) {
         if (snapshot.hasError) {

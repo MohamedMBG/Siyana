@@ -58,7 +58,7 @@
 | STK-06 | P0 | 4 | R36 (G4) | À écrire | Non exécuté |
 | MOB-01 | P0 | 3 | R02 (G3) | À écrire | Non exécuté |
 | MOB-02 | P0 | 3 | R26 (G3) | À écrire | Non exécuté |
-| MOB-03 | P0 | 2 | R04 (G2 (tranche), G5) | [Restitution exacte du texte, migration, reprise après retour à l’ancien APK, isolation, limite de saisie et rollback SQLite](../mobile/test/widget_test.dart) · [Confirmation, reprise et refus d’un rapport vide dans le formulaire](../mobile/test/report_screen_test.dart) | Non exécuté sur appareil physique ([#138](https://github.com/MohamedMBG/Siyana/issues/138)) |
+| MOB-03 | P0 | 2 | R04 (G2 (tranche), G5) | [Restitution exacte du texte, migration, reprise après retour à l’ancien APK, isolation, limite de saisie et rollback SQLite](../mobile/test/widget_test.dart) · [Confirmation, reprise, changement de compte et refus d’un rapport vide dans le formulaire](../mobile/test/report_screen_test.dart) | Non exécuté sur appareil physique ([#138](https://github.com/MohamedMBG/Siyana/issues/138)) |
 | MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | À écrire | Non exécuté |
 | MOB-05 | P0 | 4 | R05 (G2 et G5), R06 (G4), R12 (G5) | À écrire | Non exécuté |
 | MOB-06 | P0 | 5 | R07 (G5) | À écrire | Non exécuté |

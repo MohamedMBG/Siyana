@@ -55,6 +55,31 @@ void main() {
     }
   });
 
+  testWidgets('MOB03_switching_stores_hides_the_previous_account_draft', (
+    tester,
+  ) async {
+    final first = _TestStore()
+      ..draft.complete([
+        {'narrative': 'First account inspection'},
+      ]);
+    await tester.pumpWidget(SiyanaApp(store: Future.value(first)));
+    await tester.pumpAndSettle();
+    expect(find.text('First account inspection'), findsOneWidget);
+
+    final next = Completer<ReportStore>();
+    await tester.pumpWidget(SiyanaApp(store: next.future));
+    expect(find.byType(TextField), findsNothing);
+
+    final second = _TestStore()
+      ..draft.complete([
+        {'narrative': 'Second account inspection'},
+      ]);
+    next.complete(second);
+    await tester.pumpAndSettle();
+    expect(find.text('First account inspection'), findsNothing);
+    expect(find.text('Second account inspection'), findsOneWidget);
+  });
+
   testWidgets('MOB03_retry_restores_draft_before_enabling_edits', (
     tester,
   ) async {
