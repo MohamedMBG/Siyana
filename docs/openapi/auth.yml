@@ -1,0 +1,212 @@
+openapi: 3.0.3
+info:
+  title: Siyana, API de session
+  version: 0.1.0
+paths:
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Ouvrir une session
+      parameters:
+        - $ref: '#/components/parameters/Client'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '200':
+          $ref: '#/components/responses/Tokens'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Throttled'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Renouveler une session
+      parameters:
+        - $ref: '#/components/parameters/Client'
+        - $ref: '#/components/parameters/RefreshCookie'
+      requestBody:
+        $ref: '#/components/requestBodies/Refresh'
+      responses:
+        '200':
+          $ref: '#/components/responses/Tokens'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Fermer une session
+      parameters:
+        - $ref: '#/components/parameters/Client'
+        - $ref: '#/components/parameters/RefreshCookie'
+      requestBody:
+        $ref: '#/components/requestBodies/Refresh'
+      responses:
+        '204':
+          description: Déconnexion idempotente. Le navigateur reçoit un cookie expiré.
+          headers:
+            Set-Cookie:
+              description: En-tête web avec Max-Age=0.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  parameters:
+    Client:
+      name: X-Siyana-Client
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: [web, mobile]
+    RefreshCookie:
+      name: __Secure-siyana-refresh
+      in: cookie
+      description: Le navigateur transmet ce cookie lors du renouvellement et de la déconnexion.
+      schema:
+        type: string
+  requestBodies:
+    Refresh:
+      description: Le client mobile transmet le jeton de renouvellement dans le corps JSON.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Refresh'
+  responses:
+    Tokens:
+      description: Session ouverte ou renouvelée.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            enum: [no-store]
+        Set-Cookie:
+          description: En-tête web qui contient le jeton de renouvellement dans le cookie Secure, HttpOnly et SameSite=Strict.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Tokens'
+    Error:
+      description: >-
+        Autre erreur de requête (type de contenu ou méthode refusés, par exemple) avec son statut
+        HTTP et le code INVALID_REQUEST, ou défaillance interne avec le statut 500 et le code
+        INTERNAL_ERROR, sans trace.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [INVALID_REQUEST, INTERNAL_ERROR]
+    BadRequest:
+      description: >-
+        En-tête obligatoire absent ou corps illisible. Pour la connexion, couvre aussi les champs
+        absents, de type incorrect ou invalides. Le code est INVALID_REQUEST.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Rejected:
+      description: Identifiants ou session invalides. Le code SESSION_REJECTED est commun à tous ces refus.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [SESSION_REJECTED]
+    Throttled:
+      description: Limite de tentatives atteinte.
+      headers:
+        Retry-After:
+          description: Délai maximal d'attente en secondes.
+          schema:
+            type: integer
+            enum: [60]
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [LOGIN_THROTTLED]
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Adresse avec un domaine qualifié. Les espaces aux extrémités et la casse sont ignorés.
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          description: Non vide et au plus 72 octets en UTF-8.
+    Refresh:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          writeOnly: true
+    Tokens:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken:
+          type: string
+          format: jwt
+        refreshToken:
+          type: string
+          description: Fourni obligatoirement au client mobile. Le navigateur le reçoit par cookie.
+    Problem:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
