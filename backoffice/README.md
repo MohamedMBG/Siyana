@@ -1,7 +1,26 @@
 # Back-office React
 
-Ce dossier est réservé à l’interface web React et TypeScript. Le projet React n’est pas encore initialisé.
+Socle React, TypeScript et Vite pour le back-office Siyana. Le projet affiche une page de démarrage en français, sans données fictives ni connexion au serveur. Authentification et parc relèvent des tickets suivants du sprint.
 
-Dans `src/`, placer le routage et la configuration de l’application dans `app/`. Regrouper les pages, composants et appels d’API propres à chaque fonctionnalité dans `features/` (équipements, demandes d’intervention, ordres de travail, préventif, stock et pilotage). Réserver `shared/` au client HTTP, aux styles et aux composants communs.
+## Démarrage et vérifications
+
+Utiliser la version Node.js indiquée dans `.node-version` et npm fourni avec Node. Depuis `backoffice/` :
+
+```sh
+npm ci
+npm run dev
+```
+
+Ouvrir l’adresse affichée par Vite. Pour reproduire les vérifications de la CI et servir le résultat de production :
+
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npm run preview
+```
+
+Placer le routage et la configuration dans `src/app/`, les pages et composants métier dans `src/features/` et les services partagés dans `src/shared/`.
 
 [Retour au dépôt Siyana](../Readme.md)
