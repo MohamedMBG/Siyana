@@ -90,6 +90,14 @@ La migration `V2__identity_sessions.sql` crée les tables suivantes dans le sch�
 | `sync_changes` | Journal durable des mises à jour, suppressions logiques et retraits d'accès |
 | `sync_clock` | Produire un ordre de changement compatible avec les commits |
 
+Au jalon G2, une ligne de `sync_report` représente une note, son entrée du
+journal et son reçu idempotent. `base_version` conserve la valeur envoyée,
+et `acknowledged_version` la version de l’OT lors de l’accusé initial.
+`observed_at` et `received_at` sont des `timestamptz` qui conservent
+respectivement la date du téléphone et la date d’enregistrement serveur.
+La migration V4 conserve la version des reçus historiques et laisse leurs
+dates à `NULL`.
+
 | SQLite | Fonction |
 |---|---|
 | Tables métier locales | Copie autorisée des OT, équipements, checklists, pièces et documents sélectionnés |

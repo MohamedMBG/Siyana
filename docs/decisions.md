@@ -44,6 +44,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
 | ADR-025 | Rotation des jetons de renouvellement et fenêtre de rejeu (#145) | proposée | 2026-12-17 |
 | ADR-026 | Stockage des jetons de session Android (#149) | proposée | 2026-12-18 |
+| ADR-027 | Notes textuelles additives au jalon G2 (#155) | proposée | 2026-12-19 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -421,3 +422,14 @@ disponibles à la prochaine connexion de leur compte.
 
 Réexaminer ce choix si un avis de sécurité concerne la dépendance, si sa
 maintenance prend fin ou si le pilote exige un verrouillage local supplémentaire.
+
+### ADR-027 — Notes textuelles additives au jalon G2 (#155)
+
+- Date : 2026-12-19
+- Statut : proposée
+- Exigences concernées : SYN-02, MOB-05, INT-06, R05, R07.
+- Contexte : le rapport G2 contient du texte libre. Entre sa saisie hors ligne et sa réception, une autre intervention peut modifier la version de l’OT.
+- Décision : appliquer l’option 3 de [#155](https://github.com/MohamedMBG/Siyana/issues/155). Le serveur ajoute une note valide et autorisée avec un nouvel `operationId`, y compris sur une version de base ancienne. L’ajout laisse la version de l’OT inchangée. Les modifications structurées du rapport INT-06 restent soumises au contrôle de version prévu au CDC §9.7.
+- Alternatives écartées : traiter la note G2 comme un champ structuré ferait rejeter les ajouts indépendants sur une version ancienne. Étendre la règle additive au rapport structuré supprimerait le contrôle de version requis pour ces modifications.
+- Conséquences : chaque note produit sa propre entrée de journal. Un rejeu identique conserve l’accusé et les dates d’origine. Le serveur rejette la réutilisation d’un identifiant avec une autre commande.
+- Condition de réexamen : préciser le classement de chaque nouveau champ lors de l’introduction du rapport structuré INT-06.

@@ -200,6 +200,13 @@ components:
         Le code SESSION_REJECTED couvre des identifiants invalides et une session absente, expirée ou révoquée,
         ainsi qu’un compte désactivé. Le mobile tente un renouvellement, puis suspend les envois et demande une
         connexion en ligne si la session ne peut pas être rétablie.
+      headers:
+        WWW-Authenticate:
+          description: "Indique le schéma d’authentification attendu pour la ressource."
+          required: true
+          schema:
+            type: "string"
+          example: 'Bearer realm="siyana"'
       content:
         "application/problem+json":
           schema:
@@ -390,3 +397,4 @@ components:
           format: "uuid"
         name:
           type: "string"
+          description: "Nom copié sur les OT du pilote. Si ces OT portent plusieurs noms pour un même id, le premier dans l’ordre alphabétique est renvoyé. La fiche machine EQ-01 fournira le nom de référence."
