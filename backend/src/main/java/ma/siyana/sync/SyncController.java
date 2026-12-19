@@ -2,12 +2,14 @@ package ma.siyana.sync;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import ma.siyana.ProblemResponses;
 import ma.siyana.identity.SessionService;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +23,8 @@ import tools.jackson.databind.JsonNode;
 
 @RestController
 public class SyncController {
+    private static final Pattern BEARER =
+            Pattern.compile("Bearer +(\\S+)", Pattern.CASE_INSENSITIVE);
     private final SessionService sessions;
     private final SyncService sync;
 
@@ -72,8 +76,12 @@ public class SyncController {
     }
 
     @ExceptionHandler(SessionService.Rejected.class)
-    public ProblemDetail unauthorized() {
-        return ProblemResponses.problem(messages, HttpStatus.UNAUTHORIZED, "SESSION_REJECTED");
+    public ResponseEntity<ProblemDetail> unauthorized() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"siyana\"")
+                .body(
+                        ProblemResponses.problem(
+                                messages, HttpStatus.UNAUTHORIZED, "SESSION_REJECTED"));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -125,9 +133,10 @@ public class SyncController {
     }
 
     private UUID account(String header) {
-        if (header == null || !header.startsWith("Bearer ")) {
-            throw new SessionService.Rejected();
+        if (header != null) {
+            var bearer = BEARER.matcher(header);
+            if (bearer.matches()) return sessions.authenticate(bearer.group(1));
         }
-        return sessions.authenticate(header.substring("Bearer ".length()));
+        throw new SessionService.Rejected();
     }
 }

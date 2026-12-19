@@ -77,9 +77,14 @@ class SyncIntegrationTest {
                     "Fictional pump");
             String token = login(http, url, "owner@example.invalid", password);
             String otherToken = login(http, url, "other@example.invalid", password);
+            var lowercaseBearer =
+                    getWithAuthorization(http, url + "/sync/bootstrap", "bearer  " + token);
+            assertThat(lowercaseBearer.statusCode()).isEqualTo(200);
             for (String path : List.of("/equipment", "/sync/bootstrap", "/sync/changes")) {
                 var denied = get(http, url + path, "invalid");
                 assertThat(denied.statusCode()).isEqualTo(401);
+                assertThat(denied.headers().firstValue("WWW-Authenticate"))
+                        .contains("Bearer realm=\"siyana\"");
                 assertThat((String) JsonPath.read(denied.body(), "$.code"))
                         .isEqualTo("SESSION_REJECTED");
             }
@@ -392,9 +397,14 @@ class SyncIntegrationTest {
 
     private static HttpResponse<String> get(HttpClient http, String url, String token)
             throws Exception {
+        return getWithAuthorization(http, url, "Bearer " + token);
+    }
+
+    private static HttpResponse<String> getWithAuthorization(
+            HttpClient http, String url, String authorization) throws Exception {
         return http.send(
                 HttpRequest.newBuilder(URI.create(url))
-                        .header("Authorization", "Bearer " + token)
+                        .header("Authorization", authorization)
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
     }
