@@ -54,6 +54,7 @@ class SyncIntegrationTest {
             var jdbc = context.getBean(JdbcTemplate.class);
 
             UUID order = UUID.randomUUID();
+            UUID equipment = UUID.randomUUID();
             UUID owner = UUID.randomUUID();
             UUID other = UUID.randomUUID();
             UUID device = UUID.randomUUID();
@@ -72,7 +73,7 @@ class SyncIntegrationTest {
                     "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name, version) values (?, ?, ?, ?, 3)",
                     order,
                     owner,
-                    UUID.randomUUID(),
+                    equipment,
                     "Fictional pump");
             String token = login(http, url, "owner@example.invalid", password);
             String otherToken = login(http, url, "other@example.invalid", password);
@@ -87,6 +88,19 @@ class SyncIntegrationTest {
                                     JsonPath.read(
                                             get(http, url + "/equipment", otherToken).body(), "$"))
                     .isEmpty();
+            // A second order names the same equipment differently: it must come back once.
+            jdbc.update(
+                    "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name, version) values (?, ?, ?, ?, 0)",
+                    UUID.randomUUID(),
+                    owner,
+                    equipment,
+                    "Fictional pump, renamed");
+            var owned = get(http, url + "/equipment", token);
+            assertThat(owned.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<String>>read(owned.body(), "$[*].id"))
+                    .containsExactly(equipment.toString());
+            assertThat((String) JsonPath.read(owned.body(), "$[0].name"))
+                    .isEqualTo("Fictional pump");
             var snapshot = get(http, url + "/sync/bootstrap", otherToken);
             assertThat((List<?>) JsonPath.read(snapshot.body(), "$.workOrders")).isEmpty();
             String observedAt = "2026-12-14T14:30:00.123456Z";
