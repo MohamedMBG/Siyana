@@ -196,7 +196,7 @@ public class SyncService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Page changes(UUID account, long cursor, int limit) {
+    public Page changes(UUID account, long cursor, long limit) {
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
                         .query(Long.class)
@@ -204,12 +204,13 @@ public class SyncService {
         if (cursor < 0 || cursor > watermark || limit < 1 || limit > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR_OR_LIMIT");
         }
-        List<Change> rows = journal(account, cursor, watermark, limit + 1);
-        boolean more = rows.size() > limit;
+        int pageSize = (int) limit;
+        List<Change> rows = journal(account, cursor, watermark, pageSize + 1);
+        boolean more = rows.size() > pageSize;
         return new Page(
                 0,
-                List.copyOf(rows.subList(0, Math.min(rows.size(), limit))),
-                more ? rows.get(limit - 1).revision() : watermark,
+                rows.subList(0, Math.min(rows.size(), pageSize)),
+                more ? rows.get(pageSize - 1).revision() : watermark,
                 more);
     }
 

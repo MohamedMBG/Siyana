@@ -118,10 +118,28 @@ class SyncIntegrationTest {
             assertThat(unreadableCommand.statusCode()).isEqualTo(400);
             assertThat((String) JsonPath.read(unreadableCommand.body(), "$.code"))
                     .isEqualTo("INVALID_REQUEST");
-            var unreadableCursor = get(http, url + "/sync/changes?cursor=invalid", token);
-            assertThat(unreadableCursor.statusCode()).isEqualTo(400);
-            assertThat((String) JsonPath.read(unreadableCursor.body(), "$.code"))
-                    .isEqualTo("INVALID_REQUEST");
+            for (String wrongType :
+                    List.of(
+                            json.replace("\"baseVersion\":0", "\"baseVersion\":0.5"),
+                            json.replace("\"baseVersion\":0", "\"baseVersion\":\"0\""),
+                            json.replace(
+                                    "\"baseVersion\":0", "\"baseVersion\":9223372036854775808"),
+                            json.replace("\"Fictional visit\"", "123"))) {
+                var rejected = post(http, url + "/sync/operations", token, wrongType);
+                assertThat(rejected.statusCode()).isEqualTo(400);
+                assertThat((String) JsonPath.read(rejected.body(), "$.code"))
+                        .isEqualTo("INVALID_REQUEST");
+            }
+            for (String query : List.of("cursor=invalid", "cursor=0x0", "limit=1%200", "limit=")) {
+                var unreadablePage = get(http, url + "/sync/changes?" + query, token);
+                assertThat(unreadablePage.statusCode()).isEqualTo(400);
+                assertThat((String) JsonPath.read(unreadablePage.body(), "$.code"))
+                        .isEqualTo("INVALID_REQUEST");
+            }
+            var wideLimit = get(http, url + "/sync/changes?limit=2147483648", token);
+            assertThat(wideLimit.statusCode()).isEqualTo(400);
+            assertThat((String) JsonPath.read(wideLimit.body(), "$.code"))
+                    .isEqualTo("INVALID_CURSOR_OR_LIMIT");
             var missingDate =
                     post(
                             http,
@@ -245,6 +263,35 @@ class SyncIntegrationTest {
                     .isEqualTo(409);
             String hidden = get(http, url + "/sync/changes", otherToken).body();
             assertThat((List<?>) JsonPath.read(hidden, "$.changes")).isEmpty();
+            assertThat((Integer) JsonPath.read(hidden, "$.nextCursor")).isEqualTo(2);
+            UUID otherOrder = UUID.randomUUID();
+            jdbc.update(
+                    "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name) values (?, ?, ?, ?)",
+                    otherOrder,
+                    other,
+                    equipment,
+                    "A different account's pump");
+            var otherAck =
+                    post(
+                            http,
+                            url + "/sync/operations",
+                            otherToken,
+                            json.replace(order.toString(), otherOrder.toString()));
+            assertThat(otherAck.statusCode()).isEqualTo(200);
+            assertThat((Integer) JsonPath.read(otherAck.body(), "$.revision")).isEqualTo(3);
+            String fullLastPage = get(http, url + "/sync/changes?cursor=1&limit=1", token).body();
+            assertThat((Boolean) JsonPath.read(fullLastPage, "$.hasMore")).isFalse();
+            assertThat((Integer) JsonPath.read(fullLastPage, "$.nextCursor")).isEqualTo(3);
+            assertThat(JsonPath.<List<Integer>>read(fullLastPage, "$.changes[*].revision"))
+                    .containsExactly(2);
+            assertThat(get(http, url + "/equipment", token).body()).isEqualTo(owned.body());
+            jdbc.update(
+                    "update siyana.sync_work_order set account_id = ? where id = ?", other, order);
+            assertThat(post(http, url + "/sync/operations", token, json).statusCode())
+                    .isEqualTo(404);
+            String reassigned = get(http, url + "/sync/changes", otherToken).body();
+            assertThat(JsonPath.<List<Integer>>read(reassigned, "$.changes[*].revision"))
+                    .containsExactly(3);
             jdbc.update("update siyana.users set enabled = false where id = ?", owner);
             assertThat(post(http, url + "/sync/operations", token, json).statusCode())
                     .isEqualTo(401);

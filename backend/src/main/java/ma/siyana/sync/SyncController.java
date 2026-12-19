@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 
 @RestController
 public class SyncController {
@@ -41,16 +41,28 @@ public class SyncController {
     @PostMapping("/api/v1/sync/operations")
     public SyncService.Ack submit(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
-            @RequestBody SyncService.Operation operation) {
-        return sync.submit(account(auth), operation);
+            @RequestBody JsonNode body) {
+        UUID account = account(auth);
+        if (!body.isObject()) {
+            throw unreadableRequest();
+        }
+        return sync.submit(
+                account,
+                new SyncService.Operation(
+                        uuid(body.path("deviceId")),
+                        uuid(body.path("operationId")),
+                        uuid(body.path("workOrderId")),
+                        version(body.path("baseVersion")),
+                        text(body.path("observedAt")),
+                        text(body.path("narrative"))));
     }
 
     @GetMapping("/api/v1/sync/changes")
     public SyncService.Page changes(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
-            @RequestParam(defaultValue = "0") long cursor,
-            @RequestParam(defaultValue = "50") int limit) {
-        return sync.changes(account(auth), cursor, limit);
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String limit) {
+        return sync.changes(account(auth), number(cursor, 0), number(limit, 50));
     }
 
     @GetMapping("/api/v1/equipment")
@@ -64,10 +76,7 @@ public class SyncController {
         return ProblemResponses.problem(messages, HttpStatus.UNAUTHORIZED, "SESSION_REJECTED");
     }
 
-    @ExceptionHandler({
-        HttpMessageNotReadableException.class,
-        MethodArgumentTypeMismatchException.class
-    })
+    @ExceptionHandler(HttpMessageNotReadableException.class)
     public ProblemDetail invalidRequest() {
         return ProblemResponses.problem(messages, HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
     }
@@ -75,6 +84,44 @@ public class SyncController {
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail problem(ResponseStatusException error) {
         return ProblemResponses.problem(messages, error.getStatusCode(), error.getReason());
+    }
+
+    private static String text(JsonNode value) {
+        if (value.isNull() || value.isMissingNode()) return null;
+        String text = value.stringValue(null);
+        if (text == null) throw unreadableRequest();
+        return text;
+    }
+
+    private static UUID uuid(JsonNode value) {
+        String text = text(value);
+        if (text == null) return null;
+        try {
+            UUID id = UUID.fromString(text);
+            if (id.toString().equalsIgnoreCase(text)) return id;
+        } catch (IllegalArgumentException invalid) {
+            throw unreadableRequest();
+        }
+        throw unreadableRequest();
+    }
+
+    private static Long version(JsonNode value) {
+        if (value.isNull() || value.isMissingNode()) return null;
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) throw unreadableRequest();
+        return value.longValue();
+    }
+
+    private static long number(String value, long defaultValue) {
+        if (value == null) return defaultValue;
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException invalid) {
+            throw unreadableRequest();
+        }
+    }
+
+    private static ResponseStatusException unreadableRequest() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
     }
 
     private UUID account(String header) {
