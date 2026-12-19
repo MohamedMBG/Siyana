@@ -182,10 +182,27 @@ class SyncIntegrationTest {
             assertThat(invalid.statusCode()).isEqualTo(400);
             assertThat((String) JsonPath.read(invalid.body(), "$.code"))
                     .isEqualTo("INVALID_CURSOR_OR_LIMIT");
-            String next =
-                    json.replace(operation.toString(), UUID.randomUUID().toString())
-                            .replace("Fictional visit", "Second fictional visit");
-            var nextAck = post(http, url + "/sync/operations", token, next);
+            String next = json.replace(operation.toString(), UUID.randomUUID().toString());
+            String emoji = new String(Character.toChars(0x1F527));
+            String maxNarrative = emoji.repeat(4000);
+            for (String narrative :
+                    List.of("A\\u0000B", "\\ud800", "\\udc00", maxNarrative + emoji)) {
+                var rejected =
+                        post(
+                                http,
+                                url + "/sync/operations",
+                                token,
+                                next.replace("Fictional visit", narrative));
+                assertThat(rejected.statusCode()).isEqualTo(400);
+                assertThat((String) JsonPath.read(rejected.body(), "$.code"))
+                        .isEqualTo("INVALID_OPERATION");
+            }
+            var nextAck =
+                    post(
+                            http,
+                            url + "/sync/operations",
+                            token,
+                            next.replace("Fictional visit", maxNarrative));
             assertThat(nextAck.statusCode()).isEqualTo(200);
             assertThat((Integer) JsonPath.read(nextAck.body(), "$.version")).isEqualTo(3);
             assertThat(
@@ -204,7 +221,7 @@ class SyncIntegrationTest {
             assertThat((Boolean) JsonPath.read(last, "$.hasMore")).isFalse();
             assertThat((Integer) JsonPath.read(last, "$.nextCursor")).isEqualTo(2);
             assertThat((String) JsonPath.read(last, "$.changes[0].narrative"))
-                    .isEqualTo("Second fictional visit");
+                    .isEqualTo(maxNarrative);
             var bootstrap = get(http, url + "/sync/bootstrap", token);
             assertThat(bootstrap.statusCode()).isEqualTo(200);
             assertThat((Integer) JsonPath.read(bootstrap.body(), "$.nextCursor")).isEqualTo(2);

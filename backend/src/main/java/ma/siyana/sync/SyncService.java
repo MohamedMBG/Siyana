@@ -71,6 +71,18 @@ public class SyncService {
             long revision,
             long acknowledgedVersion) {}
 
+    private static boolean validNarrative(String narrative) {
+        return narrative != null
+                && !narrative.isBlank()
+                && narrative.codePointCount(0, narrative.length()) <= 4000
+                && narrative
+                        .codePoints()
+                        .noneMatch(cp ->
+                                cp == 0
+                                        || (cp >= Character.MIN_SURROGATE
+                                                && cp <= Character.MAX_SURROGATE));
+    }
+
     @Transactional
     public Ack submit(UUID account, Operation operation) {
         if (operation == null
@@ -79,9 +91,7 @@ public class SyncService {
                 || operation.workOrderId() == null
                 || operation.baseVersion() == null
                 || operation.baseVersion() < 0
-                || operation.narrative() == null
-                || operation.narrative().isBlank()
-                || operation.narrative().length() > 4000) {
+                || !validNarrative(operation.narrative())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
         OffsetDateTime observedAt = parseObservedAt(operation.observedAt());
