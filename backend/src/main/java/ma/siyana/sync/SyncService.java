@@ -1,7 +1,14 @@
 package ma.siyana.sync;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -11,10 +18,15 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SyncService {
+    private static final Pattern OBSERVED_AT =
+            Pattern.compile(
+                    "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z");
     private final JdbcClient jdbc;
+    private final Clock clock;
 
-    public SyncService(JdbcClient jdbc) {
+    public SyncService(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
     }
 
     public record Operation(
@@ -22,12 +34,19 @@ public class SyncService {
             UUID operationId,
             UUID workOrderId,
             Long baseVersion,
+            String observedAt,
             String narrative) {}
 
     public record Ack(UUID operationId, long revision, long version) {}
 
     public record Change(
-            long revision, UUID operationId, UUID workOrderId, long version, String narrative) {}
+            long revision,
+            UUID operationId,
+            UUID workOrderId,
+            long version,
+            String narrative,
+            OffsetDateTime observedAt,
+            OffsetDateTime receivedAt) {}
 
     public record Page(
             int protocolVersion, List<Change> changes, long nextCursor, boolean hasMore) {
@@ -44,7 +63,13 @@ public class SyncService {
     public record Equipment(UUID id, String name) {}
 
     private record Applied(
-            UUID deviceId, UUID workOrderId, long baseVersion, String narrative, long revision) {}
+            UUID deviceId,
+            UUID workOrderId,
+            long baseVersion,
+            String narrative,
+            OffsetDateTime observedAt,
+            long revision,
+            long acknowledgedVersion) {}
 
     @Transactional
     public Ack submit(UUID account, Operation operation) {
@@ -59,6 +84,7 @@ public class SyncService {
                 || operation.narrative().length() > 4000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
+        OffsetDateTime observedAt = parseObservedAt(operation.observedAt());
         UUID order = operation.workOrderId();
         // Always take the clock first; every publishing transaction holds it through commit.
         jdbc.sql("select revision from siyana.sync_clock where singleton for update")
@@ -80,7 +106,8 @@ public class SyncService {
         var existing =
                 jdbc.sql(
                                 """
-                                select device_id, work_order_id, base_version, narrative, revision
+                                select device_id, work_order_id, base_version, narrative, observed_at,
+                                       revision, acknowledged_version
                                 from siyana.sync_report
                                 where account_id = :account and operation_id = :operation
                                 """)
@@ -92,22 +119,24 @@ public class SyncService {
                                         row.getObject("work_order_id", UUID.class),
                                         row.getLong("base_version"),
                                         row.getString("narrative"),
-                                        row.getLong("revision")))
+                                        row.getObject("observed_at", OffsetDateTime.class),
+                                        row.getLong("revision"),
+                                        row.getLong("acknowledged_version")))
                         .optional();
         if (existing.isPresent()) {
             var applied = existing.orElseThrow();
             if (!applied.deviceId().equals(operation.deviceId())
                     || !applied.workOrderId().equals(order)
                     || applied.baseVersion() != operation.baseVersion()
+                    || !Objects.equals(applied.observedAt(), observedAt)
                     || !applied.narrative().equals(operation.narrative())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "OPERATION_ID_REUSED");
             }
-            return new Ack(operation.operationId(), applied.revision(), applied.baseVersion() + 1);
+            return new Ack(
+                    operation.operationId(), applied.revision(), applied.acknowledgedVersion());
         }
-        if (version != operation.baseVersion()) {
-            var conflict = new ResponseStatusException(HttpStatus.CONFLICT, "VERSION_CONFLICT");
-            conflict.getBody().setProperty("currentVersion", version);
-            throw conflict;
+        if (observedAt == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
 
         long revision =
@@ -118,24 +147,42 @@ public class SyncService {
                                 """)
                         .query(Long.class)
                         .single();
-        jdbc.sql("update siyana.sync_work_order set version = version + 1 where id = :order")
-                .param("order", order)
-                .update();
+        // The note row also serves as its journal entry and original receipt.
         jdbc.sql(
                         """
-                        insert into siyana.sync_report
-                        (revision, account_id, device_id, operation_id, work_order_id, base_version, narrative)
-                        values (:revision, :account, :device, :operation, :order, :base, :narrative)
+                        insert into siyana.sync_report (revision, account_id, device_id, operation_id,
+                            work_order_id, base_version, narrative, observed_at, received_at, acknowledged_version)
+                        values (:revision, :account, :device, :operation, :order, :base, :narrative,
+                            :observed, :received, :version)
                         """)
                 .param("revision", revision)
                 .param("account", account)
                 .param("device", operation.deviceId())
                 .param("operation", operation.operationId())
                 .param("order", order)
-                .param("base", version)
+                .param("base", operation.baseVersion())
                 .param("narrative", operation.narrative())
+                .param("observed", observedAt)
+                .param(
+                        "received",
+                        clock.instant().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC))
+                .param("version", version)
                 .update();
-        return new Ack(operation.operationId(), revision, version + 1);
+        return new Ack(operation.operationId(), revision, version);
+    }
+
+    private static OffsetDateTime parseObservedAt(String value) {
+        // A missing date is allowed only when replaying a receipt from the old pilot.
+        if (value == null) return null;
+        if (OBSERVED_AT.matcher(value).matches()) {
+            try {
+                return OffsetDateTime.parse(value);
+            } catch (DateTimeParseException invalid) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "INVALID_OPERATION", invalid);
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -159,7 +206,8 @@ public class SyncService {
     private List<Change> journal(UUID account, long cursor, long watermark, int limit) {
         return jdbc.sql(
                         """
-                        select r.revision, r.operation_id, r.work_order_id, r.base_version, r.narrative
+                        select r.revision, r.operation_id, r.work_order_id, r.acknowledged_version,
+                               r.narrative, r.observed_at, r.received_at
                         from siyana.sync_report r
                         join siyana.sync_work_order w on w.id = r.work_order_id
                         where r.account_id = :account and w.account_id = :account
@@ -175,8 +223,10 @@ public class SyncService {
                                 row.getLong("revision"),
                                 row.getObject("operation_id", UUID.class),
                                 row.getObject("work_order_id", UUID.class),
-                                row.getLong("base_version") + 1,
-                                row.getString("narrative")))
+                                row.getLong("acknowledged_version"),
+                                row.getString("narrative"),
+                                row.getObject("observed_at", OffsetDateTime.class),
+                                row.getObject("received_at", OffsetDateTime.class)))
                 .list();
     }
 

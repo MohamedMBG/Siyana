@@ -12,9 +12,12 @@ All three endpoints are POST under `/api/v1/auth`. Send `X-Siyana-Client: web` o
 Send the signed JWT as a Bearer credential. The backend validates its HS256 signature, issuer
 (`urn:siyana:identity`), audience (`siyana-api`), validity dates, active session and account status.
 Access tokens last 10 minutes, and refresh is bounded by the original 7-day session. A refresh
-token renews the session until its successor has been used: if a refresh response is lost, the
-client retries with the same token and receives a new pair, and two concurrent refreshes with the
-same token both succeed. Once the client renews with the newer token, the older one is rejected.
+token that has been used can be presented again for two minutes after its first use, and replays
+do not extend that window (ADR-025): if a refresh response is lost, the client retries with the
+same token within that time and receives a new pair. Every pair issued from the same token stays
+valid together, so when two refreshes run concurrently (for example two browser tabs),
+the client keeps a working session whichever response it receives last. Once the client renews with
+one of those newer tokens, the older token, the other pairs and their access tokens are rejected.
 Logout accepts any refresh token issued for that session and
 client so it still revokes the session if a refresh just rotated the credentials. The server keeps
 token hashes in PostgreSQL.
@@ -27,8 +30,10 @@ form submissions. Mobile must keep its refresh token in OS-backed secure storage
 Rejected credentials and sessions return HTTP 401 with the Problem Detail code `SESSION_REJECTED`.
 Login requires an email and a non-blank password of at most 72 UTF-8 bytes, both JSON strings.
 The server trims and lowercases the email before checking its format and looking up the account.
-Invalid login fields, missing client headers and unreadable request bodies return HTTP 400
-with `INVALID_REQUEST`.
+Invalid login fields, missing client headers, unreadable request bodies and a mobile logout
+without a refresh token return HTTP 400 with `INVALID_REQUEST`.
+Password checks run outside any database transaction and take no lock on the account, so
+concurrent attempts for one account do not queue behind each other or hold connections.
 Login allows 20 attempts per client address and five attempts per normalized email from the same
 client address, each in a 60-second window (ADR-023). A successful login clears that email's
 counter for that address. Both limits apply before password verification and return HTTP 429 with

@@ -53,19 +53,23 @@ jobs:
       - name: Scan dependencies
         run: |
           scan_dependencies() {
-            "$RUNNER_TEMP/osv-scanner" scan source --lockfile target/bom.json "$@"
+            "$RUNNER_TEMP/osv-scanner" scan source \
+              --lockfile target/bom.json --lockfile ../mobile/pubspec.lock "$@"
           }
 
           cache="$(mktemp -d "$RUNNER_TEMP/osv-test.XXXXXX")"
-          mkdir -p "$cache/osv-scalibr/Maven"
+          mkdir -p "$cache/osv-scalibr/"{Maven,Pub}
           zip -j "$cache/osv-scalibr/Maven/all.zip" ../.github/fixtures/NFRSEC03-SYNTHETIC-1.json
+          zip -j "$cache/osv-scalibr/Pub/all.zip" ../.github/fixtures/NFRSEC03-SYNTHETIC-PUB-1.json
 
           status=0
           OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY="$cache" \
             scan_dependencies --offline --format json > "$cache/findings.json" || status=$?
-          if [[ "$status" -ne 1 ]] || ! grep -Fq '"NFRSEC03-SYNTHETIC-1"' "$cache/findings.json"; then
+          if [[ "$status" -ne 1 ]] ||
+            ! grep -Fq '"NFRSEC03-SYNTHETIC-1"' "$cache/findings.json" ||
+            ! grep -Fq '"NFRSEC03-SYNTHETIC-PUB-1"' "$cache/findings.json"; then
             cat "$cache/findings.json"
-            echo "::error::NFRSEC03_rejects_affected_dependency expected the synthetic advisory and exit code 1, got $status"
+            echo "::error::NFRSEC03_rejects_affected_dependency expected both synthetic advisories and exit code 1, got $status"
             exit 1
           fi
           echo 'NFRSEC03_rejects_affected_dependency passed'

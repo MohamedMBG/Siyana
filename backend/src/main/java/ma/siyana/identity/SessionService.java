@@ -61,7 +61,7 @@ public class SessionService {
         private static final long serialVersionUID = 1L;
     }
 
-    static final class InvalidLogin extends RuntimeException {
+    static final class InvalidRequest extends RuntimeException {
         private static final long serialVersionUID = 1L;
     }
 
@@ -74,60 +74,55 @@ public class SessionService {
                 || password.isBlank()
                 || password.length() > 72
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new InvalidLogin();
+            throw new InvalidRequest();
         }
         attempts.reserveAddress(hash("address\n" + address));
-        Tokens tokens =
-                transactions.execute(status ->
-                        verifyLogin(normalized, password, client, normalized + "\n" + address));
+        String bucket = hash(normalized + "\n" + address);
+        attempts.reserveAccount(bucket);
+        Account account =
+                jdbc
+                        .query(
+                                "SELECT id, password_hash, enabled FROM siyana.users WHERE email = ?",
+                                (row, index) ->
+                                        new Account(
+                                                row.getObject(1, UUID.class),
+                                                row.getString(2),
+                                                row.getBoolean(3)),
+                                normalized)
+                        .stream()
+                        .findFirst()
+                        .orElse(null);
+        // BCrypt runs outside any transaction so that slow checks hold no lock or connection.
+        boolean matches =
+                passwords.matches(
+                        password, account == null ? missingPasswordHash : account.passwordHash());
+        if (!matches || account == null || !account.enabled()) {
+            throw new Rejected();
+        }
+        Tokens tokens = transactions.execute(status -> openSession(account.id(), client, bucket));
         if (tokens == null) {
             throw new Rejected();
         }
         return tokens;
     }
 
-    private Tokens verifyLogin(String email, String password, String client, String accountKey) {
-        String bucket = hash(accountKey);
-        attempts.reserveAccount(bucket);
-        Account account =
-                jdbc
-                        .query(
-                                """
-                                SELECT id, password_hash, enabled FROM siyana.users
-                                WHERE email = ? FOR UPDATE
-                                """,
-                                (row, index) ->
-                                        new Account(
-                                                row.getObject(1, UUID.class),
-                                                row.getString(2),
-                                                row.getBoolean(3)),
-                                email)
-                        .stream()
-                        .findFirst()
-                        .orElse(null);
-        boolean matches =
-                passwords.matches(
-                        password, account == null ? missingPasswordHash : account.passwordHash());
-        if (!matches || account == null || !account.enabled()) {
+    private Tokens openSession(UUID user, String client, String bucket) {
+        UUID session = UUID.randomUUID();
+        int opened =
+                jdbc.update(
+                        """
+                        INSERT INTO siyana.refresh_sessions (id, user_id, client, refresh_until)
+                        SELECT ?, id, ?, now() + interval '7 days' FROM siyana.users
+                        WHERE id = ? AND enabled
+                        """,
+                        session,
+                        client,
+                        user);
+        if (opened == 0) {
             return null;
         }
         attempts.clearAccount(bucket);
-        UUID session = UUID.randomUUID();
-        Tokens tokens = issue(account.id());
-        String refreshHash = hash(tokens.refreshToken());
-        jdbc.update(
-                """
-                INSERT INTO siyana.refresh_sessions
-                (id, user_id, client, access_hash, refresh_hash, refresh_until)
-                VALUES (?, ?, ?, ?, ?, now() + interval '7 days')
-                """,
-                session,
-                account.id(),
-                client,
-                hash(tokens.accessToken()),
-                refreshHash);
-        rememberRefreshToken(session, refreshHash);
-        return tokens;
+        return issue(session, user, null);
     }
 
     @Transactional
@@ -138,8 +133,12 @@ public class SessionService {
                         .query(
                                 """
                                 SELECT s.id, s.user_id FROM siyana.refresh_sessions AS s
+                                JOIN siyana.session_refresh_tokens AS t ON t.session_id = s.id
                                 JOIN siyana.users AS u ON u.id = s.user_id AND u.enabled
-                                WHERE (s.refresh_hash = ? OR s.previous_refresh_hash = ?)
+                                WHERE t.token_hash = ?
+                                AND ((t.token_hash = s.renewed_from
+                                AND s.renewed_at > now() - interval '2 minutes')
+                                OR t.presented_hash IS NOT DISTINCT FROM s.renewed_from)
                                 AND s.client = ? AND NOT s.revoked
                                 AND s.refresh_until > now() FOR UPDATE OF s
                                 """,
@@ -148,25 +147,26 @@ public class SessionService {
                                                 row.getObject(1, UUID.class),
                                                 row.getObject(2, UUID.class)),
                                 presented,
-                                presented,
                                 client)
                         .stream()
                         .findFirst()
                         .orElseThrow(Rejected::new);
-        Tokens tokens = issue(session.user());
-        String refreshHash = hash(tokens.refreshToken());
-        // The presented token stays valid until its successor is used: a lost response can retry.
+        // Every pair issued for the last renewed token stays valid until one of them renews, so
+        // retried or concurrent refreshes leave the client usable whichever response it keeps.
+        // That token itself is replayable for two minutes after its first use (ADR-025); a
+        // replay does not restart the window.
         jdbc.update(
                 """
-                UPDATE siyana.refresh_sessions
-                SET access_hash = ?, refresh_hash = ?, previous_refresh_hash = ? WHERE id = ?
+                UPDATE siyana.refresh_sessions SET
+                renewed_at = CASE WHEN renewed_from IS NOT DISTINCT FROM ? THEN renewed_at
+                                  ELSE now() END,
+                renewed_from = ?
+                WHERE id = ?
                 """,
-                hash(tokens.accessToken()),
-                refreshHash,
+                presented,
                 presented,
                 session.id());
-        rememberRefreshToken(session.id(), refreshHash);
-        return tokens;
+        return issue(session.id(), session.user(), presented);
     }
 
     public void logout(String refreshToken, String client) {
@@ -185,9 +185,11 @@ public class SessionService {
         return jdbc
                 .query(
                         """
-                        SELECT u.id FROM siyana.refresh_sessions AS s
+                        SELECT u.id FROM siyana.session_refresh_tokens AS t
+                        JOIN siyana.refresh_sessions AS s ON s.id = t.session_id
                         JOIN siyana.users AS u ON u.id = s.user_id
-                        WHERE s.access_hash = ? AND u.id = ? AND NOT s.revoked AND u.enabled
+                        WHERE t.access_hash = ? AND u.id = ? AND NOT s.revoked AND u.enabled
+                        AND t.presented_hash IS NOT DISTINCT FROM s.renewed_from
                         AND s.refresh_until > now()
                         """,
                         (row, index) -> row.getObject(1, UUID.class),
@@ -198,15 +200,18 @@ public class SessionService {
                 .orElseThrow(Rejected::new);
     }
 
-    private void rememberRefreshToken(UUID session, String tokenHash) {
+    private Tokens issue(UUID session, UUID user, String presented) {
+        Tokens tokens = new Tokens(accessTokens.issue(user), token());
         jdbc.update(
-                "INSERT INTO siyana.session_refresh_tokens (session_id, token_hash) VALUES (?, ?)",
+                """
+                INSERT INTO siyana.session_refresh_tokens
+                (token_hash, session_id, access_hash, presented_hash) VALUES (?, ?, ?, ?)
+                """,
+                hash(tokens.refreshToken()),
                 session,
-                tokenHash);
-    }
-
-    private Tokens issue(UUID user) {
-        return new Tokens(accessTokens.issue(user), token());
+                hash(tokens.accessToken()),
+                presented);
+        return tokens;
     }
 
     private static String token() {

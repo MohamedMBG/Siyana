@@ -8,6 +8,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -62,12 +64,17 @@ public class SyncController {
         return ProblemResponses.problem(messages, HttpStatus.UNAUTHORIZED, "SESSION_REJECTED");
     }
 
+    @ExceptionHandler({
+        HttpMessageNotReadableException.class,
+        MethodArgumentTypeMismatchException.class
+    })
+    public ProblemDetail invalidRequest() {
+        return ProblemResponses.problem(messages, HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail problem(ResponseStatusException error) {
-        var problem = ProblemResponses.problem(messages, error.getStatusCode(), error.getReason());
-        var properties = error.getBody().getProperties();
-        if (properties != null) properties.forEach(problem::setProperty);
-        return problem;
+        return ProblemResponses.problem(messages, error.getStatusCode(), error.getReason());
     }
 
     private UUID account(String header) {

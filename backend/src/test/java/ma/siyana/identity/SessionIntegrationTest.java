@@ -129,6 +129,13 @@ class SessionIntegrationTest {
             for (String retired : List.of(refresh, lostRefresh)) {
                 assertRejected(post(client, endpoint + "refresh", "mobile", tokenBody(retired)));
             }
+            for (String missing : List.of("", "{}")) {
+                assertProblem(
+                        post(client, endpoint + "logout", "mobile", missing),
+                        400,
+                        "INVALID_REQUEST");
+            }
+            assertThat(service.authenticate(nextAccess)).isEqualTo(user);
             assertThat(
                             post(client, endpoint + "logout", "mobile", tokenBody(nextRefresh))
                                     .statusCode())
@@ -143,11 +150,10 @@ class SessionIntegrationTest {
                     jdbc,
                     tx,
                     service.login(email, password, "mobile", "198.51.100.6").refreshToken());
-            concurrentRefresh(
-                    service,
-                    jdbc,
-                    tx,
-                    service.login(email, password, "mobile", "198.51.100.6").refreshToken());
+            concurrentWebRefresh(client, endpoint + "refresh", service, jdbc, tx, email, password);
+            loginDuringAccountUpdate(service, jdbc, tx, user, email, password);
+            boundReplayWindow(service, jdbc, user, email, password);
+            rejectExpiredSession(client, endpoint, service, jdbc, email, password);
             verifyLoginLimits(client, endpoint, jdbc, service, email, password, credentials);
 
             var active = post(client, endpoint + "login", "mobile", credentials);
@@ -218,7 +224,119 @@ class SessionIntegrationTest {
         }
     }
 
-    private static void concurrentRefresh(
+    private static void concurrentWebRefresh(
+            HttpClient client,
+            String refresh,
+            SessionService service,
+            JdbcTemplate jdbc,
+            TransactionTemplate tx,
+            String email,
+            String password)
+            throws Exception {
+        for (int lastArrival = 0; lastArrival < 2; lastArrival++) {
+            var login = service.login(email, password, "web", "198.51.100.6");
+            UUID user = service.authenticate(login.accessToken());
+            var responses = concurrentRefresh(service, jdbc, tx, login.refreshToken());
+            var kept = responses.get(lastArrival);
+            var other = responses.get(1 - lastArrival);
+            assertThat(service.authenticate(kept.accessToken())).isEqualTo(user);
+            assertThat(service.authenticate(other.accessToken())).isEqualTo(user);
+            var renewed = post(client, refresh, "web", "", webCookie(kept.refreshToken()));
+            assertThat(renewed.statusCode()).isEqualTo(200);
+            String renewedAccess = JsonPath.read(renewed.body(), "$.accessToken");
+            assertThat(service.authenticate(renewedAccess)).isEqualTo(user);
+            assertThat(refreshCookie(renewed)).isNotEqualTo(webCookie(kept.refreshToken()));
+            for (String retired : List.of(login.refreshToken(), other.refreshToken())) {
+                assertRejected(post(client, refresh, "web", "", webCookie(retired)));
+            }
+            assertThatThrownBy(() -> service.authenticate(other.accessToken()))
+                    .isInstanceOf(SessionService.Rejected.class);
+        }
+    }
+
+    private static void loginDuringAccountUpdate(
+            SessionService service,
+            JdbcTemplate jdbc,
+            TransactionTemplate tx,
+            UUID user,
+            String email,
+            String password) {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(status -> {
+                jdbc.update("UPDATE siyana.users SET enabled = true WHERE id = ?", user);
+                var login =
+                        executor.submit(
+                                () -> service.login(email, password, "mobile", "198.51.100.9"));
+                assertThat(login).succeedsWithin(Duration.ofSeconds(5));
+            });
+        }
+    }
+
+    private static void boundReplayWindow(
+            SessionService service, JdbcTemplate jdbc, UUID user, String email, String password) {
+        String original = service.login(email, password, "mobile", "198.51.100.6").refreshToken();
+        var first = service.refresh(original, "mobile");
+        var retried = service.refresh(original, "mobile");
+        ageRenewal(jdbc, original, "2 minutes");
+        assertThatThrownBy(() -> service.refresh(original, "mobile"))
+                .isInstanceOf(SessionService.Rejected.class);
+        assertThat(service.authenticate(first.accessToken())).isEqualTo(user);
+        assertThat(service.authenticate(retried.accessToken())).isEqualTo(user);
+        assertThat(service.refresh(first.refreshToken(), "mobile")).isNotNull();
+
+        String replayed = service.login(email, password, "mobile", "198.51.100.6").refreshToken();
+        service.refresh(replayed, "mobile");
+        ageRenewal(jdbc, replayed, "1 minute");
+        service.refresh(replayed, "mobile");
+        ageRenewal(jdbc, replayed, "1 minute");
+        assertThatThrownBy(() -> service.refresh(replayed, "mobile"))
+                .isInstanceOf(SessionService.Rejected.class);
+    }
+
+    private static void rejectExpiredSession(
+            HttpClient client,
+            String endpoint,
+            SessionService service,
+            JdbcTemplate jdbc,
+            String email,
+            String password)
+            throws Exception {
+        var tokens = service.login(email, password, "mobile", "198.51.100.6");
+        assertThat(
+                        jdbc.update(
+                                """
+                                UPDATE siyana.refresh_sessions SET refresh_until = now()
+                                WHERE id = (
+                                    SELECT session_id FROM siyana.session_refresh_tokens
+                                    WHERE token_hash = encode(sha256(convert_to(?, 'UTF8')), 'hex')
+                                )
+                                """,
+                                tokens.refreshToken()))
+                .isEqualTo(1);
+        assertThatThrownBy(() -> service.authenticate(tokens.accessToken()))
+                .isInstanceOf(SessionService.Rejected.class);
+        String body = tokenBody(tokens.refreshToken());
+        assertRejected(post(client, endpoint + "refresh", "mobile", body));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThat(post(client, endpoint + "logout", "mobile", body).statusCode())
+                    .isEqualTo(204);
+        }
+    }
+
+    private static void ageRenewal(JdbcTemplate jdbc, String token, String age) {
+        jdbc.update(
+                """
+                UPDATE siyana.refresh_sessions SET renewed_at = renewed_at - ?::interval
+                WHERE id = (
+                    SELECT session_id FROM siyana.session_refresh_tokens
+                    WHERE token_hash = encode(sha256(convert_to(?, 'UTF8')), 'hex')
+                )
+                """,
+                age,
+                token);
+    }
+
+    private static List<SessionService.Tokens> concurrentRefresh(
             SessionService service, JdbcTemplate jdbc, TransactionTemplate tx, String original)
             throws Exception {
         var firstUpdated = new CountDownLatch(1);
@@ -232,20 +350,17 @@ class SessionIntegrationTest {
                         return tx.execute(status -> {
                             secondPid.complete(
                                     jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                            return service.refresh(original, "mobile");
+                            return service.refresh(original, "web");
                         });
                     });
-            tx.executeWithoutResult(status -> {
-                service.refresh(original, "mobile");
-                firstUpdated.countDown();
-                awaitBlocked(jdbc, secondPid);
-            });
-            var latest = second.get(5, TimeUnit.SECONDS);
-            assertThat(latest).isNotNull();
-            assertThat(service.authenticate(latest.accessToken())).isNotNull();
-            assertThat(service.refresh(latest.refreshToken(), "mobile")).isNotNull();
-            assertThatThrownBy(() -> service.refresh(original, "mobile"))
-                    .isInstanceOf(SessionService.Rejected.class);
+            var first =
+                    tx.execute(status -> {
+                        var tokens = service.refresh(original, "web");
+                        firstUpdated.countDown();
+                        awaitBlocked(jdbc, secondPid);
+                        return tokens;
+                    });
+            return List.of(first, second.get(5, TimeUnit.SECONDS));
         }
     }
 
@@ -373,6 +488,10 @@ class SessionIntegrationTest {
         assertThat(response.headers().firstValue("content-type").orElseThrow())
                 .startsWith("application/problem+json");
         assertThat(JsonPath.<String>read(response.body(), "$.code")).isEqualTo(code);
+    }
+
+    private static String webCookie(String token) {
+        return "__Secure-siyana-refresh=" + token;
     }
 
     private static String tokenBody(String token) {
