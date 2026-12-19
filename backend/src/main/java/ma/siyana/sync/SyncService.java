@@ -520,8 +520,11 @@ public class SyncService {
                         // Selects each distinct equipment id and name of the account's work
                         // orders, sorted by name, then id to keep equal names in stable order.
                         """
-                        select distinct equipment_id, equipment_name from siyana.sync_work_order
-                        where account_id = :account group by equipment_id order by equipment_name, equipment_id
+                        select equipment_id , min(equipment_name) as equipement_name
+                        from siyana.sync_work_order
+                        where account_id = :account
+                        group by equipment_id
+                        order by equipement_name, equipment_id
                         """)
                 // Binds :account to the caller's account id.
                 .param("account", account)
