@@ -390,3 +390,4 @@ components:
           format: "uuid"
         name:
           type: "string"
+          description: "Nom copié sur les OT du pilote. Si ces OT portent plusieurs noms pour un même id, le premier dans l’ordre alphabétique est renvoyé. La fiche machine EQ-01 fournira le nom de référence."

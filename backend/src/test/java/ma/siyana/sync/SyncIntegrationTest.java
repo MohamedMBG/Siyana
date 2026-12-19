@@ -88,17 +88,19 @@ class SyncIntegrationTest {
                                     JsonPath.read(
                                             get(http, url + "/equipment", otherToken).body(), "$"))
                     .isEmpty();
-            // Which of the two names wins is not part of the contract, so only the id is checked.
+            // The later name sorts first, so the contract rule differs from insertion order.
             jdbc.update(
                     "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name, version) values (?, ?, ?, ?, 0)",
                     UUID.randomUUID(),
                     owner,
                     equipment,
-                    "Fictional pump, renamed");
+                    "Fictional main pump");
             var owned = get(http, url + "/equipment", token);
             assertThat(owned.statusCode()).isEqualTo(200);
             assertThat(JsonPath.<List<String>>read(owned.body(), "$[*].id"))
                     .containsExactly(equipment.toString());
+            assertThat((String) JsonPath.read(owned.body(), "$[0].name"))
+                    .isEqualTo("Fictional main pump");
             var snapshot = get(http, url + "/sync/bootstrap", otherToken);
             assertThat((List<?>) JsonPath.read(snapshot.body(), "$.workOrders")).isEmpty();
             String observedAt = "2026-12-14T14:30:00.123456Z";
