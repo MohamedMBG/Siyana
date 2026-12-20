@@ -40,11 +40,12 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
 | ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
+| [ADR-021](adr-021-sync-clock.md) | Révisions du journal de synchronisation G2 | proposée | 2026-12-14 |
 | ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
 | ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
 | ADR-025 | Rotation des jetons de renouvellement et fenêtre de rejeu (#145) | proposée | 2026-12-17 |
 | ADR-026 | Stockage des jetons de session Android (#149) | proposée | 2026-12-18 |
-| ADR-027 | Notes textuelles additives au jalon G2 (#155) | proposée | 2026-12-19 |
+| ADR-027 | Notes textuelles additives au jalon G2 (#155) | proposée, option 3 implémentée | 2026-12-19 |
 | ADR-028 | Socle et vérifications du back-office web (#146) | proposée | 2026-12-20 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
@@ -427,7 +428,7 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 ### ADR-027 — Notes textuelles additives au jalon G2 (#155)
 
 - Date : 2026-12-19
-- Statut : proposée
+- Statut : proposée. L’option 3 est implémentée sur `main` depuis [#151](https://github.com/MohamedMBG/Siyana/pull/151) et intégrée au pilote Android par [#152](https://github.com/MohamedMBG/Siyana/pull/152). Le ticket #155 reste ouvert et ne contient pas de validation écrite.
 - Exigences concernées : SYN-02, MOB-05, INT-06, R05, R07.
 - Contexte : le rapport G2 contient du texte libre. Entre sa saisie hors ligne et sa réception, une autre intervention peut modifier la version de l’OT.
 - Décision : appliquer l’option 3 de [#155](https://github.com/MohamedMBG/Siyana/issues/155). Le serveur ajoute une note valide et autorisée avec un nouvel `operationId`, y compris sur une version de base ancienne. L’ajout laisse la version de l’OT inchangée. Les modifications structurées du rapport INT-06 restent soumises au contrôle de version prévu au CDC §9.7.
