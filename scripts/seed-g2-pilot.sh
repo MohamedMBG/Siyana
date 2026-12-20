@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Load one fictional account and work order into the dedicated local test stack.
+# Load one fictional account and work order into the dedicated local pilot database.
 set -euo pipefail
 
 : "${G2_PILOT_PASSWORD:?Set a disposable pilot password, never a real account password}"
@@ -8,7 +8,7 @@ if [[ ! "$G2_PILOT_PASSWORD" =~ ^[A-Za-z0-9_-]{16,72}$ ]]; then
   exit 1
 fi
 
-docker compose -p siyana-g2-pilot exec -T -e G2_PILOT_PASSWORD db \
+docker exec -i --env G2_PILOT_PASSWORD siyana-g2-pilot-db \
   psql --no-psqlrc --set=ON_ERROR_STOP=1 -U siyana -d siyana <<'SQL'
 \getenv fixture_password G2_PILOT_PASSWORD
 BEGIN;

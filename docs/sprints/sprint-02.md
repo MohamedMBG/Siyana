@@ -16,31 +16,58 @@ Les décisions de versions et la mise en place des modules conditionnent leurs v
 
 ## Preuves attendues à G2
 
-- **R04 sur Android réel.** Retrouver le rapport local après fermeture forcée de l’application.
-- **R05 sur Android réel.** Envoyer deux fois la même commande et constater un seul effet côté serveur.
-- **Intégration.** Joindre les exécutions réussies de la CI du backend, du web, du mobile et des conventions.
-- **Conception.** Faire relire le dossier de conception v1 et le protocole v0. Consigner les décisions de versions, de chiffrement local et de gestion de `sync_clock`.
+- **R04 · reprise locale.** Réussite sur Android physique rapportée par l’équipe. Joindre le relevé dans [#138](https://github.com/MohamedMBG/Siyana/issues/138).
+- **R04 · mise à jour en place.** Réussie sur Android physique le 20 décembre 2026. Le relevé figure ci-dessous.
+- **R05 · accusé perdu et rejeu.** Réussi sur Android physique le 20 décembre 2026. La [recette G2](g2-recette.md#r05--perte-du-premier-accusé) décrit les preuves à conserver.
+  - SHA complet du backend et de la source de l’APK, SHA-256 de l’APK installé, modèle du téléphone, version Android et heures UTC de l’essai.
+  - Capture « En attente de confirmation » avant le rejeu, puis capture « Synchronisé ».
+  - Deux corps de commande identiques et leurs deux reçus HTTP 200 identiques. Un changement du journal pour le même UUID.
+  - Trois relevés SQL montrant une seule note, une seule révision publiée, une version d’OT inchangée et les dates `observedAt` et `receivedAt` préservées au rejeu.
+- **Intégration.** Joindre les exécutions réussies de la CI du backend, du web, du mobile et des conventions sur le SHA retenu.
+- **Conception.** Faire relire le dossier v1 et le protocole v0. [ADR-021](../adr-021-sync-clock.md) documente le verrou du journal. [ADR-027](../decisions.md#adr-027--notes-textuelles-additives-au-jalon-g2-155) documente l’option 3 implémentée. [#155](https://github.com/MohamedMBG/Siyana/issues/155) reste ouvert.
 
 Le suivi démarre en planification. Les heures consommées, la réserve et les résultats de recette seront consignés au fil du sprint.
 
-## Point de vérification du 14 décembre 2026
+## Vérifications automatisées de la synchronisation
 
-- Sur les SHA examinés le 14 décembre à 08:15 UTC, les PR de socle [#144](https://github.com/MohamedMBG/Siyana/pull/144),
-  [#145](https://github.com/MohamedMBG/Siyana/pull/145),
-  [#146](https://github.com/MohamedMBG/Siyana/pull/146),
-  [#147](https://github.com/MohamedMBG/Siyana/pull/147) et
-  [#150](https://github.com/MohamedMBG/Siyana/pull/150) ont passé leurs
-  vérifications GitHub ; la branche principale impose une approbation
-  indépendante avant fusion.
-- La recette locale du [candidat intégré #153](https://github.com/MohamedMBG/Siyana/pull/153)
-  a démarré sur une base Compose neuve avec données fictives. La connexion,
-  le snapshot et deux envois identiques ont donné deux acquittements
-  identiques, un seul rapport et une seule progression de version.
-- Les tests Flutter vérifient la restauration SQLite et le renvoi de la
-  commande inchangée après perte de l’acquittement. Ce n’est pas une preuve
-  sur un téléphone physique.
-- Les six contrôles du candidat intégré à `e7e11af` sont passés. Vérifier de
-  nouveau la CI du SHA retenu après intégration.
-- Le jalon reste ouvert. Restent à joindre les
-  preuves R04/R05 sur Android physique et la relecture d’équipe du dossier
-  v1 et du protocole v0. Voir le [guide de recette](g2-recette.md).
+La première répétition du 14 décembre utilisait le [candidat #153](https://github.com/MohamedMBG/Siyana/pull/153),
+avant l’intégration des notes additives. La recette courante part de `main`
+avec [#151](https://github.com/MohamedMBG/Siyana/pull/151) et
+[#152](https://github.com/MohamedMBG/Siyana/pull/152). Le [plan de tests](../test-plan.md)
+répertorie les contrôles automatisés du reçu idempotent, du journal et de
+la reprise Flutter.
+
+### Vérification locale du 20 décembre 2026
+
+- SHA backend et sources de l’APK debug `0f76e56cf34c552ce227b19e1eb4a1472566f07d`.
+- SHA-256 de l’APK debug compilé avec les paramètres de R05 `b598a4eb3b0723d7d608225221b7fca10563ef06d56f0ea6cb725614d2df0234`.
+- Le build backend a passé 7 tests sur PostgreSQL 17.12. Le formatage,
+  l’analyse Flutter et les 21 tests Flutter ont passé leurs vérifications.
+- Sur la base locale neuve, le seed a conservé le compte et l’OT au
+  second passage. Deux POST identiques depuis le poste ont rendu le même
+  accusé. Les trois lectures SQL ont confirmé une note et une révision
+  publiées une seule fois, une version d’OT restée à 0 et les dates
+  préservées après rejeu. Le journal a renvoyé le même changement.
+
+### Recette sur Android physique du 20 décembre 2026
+
+Appareil Samsung Galaxy Z Fold4 (SM-F936B), Android 16 (API 36). Les preuves
+ont été conservées localement avec des comptes et des ordres fictifs distincts
+pour R04 et R05.
+
+- **R04 · reprise locale et mise à jour en place.** Le brouillon fictif est
+  resté en attente et modifiable après fermeture forcée sur l’APK v1.
+  Les certificats de signature v1 et v2 correspondaient. L’installation
+  en place (`adb install -r`, version 1 vers 2), API déconnectée, a conservé
+  le texte. Une modification enregistrée hors ligne est restée visible
+  et modifiable après une nouvelle fermeture forcée.
+- **R05 · accusé perdu et rejeu.** Backend et sources de l’APK
+  `0f76e56cf34c552ce227b19e1eb4a1472566f07d`. SHA-256 vérifié sur l’APK installé
+  `b598a4eb3b0723d7d608225221b7fca10563ef06d56f0ea6cb725614d2df0234`.
+  L’opération `9221f02f-17d4-4c53-863d-03f68856c4ba` était « En attente de
+  confirmation » à 19:15:29 UTC avant tout rejeu, puis « Synchronisé »
+  à 19:15:35 UTC. Les deux POST avaient le même corps et ont rendu le même
+  accusé HTTP 200. Les lectures SQL et le journal ont confirmé une seule note
+  à la révision 1 et une version d’OT restée à 0. Les dates
+  `observedAt` (`19:15:18.277297Z`) et `receivedAt`
+  (`19:15:27.519572Z`) sont restées identiques au rejeu.
