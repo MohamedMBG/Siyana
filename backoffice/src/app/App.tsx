@@ -1,10 +1,12 @@
+import { fr } from './fr';
+
 export function App() {
   return (
     <>
-      <header>Siyana</header>
+      <header>{fr.productName}</header>
       <main>
-        <h1>Back-office de maintenance</h1>
-        <p>Le parc sera disponible après intégration de la connexion et de son API.</p>
+        <h1>{fr.heading}</h1>
+        <p>{fr.availability}</p>
       </main>
     </>
   );

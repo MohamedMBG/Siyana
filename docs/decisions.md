@@ -45,6 +45,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-025 | Rotation des jetons de renouvellement et fenêtre de rejeu (#145) | proposée | 2026-12-17 |
 | ADR-026 | Stockage des jetons de session Android (#149) | proposée | 2026-12-18 |
 | ADR-027 | Notes textuelles additives au jalon G2 (#155) | proposée | 2026-12-19 |
+| ADR-028 | Socle et vérifications du back-office web (#146) | proposée | 2026-12-20 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -433,3 +434,16 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : traiter la note G2 comme un champ structuré ferait rejeter les ajouts indépendants sur une version ancienne. Étendre la règle additive au rapport structuré supprimerait le contrôle de version requis pour ces modifications.
 - Conséquences : chaque note produit sa propre entrée de journal. Un rejeu identique conserve l’accusé et les dates d’origine. Le serveur rejette la réutilisation d’un identifiant avec une autre commande.
 - Condition de réexamen : préciser le classement de chaque nouveau champ lors de l’introduction du rapport structuré INT-06.
+
+### ADR-028 — Socle et vérifications du back-office web (#146)
+
+- Date : 2026-12-20
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à donner lors de la revue de la [PR #146](https://github.com/MohamedMBG/Siyana/pull/146).
+- Exigences concernées : NFR-QUAL-01, NFR-SEC-03, R39.
+- Contexte : les tickets #10 et #140 demandent un socle React et TypeScript reproductible en local et en CI.
+- Décision : utiliser Node.js 24.19.0, TypeScript 6.0.3 et Vite 8.4.2. Le job web installe les versions du verrou npm, analyse les dépendances, vérifie les types et le lint, exécute les tests et compile le site de production.
+- Dépendances d’exécution : React 19.3.1 fournit les composants et React DOM 19.3.1 les monte dans le navigateur. Les deux paquets sont maintenus et sous licence MIT. Le registre npm indique respectivement 178 663 et 8 067 632 octets décompressés. [React](https://www.npmjs.com/package/react/v/19.3.1) · [React DOM](https://www.npmjs.com/package/react-dom/v/19.3.1)
+- Alternatives écartées : une page HTML seule ne fournirait pas le socle React demandé. Un framework de rendu serveur ajouterait un serveur web applicatif au socle.
+- Conséquences : `npm ci` reproduit l’installation depuis une copie propre. Le job web échoue si `npm audit` signale une dépendance vulnérable, y compris parmi les dépendances de développement. [Documentation npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/)
+- Condition de réexamen : avis de sécurité, fin de maintenance ou incompatibilité entre les versions épinglées.

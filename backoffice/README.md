@@ -14,6 +14,7 @@ npm run dev
 Ouvrir l’adresse affichée par Vite. Pour reproduire les vérifications de la CI et servir le résultat de production :
 
 ```sh
+npm audit --audit-level=info
 npm run typecheck
 npm run lint
 npm test

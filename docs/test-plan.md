@@ -81,13 +81,13 @@
 | SYN-06 | P0 | 5 | R09 (G5) | À écrire | Non exécuté |
 | NFR-SEC-01 | P0 | 5 | R32 (G5) | À écrire | Non exécuté |
 | NFR-SEC-02 | P0 | 3 | R11 (G5) | `AccessTokensTest` et `SessionIntegrationTest` (signature, émetteur, destinataire, dates, clé de signature obligatoire et limitation des tentatives par adresse du client) | Scénario G5 non exécuté |
-| NFR-SEC-03 | P0 | 2 | R39 (G6) | Analyse des secrets et des dépendances backend et mobile en CI. Le test [`NFRSEC03_rejects_affected_dependency`](../.github/workflows/backend.yml) vérifie que le scanner signale les avis synthétiques Maven et Pub et renvoie le code 1. | R39 à exécuter à G6. |
+| NFR-SEC-03 | P0 | 2 | R39 (G6) | Analyse des secrets et des dépendances backend, mobile et web en CI. Le test [`NFRSEC03_rejects_affected_dependency`](../.github/workflows/backend.yml) vérifie que le scanner signale les avis synthétiques Maven et Pub et renvoie le code 1. [Le job `web`](../.github/workflows/web.yml) exécute `npm audit --audit-level=info`. | R39 à exécuter à G6. |
 | NFR-PERF-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
 | NFR-OPS-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
 | NFR-OPS-02 | P0 | 6 | R22 (G6) | À écrire | Non exécuté |
 | NFR-UX-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
 | NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
-| NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. `NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes` vérifie les frontières entre modules. [Le job `mobile`](../.github/workflows/mobile.yml) exige 80 % de couverture des lignes du stockage de la file d’attente. Démarrage sous Docker suivi dans #139. | Premières portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
+| NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. `NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes` vérifie les frontières entre modules. [Le job `mobile`](../.github/workflows/mobile.yml) exige 80 % de couverture des lignes du stockage de la file d’attente. [Le job `web`](../.github/workflows/web.yml) vérifie l’installation verrouillée, les types, le lint, le test `NFRQUAL01 renders the French back-office shell` et la compilation de production. Démarrage sous Docker suivi dans #139. | Premières portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
 
 ## 4. Compléments, prérequis et reprises de recette
 
