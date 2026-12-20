@@ -40,6 +40,7 @@ class ReportStore {
           version: 4,
           onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
           onUpgrade: (db, oldVersion, newVersion) async {
+            // A v1 reinstall resets the version but keeps the new name.
             if ((await db.rawQuery('PRAGMA table_info(pending_operation)'))
                 .isNotEmpty) {
               await db.execute(
@@ -52,7 +53,8 @@ class ReportStore {
             if (!columns.any((column) => column['name'] == 'state')) {
               await _addSync(db);
             }
-            if (oldVersion < 4) {
+            final drafts = await db.rawQuery('PRAGMA table_info(report_draft)');
+            if (!drafts.any((column) => column['name'] == 'observed_at')) {
               await db.execute(
                 'ALTER TABLE report_draft ADD COLUMN observed_at TEXT',
               );

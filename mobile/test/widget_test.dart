@@ -106,6 +106,23 @@ void main() {
     expect(await save(text: 'Edited after upgrade'), id);
   });
 
+  test('MOB03_upgrade_after_a_downgrade_keeps_the_demo_draft', () async {
+    await store.close();
+    store = await open(ReportStore.demoAccountId);
+    final id = await save();
+    final path = store.db.path;
+    await store.close();
+    final downgraded = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(version: 1),
+    );
+    expect(await downgraded.getVersion(), 1);
+    await downgraded.close();
+    store = await open(ReportStore.demoAccountId);
+    expect((await store.pending()).single['operation_id'], id);
+    expect(await store.db.getVersion(), 4);
+  });
+
   test('MOB03_narrative_limit_counts_grapheme_clusters', () async {
     final text = '👩🏽‍🔧' * ReportStore.maxNarrativeLength;
     await save(text: text);

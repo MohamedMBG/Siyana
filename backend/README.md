@@ -29,6 +29,6 @@ osv-scanner scan source --lockfile target/bom.json
 
 Arrêter la base de test avec `docker stop siyana-soc04-postgres`. Recréer le conteneur pour chaque exécution afin de vérifier le démarrage sur une base vide.
 
-Pour démarrer le backend hors test, configurer `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` pour la base cible, puis exécuter `java -jar target/siyana-backend-0.0.1-SNAPSHOT.jar`. Flyway applique les migrations au démarrage. Hibernate est configuré en mode `validate`.
+Pour démarrer le backend hors test, configurer `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` pour la base cible, ainsi que `SIYANA_AUTH_SIGNING_KEY` (clé Base64 d’au moins 32 octets aléatoires, voir [l’API de session](session-api.md)), puis exécuter `java -jar target/siyana-backend-0.0.1-SNAPSHOT.jar`. Flyway applique les migrations au démarrage. Hibernate est configuré en mode `validate`.
 
 [Retour au dépôt Siyana](../Readme.md)

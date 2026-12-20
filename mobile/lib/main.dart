@@ -56,6 +56,8 @@ class SiyanaApp extends StatelessWidget {
     ],
     supportedLocales: ReportLocalizations.supportedLocales,
     home: FutureBuilder<ReportStore>(
+      // FutureBuilder otherwise keeps the previous account's snapshot.
+      key: ObjectKey(store),
       future: store,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -201,7 +203,9 @@ class _ReportScreenState extends State<_ReportScreen> {
           FilledButton(
             onPressed: restoreFailed
                 ? retryRestore
-                : (status.canEdit ? save : null),
+                : (status.canEdit && narrative.text.trim().isNotEmpty
+                      ? save
+                      : null),
             child: Text(restoreFailed ? strings.retry : strings.save),
           ),
           const SizedBox(height: 12),
@@ -299,7 +303,6 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
         syncOnStart = await openAccount(allowCache: true);
       }
     } on AuthFailure catch (failure) {
-      if (failure.unauthorized) await auth?.clearSession();
       if (mounted) {
         setState(() {
           clearScreen();
@@ -374,14 +377,16 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     try {
       await run();
     } on AuthFailure catch (e) {
-      if (e.unauthorized) await auth?.clearSession();
       if (!mounted) return;
       setState(() {
         if (e.unauthorized) clearScreen();
         message = e.message;
       });
     } on PilotFailure catch (e) {
-      if (e.status == 401 || e.status == 403) await auth?.clearSession();
+      final rejected = e.accessToken;
+      if (rejected != null && (e.status == 401 || e.status == 403)) {
+        await auth?.clearSession(rejected);
+      }
       if (!mounted) return;
       setState(() {
         if (e.status == 401 || e.status == 403) clearScreen();

@@ -21,7 +21,7 @@ complet, depuis `mobile/` :
 flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze
-flutter test
+flutter test --coverage
 flutter build apk --debug
 ```
 
@@ -46,3 +46,42 @@ Utiliser HTTPS hors du mode débogage.
 
 Les tests automatisés reproduisent la persistance et la reprise de la
 commande. Ils ne remplacent pas ces vérifications physiques.
+
+Le client de session exige HTTPS. Les compilations de débogage autorisent
+aussi HTTP sur `localhost`, `127.0.0.1` et `10.0.2.2`, pour le serveur de
+test local ou l’émulateur. Un changement de compte révoque d’abord la
+session précédente. Après un échec de déconnexion, le client garde le
+jeton nécessaire pour réessayer, même après la fin de l’accès hors ligne.
+[ADR-026](../docs/decisions.md#adr-026--stockage-des-jetons-de-session-android-149)
+
+Voir [ADR-020](../docs/decisions.md#adr-020--stockage-local-android-g2).
+
+## Mise à jour de l’APK de démonstration (R04)
+
+L’APK de mise à jour doit garder l’identifiant `ma.siyana.siyana_mobile` et le
+certificat de signature de l’APK v1 installé. Le code de version passe de 1 à 2.
+Compiler en mode debug sur le poste qui a signé la v1, avec sa clé d’origine.
+C’est l’APK `build/app/outputs/flutter-apk/app-debug.apk` qui sert à la mise à jour.
+Si l’APK a été compilé ailleurs, le signer avec la clé d’origine sur le poste
+qui la détient. Renseigner le chemin et l’alias locaux de cette clé et saisir
+le mot de passe à l’invite. [Signature Android](https://developer.android.com/tools/apksigner)
+
+```sh
+apksigner sign --ks "$ORIGINAL_KEYSTORE" --ks-key-alias "$ORIGINAL_KEY_ALIAS" \
+  --out app-update.apk build/app/outputs/flutter-apk/app-debug.apk
+```
+
+Vérifier la signature et comparer l’empreinte SHA-256 du certificat sur l’APK
+v1 installé et sur l’APK de mise à jour avec `apksigner verify --print-certs`.
+Si l’APK v1 manque, récupérer son chemin avec `adb shell pm path
+ma.siyana.siyana_mobile`, puis copier l’APK indiqué avec `adb pull`. Si les
+empreintes diffèrent ou si la clé originale manque, conserver l’installation
+existante. Une désinstallation efface les brouillons.
+
+Sur le téléphone de recette, enregistrer un texte fictif avec la v1 hors ligne.
+Fermer l’application puis exécuter `adb install -r` avec le chemin de l’APK
+vérifié. Rouvrir l’application hors ligne et vérifier que le texte est intact.
+Modifier le rapport, l’enregistrer, forcer la fermeture et vérifier à la
+réouverture que la modification est conservée. Consigner le résultat dans
+[#138](https://github.com/MohamedMBG/Siyana/issues/138).
+[Installation avec ADB](https://developer.android.com/tools/adb)

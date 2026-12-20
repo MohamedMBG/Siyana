@@ -30,13 +30,15 @@ void main() {
       } else {
         expect(request.uri.path, '/api/v1/auth/logout');
         expect(body['refreshToken'], 'first');
-        request.response.statusCode = ++attempts == 1 ? 503 : 204;
+        request.response.statusCode = [503, 200, 204][attempts++];
+        if (attempts == 2) request.response.write('{}');
       }
       await request.response.close();
     });
+    var now = DateTime.utc(2026, 12, 15);
     final client = AuthClient(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
-      now: () => DateTime.utc(2026, 12, 15),
+      now: () => now,
     );
     await client.login('member@example.invalid', 'demo password');
     final store = await open();
@@ -49,9 +51,12 @@ void main() {
     await store.close();
     await expectLater(client.logout(), throwsA(isA<AuthFailure>()));
     expect(await client.restore(), isNotNull);
+    now = now.add(const Duration(days: 7));
+    expect(await client.restore(), isNull);
+    await expectLater(client.logout(), throwsA(isA<AuthFailure>()));
     await client.logout();
     expect(await client.restore(), isNull);
-    expect(attempts, 2);
+    expect(attempts, 3);
     final reopened = await open();
     addTearDown(reopened.close);
     final row = (await reopened.pending()).single;
@@ -101,13 +106,107 @@ void main() {
     expect(refreshCalls, 0);
     now = now.add(const Duration(minutes: 10));
     expect(
-      await Future.wait([restarted.accessToken(), restarted.accessToken()]),
+      await Future.wait([restarted.accessToken(), client().accessToken()]),
       ['renewed', 'renewed'],
     );
     expect(refreshCalls, 1);
     await restarted.logout();
     expect(loggedOut, isTrue);
     expect(await client().restore(), isNull);
+  });
+
+  test(
+    'SOC01_switch retries revocation before replacing the account',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final calls = <String>[];
+      var logoutAttempts = 0;
+      server.listen((request) async {
+        final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+        final action = request.uri.pathSegments.last;
+        if (action == 'logout') {
+          calls.add('logout ${body['refreshToken']}');
+          request.response.statusCode = ++logoutAttempts == 1 ? 503 : 204;
+        } else {
+          expect(action, 'login');
+          final email = body['email'];
+          calls.add('login $email');
+          request.response.write(
+            jsonEncode({'accessToken': 'access-$email', 'refreshToken': email}),
+          );
+        }
+        await request.response.close();
+      });
+      final client = AuthClient(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      const first = 'first@example.invalid';
+      const second = 'second@example.invalid';
+      await client.login(first, 'demo password');
+      await expectLater(
+        client.login(second, 'demo password'),
+        throwsA(isA<AuthFailure>()),
+      );
+      expect((await client.restore())?.email, first);
+      await client.login(second, 'demo password');
+      await client.clearSession('access-$first');
+      expect((await client.restore())?.email, second);
+      expect(calls, [
+        'login $first',
+        'logout $first',
+        'logout $first',
+        'login $second',
+      ]);
+    },
+  );
+
+  test('SOC01_refresh clears only a confirmed rejected session', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var attempts = 0;
+    server.listen((request) async {
+      await request.drain<void>();
+      if (request.uri.pathSegments.last == 'login') {
+        request.response.write(
+          '{"accessToken":"access","refreshToken":"first"}',
+        );
+      } else {
+        expect(request.uri.pathSegments.last, 'refresh');
+        request.response.statusCode = ++attempts == 1 ? 403 : 401;
+        request.response.write('{"code":"SESSION_REJECTED"}');
+      }
+      await request.response.close();
+    });
+    var now = DateTime.utc(2026, 12, 15);
+    final client = AuthClient(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      now: () => now,
+    );
+    await client.login('member@example.invalid', 'demo password');
+    now = now.add(const Duration(minutes: 10));
+    await expectLater(client.accessToken(), throwsA(isA<AuthFailure>()));
+    expect(await client.restore(), isNotNull);
+    await expectLater(
+      client.accessToken(),
+      throwsA(
+        isA<AuthFailure>().having(
+          (error) => error.unauthorized,
+          'unauthorized',
+          true,
+        ),
+      ),
+    );
+    expect(await client.restore(), isNull);
+  });
+
+  test('SOC01_plain_HTTP_is_only_for_debug_loopback', () {
+    AuthClient client(String uri) => AuthClient(baseUri: Uri.parse(uri));
+    expect(() => client('http://example.invalid'), throwsArgumentError);
+    expect(() => client('https://user@example.invalid'), throwsArgumentError);
+    expect(client('https://example.invalid').baseUri.scheme, 'https');
   });
 
   test('SOC01_confirmed revocation prevents offline restore', () async {
@@ -121,7 +220,7 @@ void main() {
       now: () => DateTime.utc(2026, 12, 2),
     );
     expect(await client().restore(), isNotNull);
-    await client().clearSession();
+    await client().clearSession('test-access');
     expect(await client().restore(), isNull);
   });
 

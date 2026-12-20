@@ -26,5 +26,20 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
-      - run: flutter test
+      - run: flutter test --coverage
+      - name: NFRQUAL01_check_outbox_line_coverage
+        run: |
+          awk -F: -v source='lib/features/reports/report_store.dart' '
+            /^SF:/ { gsub(/\\/, "/", $2); outbox = ($2 == source) }
+            outbox && /^LF:/ { found += $2 }
+            outbox && /^LH:/ { hit += $2 }
+            END {
+              if (!found) {
+                print "No line coverage found for " source
+                exit 1
+              }
+              printf "%s: %d/%d lines covered (%.1f%%, minimum 80%%)\n", source, hit, found, 100 * hit / found
+              exit (100 * hit < 80 * found)
+            }
+          ' coverage/lcov.info
       - run: flutter build apk --debug

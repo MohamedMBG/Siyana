@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 class PilotFailure implements Exception {
-  const PilotFailure(this.status);
+  const PilotFailure(this.status, [this.accessToken]);
 
   final int status;
+
+  /// Token the server rejected, so only that session is cleared.
+  final String? accessToken;
 }
 
 class PilotApi {
@@ -61,7 +64,9 @@ class PilotApi {
     }
     final response = await request.close().timeout(timeout);
     final json = await utf8.decoder.bind(response).join().timeout(timeout);
-    if (response.statusCode != 200) throw PilotFailure(response.statusCode);
+    if (response.statusCode != 200) {
+      throw PilotFailure(response.statusCode, token);
+    }
     return jsonDecode(json) as Map<String, dynamic>;
   }
 }
