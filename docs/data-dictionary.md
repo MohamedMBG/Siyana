@@ -70,6 +70,17 @@ Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou 
 | Analyse | `anomaly_runs`, `anomaly_scores` | Date des données, modèle, score, seuil, version, contexte |
 | Traçabilité | `audit_events` | Auteur, action, ressource, date serveur, résumé du changement |
 
+### Tables d’identité créées par V2 (SOC-01, NFR-SEC-02)
+
+La migration `V2__identity_sessions.sql` crée les tables suivantes dans le schéma `siyana`. Toutes les colonnes sont obligatoires.
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `users` | `id` UUID, clé primaire. `email` texte de 254 caractères au plus, unique et en minuscules. `password_hash` chaîne BCrypt de 60 caractères au plus. `enabled` booléen, vrai par défaut. Un compte désactivé perd l’accès et le renouvellement. |
+| `refresh_sessions` | `id` UUID, clé primaire. `user_id` UUID, clé étrangère vers `users.id` et indexée. `client` vaut `web` ou `mobile`. `renewed_from`, facultatif, est l’empreinte du dernier jeton de renouvellement présenté ; clé étrangère composite `(id, renewed_from)` vers `session_refresh_tokens(session_id, token_hash)`. `renewed_at`, facultatif, est l’instant UTC (`timestamptz`) de la première utilisation de ce jeton ; une contrainte impose qu’il soit renseigné exactement quand `renewed_from` l’est. Ce jeton reste accepté pendant 2 minutes après `renewed_at` pour rejouer une réponse perdue (ADR-025). `refresh_until` est l’échéance UTC de la session (`timestamptz`). `revoked` est un booléen, faux par défaut. L’échéance propre au JWT est portée par sa déclaration `exp`. |
+| `session_refresh_tokens` | `token_hash` est l’empreinte SHA-256 hexadécimale de chaque jeton de renouvellement émis, utilisée comme clé primaire. `session_id` UUID est une clé étrangère indexée vers `refresh_sessions.id`, avec suppression en cascade à la purge de la session ; le couple `(session_id, token_hash)` est unique. `access_hash` est l’empreinte SHA-256 hexadécimale unique du JWT émis avec ce jeton. `presented_hash`, facultatif, est l’empreinte du jeton échangé pour l’obtenir (vide pour le jeton de connexion) ; clé étrangère composite `(session_id, presented_hash)` vers cette même table. Un jeton et son JWT sont valides tant que `presented_hash` est égal au `renewed_from` de la session, ou vide si celui-ci l’est : les paires émises par des renouvellements concurrents restent toutes utilisables jusqu’à ce que l’une d’elles serve. Les empreintes précédentes permettent la déconnexion après une rotation. |
+| `login_attempts` | `bucket` est la clé primaire, soit l’empreinte SHA-256 hexadécimale de l’adresse du client, soit celle de l’adresse électronique normalisée associée à l’adresse du client (ADR-023). `attempts` est un entier strictement positif et `expires_at` est l’échéance UTC indexée de la fenêtre (`timestamptz`). |
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |
@@ -79,6 +90,14 @@ Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou 
 | `sync_changes` | Journal durable des mises à jour, suppressions logiques et retraits d'accès |
 | `sync_clock` | Produire un ordre de changement compatible avec les commits |
 
+Au jalon G2, une ligne de `sync_report` représente une note, son entrée du
+journal et son reçu idempotent. `base_version` conserve la valeur envoyée,
+et `acknowledged_version` la version de l’OT lors de l’accusé initial.
+`observed_at` et `received_at` sont des `timestamptz` qui conservent
+respectivement la date du téléphone et la date d’enregistrement serveur.
+La migration V4 conserve la version des reçus historiques et laisse leurs
+dates à `NULL`.
+
 | SQLite | Fonction |
 |---|---|
 | Tables métier locales | Copie autorisée des OT, équipements, checklists, pièces et documents sélectionnés |
@@ -87,6 +106,32 @@ Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou 
 | `pending_attachments` | Chemin privé de photo, empreinte, parent et état d'envoi |
 | `sync_state` | Curseur appliqué, compte/appareil et version du schéma |
 | `sync_conflicts` | Copie locale, version serveur et résolution choisie |
+
+La tranche Android G2 (MOB-03) utilise un fichier SQLite par compte.
+`report_draft` stocke le brouillon de rapport, son OT et la version de
+base. Depuis SQLite v4, il stocke aussi `observed_at` en UTC lors de
+l’enregistrement local. `pending_operations` stocke l’UUID stable et la référence au
+brouillon. Le champ `state` distingue les états `draft` (modifiable),
+`frozen` (envoyé ou prêt à renvoyer), `sent` (acquitté) et `blocked`
+(à résoudre). Seuls les deux premiers états entrent dans les envois.
+
+Tant qu’une opération n’a jamais été envoyée, elle lit le brouillon courant :
+une modification hors ligne conserve le même `operationId`. Au premier envoi,
+la transaction qui lit le rapport fige son état avant toute requête réseau.
+Le pilote interdit ensuite de modifier le brouillon lié. Chaque reprise
+relit donc le même texte, le même OT, la même version de base et la même date
+métier. SQLite v4 laisse les anciens brouillons sans date. Un brouillon
+modifiable attend un nouvel enregistrement explicite. Une commande déjà
+figée conserve son contenu initial.
+
+SQLite v3 reconnaît les deux formats v2. La file du socle reçoit un état
+`draft` par défaut. La file du pilote conserve ses états lors du renommage
+de `pending_operation` en `pending_operations`. L’index privé de chaque
+serveur associe le courriel au compte. À la première ouverture du fichier
+de ce compte, une transaction importe uniquement ses brouillons, commandes,
+OT, changements et curseur, ainsi que l’UUID de l’appareil. Le marqueur
+`imported` empêche de réimporter une commande déjà acquittée. Le fichier
+d’origine reste conservé dans le stockage privé pour les comptes non migrés.
 
 ## 4. Contraintes communes
 
