@@ -72,24 +72,21 @@ void main() {
     final api = PilotApi(
       origin: Uri.parse('http://127.0.0.1:${server.port}'),
       accessToken: () async => 'fictional-access',
+      dropFirstAck: true,
     );
     final sends = <String>[];
     server.listen((request) async {
       if (request.method == 'POST') {
         final input = await utf8.decoder.bind(request).join();
         sends.add(input);
-        if (sends.length == 1) {
-          request.response.statusCode = 503;
-        } else {
-          final parsed = jsonDecode(input) as Map<String, dynamic>;
-          request.response.write(
-            jsonEncode({
-              'operationId': parsed['operationId'],
-              if (sends.length > 2) 'revision': 1,
-              'version': 0,
-            }),
-          );
-        }
+        final parsed = jsonDecode(input) as Map<String, dynamic>;
+        request.response.write(
+          jsonEncode({
+            'operationId': parsed['operationId'],
+            if (sends.length != 2) 'revision': 1,
+            'version': 0,
+          }),
+        );
       } else {
         request.response.write(
           '{"protocolVersion":0,"changes":[],"nextCursor":0,"hasMore":false}',
@@ -162,6 +159,13 @@ void main() {
         throwsStateError,
       );
       expect(sends, hasLength(1));
+      await expectLater(
+        SyncPilot(store, api).sync(ReportStore.demoAccountId),
+        throwsA(isA<PilotFailure>()),
+      );
+      expect(sends, hasLength(1));
+      expect((await store.reports()).single['state'], 'frozen');
+      api.allowManualRetry();
       await expectLater(
         SyncPilot(store, api).sync(ReportStore.demoAccountId),
         throwsFormatException,

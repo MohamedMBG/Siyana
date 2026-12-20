@@ -583,7 +583,12 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
             ] else
               const Text('Aucun ordre disponible.'),
             OutlinedButton(
-              onPressed: busy || dirty ? null : () => action(sync),
+              onPressed: busy || dirty
+                  ? null
+                  : () {
+                      if (kDebugMode) api!.allowManualRetry();
+                      unawaited(action(sync));
+                    },
               child: const Text('Synchroniser'),
             ),
             if (reports.any((report) => report['state'] != 'sent'))

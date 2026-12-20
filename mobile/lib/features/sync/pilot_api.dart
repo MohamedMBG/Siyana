@@ -12,13 +12,16 @@ class PilotApi {
     required this.origin,
     required this.accessToken,
     HttpClient? http,
-    this.dropFirstAck = false,
+    this._dropFirstAck = false,
   }) : _http = http ?? HttpClient();
 
   final Uri origin;
   final Future<String> Function() accessToken;
   final HttpClient _http;
-  bool dropFirstAck;
+  bool _dropFirstAck;
+  bool _manualRetryRequired = false;
+
+  void allowManualRetry() => _manualRetryRequired = false;
 
   void close() => _http.close();
 
@@ -26,13 +29,15 @@ class PilotApi {
       _request('GET', path, query: query);
 
   Future<Map<String, dynamic>> submit(Map<String, Object?> command) async {
+    if (_manualRetryRequired) throw const PilotFailure(503);
     final response = await _request(
       'POST',
       '/api/v1/sync/operations',
       body: command,
     );
-    if (dropFirstAck) {
-      dropFirstAck = false;
+    if (_dropFirstAck) {
+      _dropFirstAck = false;
+      _manualRetryRequired = true;
       throw const PilotFailure(503);
     }
     return response;
