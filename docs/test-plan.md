@@ -60,7 +60,7 @@
 | MOB-02 | P0 | 3 | R26 (G3) | À écrire | Non exécuté |
 | MOB-03 | P0 | 2 | [R04](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 (tranche), G5) | [Restitution exacte du texte, migration, reprise après retour à l’ancien APK, isolation, limite de saisie et rollback SQLite](../mobile/test/widget_test.dart) · [Confirmation, reprise, changement de compte et refus d’un rapport vide dans le formulaire](../mobile/test/report_screen_test.dart) | Reprise locale R04 (tranche G2) réussie sur Android physique selon l’équipe. Relevé à joindre à [#138](https://github.com/MohamedMBG/Siyana/issues/138). La [mise à jour sans désinstallation](../mobile/README.md#mise-à-jour-de-lapk-de-démonstration-r04) reste à vérifier sur appareil. |
 | MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | À écrire | Non exécuté |
-| MOB-05 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R12 (G5) | Reprise après perte de l’accusé suivie dans [#152](https://github.com/MohamedMBG/Siyana/pull/152). | R05 sur Android physique à exécuter. |
+| MOB-05 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R12 (G5) | [Reprise après perte de l’accusé, migration du pilote v2 et cache hors ligne](../mobile/test/sync_pilot_test.dart) | R05 sur Android physique à exécuter. |
 | MOB-06 | P0 | 5 | R07 (G5) | À écrire | Non exécuté |
 | MOB-07 | P0 | 5 | R18 (G5) | À écrire | Non exécuté |
 | PIL-01 | P1 | 6 | R16 (G6) | À écrire | Non exécuté |

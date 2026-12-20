@@ -43,7 +43,7 @@ void main() {
     expect(pending.single['narrative'], narrative);
     expect(await save(text: 'Edited offline'), id);
     expect((await store.pending()).single['narrative'], 'Edited offline');
-    expect(await store.db.getVersion(), 2);
+    expect(await store.db.getVersion(), 4);
   });
 
   test('MOB03_two_accounts_use_separate_database_files', () async {
@@ -75,13 +75,35 @@ void main() {
     await store.db.execute(
       'ALTER TABLE pending_operations RENAME TO pending_operation',
     );
+    await store.db.execute('ALTER TABLE pending_operation DROP COLUMN state');
+    await store.db.execute('ALTER TABLE report_draft DROP COLUMN observed_at');
+    for (final table in ['pilot_meta', 'pilot_change', 'pilot_work_order']) {
+      await store.db.execute('DROP TABLE $table');
+    }
     await store.db.setVersion(1);
     await store.close();
     store = await open(ReportStore.demoAccountId);
     final restored = (await store.pending()).single;
     expect(restored['operation_id'], id);
     expect(restored['narrative'], 'Fictional inspection');
+    expect(restored['observed_at'], isNull);
+    expect(await store.freezeOperation(ReportStore.demoAccountId, id), isNull);
     expect(await save(text: 'Edited offline'), id);
+    expect((await store.pending()).single['observed_at'], isA<String>());
+  });
+
+  test('MOB03_foundation_v2_keeps_pending_drafts_editable', () async {
+    final id = await save();
+    await store.db.execute('ALTER TABLE pending_operations DROP COLUMN state');
+    await store.db.execute('ALTER TABLE report_draft DROP COLUMN observed_at');
+    for (final table in ['pilot_meta', 'pilot_change', 'pilot_work_order']) {
+      await store.db.execute('DROP TABLE $table');
+    }
+    await store.db.setVersion(2);
+    await store.close();
+    store = await open('account-a');
+    expect((await store.pending()).single['operation_id'], id);
+    expect(await save(text: 'Edited after upgrade'), id);
   });
 
   test('MOB03_upgrade_after_a_downgrade_keeps_the_demo_draft', () async {
@@ -98,7 +120,7 @@ void main() {
     await downgraded.close();
     store = await open(ReportStore.demoAccountId);
     expect((await store.pending()).single['operation_id'], id);
-    expect(await store.db.getVersion(), 2);
+    expect(await store.db.getVersion(), 4);
   });
 
   test('MOB03_narrative_limit_counts_grapheme_clusters', () async {

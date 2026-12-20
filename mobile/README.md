@@ -1,13 +1,21 @@
 # Application Flutter
 
-Le prototype G2 Android enregistre un rapport fictif hors ligne. Le brouillon
-et sa commande sont enregistrés ensemble dans SQLite. Fermez puis rouvrez
-l’application hors ligne : le texte est restauré et reste modifiable.
+Le pilote G2 se connecte au backend avec un compte fictif. Il met en cache
+les ordres affectés, enregistre un rapport hors ligne et conserve la même
+commande si l’acquittement est perdu. Les jetons sont conservés dans le
+stockage sécurisé d’Android ; le rapport et la file ne sont pas effacés
+à la déconnexion.
+
+En débogage sans `SIYANA_API_ORIGIN`, la démonstration locale conserve le
+fichier historique `siyana.db`. Avec une origine, le pilote ouvre un fichier
+par compte et importe les données de l’ancien pilote lors de la première
+ouverture. Le [dictionnaire](../docs/data-dictionary.md) décrit la migration
+SQLite v4 et les états de la file.
 
 ## Vérifications
 
-Utiliser Flutter 3.47.9, Dart fourni par Flutter, le JDK 21 et le SDK Android
-indiqué par `flutter doctor`. Depuis `mobile/` :
+Avec Flutter 3.47.9, Dart fourni par Flutter, JDK 21 et un SDK Android
+complet, depuis `mobile/` :
 
 ```sh
 flutter pub get --enforce-lockfile
@@ -17,17 +25,33 @@ flutter test --coverage
 flutter build apk --debug
 ```
 
-Les tests SQLite vérifient la création sur base vide, la réouverture, la
-modification, l’isolation par compte et le rollback de la transaction.
-La démonstration utilise un compte fictif, sans API ni envoi de commande.
-Elle ne constitue pas une preuve R04 sur un appareil physique.
+Les tests du client de session vérifient qu’une déconnexion après un échec
+réseau conserve le texte, la version et l’UUID en attente. Le pilote signale
+les rapports non transmis avant la déconnexion. Un accusé incomplet laisse
+la commande figée pour une reprise à l’identique.
+
+## Recette physique (preuves encore attendues)
+
+Utiliser un backend isolé, un compte et un ordre affecté fictifs. Avec une
+liaison Android USB autorisée, `adb reverse tcp:58080 tcp:58080` permet de
+lancer `flutter run --dart-define=SIYANA_API_ORIGIN=http://127.0.0.1:58080`.
+Utiliser HTTPS hors du mode débogage.
+
+1. R04 : se connecter en ligne, sauvegarder un rapport hors ligne, forcer la
+   fermeture puis relancer sans réseau. Le brouillon doit rester éditable.
+2. R05 : lancer avec `--dart-define=SIYANA_G2_DROP_FIRST_ACK=true` pour ignorer
+   un seul acquittement en mode débogage, puis synchroniser de nouveau. Vérifier le même identifiant
+   de commande, une seule note, une seule entrée du journal et une version
+   d’OT inchangée. Comparer les dates selon la [recette G2](../docs/sprints/g2-recette.md).
+
+Les tests automatisés reproduisent la persistance et la reprise de la
+commande. Ils ne remplacent pas ces vérifications physiques.
 
 Le client de session exige HTTPS. Les compilations de débogage autorisent
 aussi HTTP sur `localhost`, `127.0.0.1` et `10.0.2.2`, pour le serveur de
 test local ou l’émulateur. Un changement de compte révoque d’abord la
 session précédente. Après un échec de déconnexion, le client garde le
 jeton nécessaire pour réessayer, même après la fin de l’accès hors ligne.
-Le test rouvre la base SQLite et vérifie le texte, la version et l’UUID en attente.
 [ADR-026](../docs/decisions.md#adr-026--stockage-des-jetons-de-session-android-149)
 
 Voir [ADR-020](../docs/decisions.md#adr-020--stockage-local-android-g2).

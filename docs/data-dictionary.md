@@ -109,17 +109,29 @@ dates à `NULL`.
 
 La tranche Android G2 (MOB-03) utilise un fichier SQLite par compte.
 `report_draft` stocke le brouillon de rapport, son OT et la version de
-base. `pending_operations` stocke l’UUID stable et la référence au
-brouillon. La présence dans la file indique l’état « en attente ». Les
-dépendances, statuts de synchronisation et tentatives relèvent des tranches
-qui introduisent l’envoi.
+base. Depuis SQLite v4, il stocke aussi `observed_at` en UTC lors de
+l’enregistrement local. `pending_operations` stocke l’UUID stable et la référence au
+brouillon. Le champ `state` distingue les états `draft` (modifiable),
+`frozen` (envoyé ou prêt à renvoyer), `sent` (acquitté) et `blocked`
+(à résoudre). Seuls les deux premiers états entrent dans les envois.
 
 Tant qu’une opération n’a jamais été envoyée, elle lit le brouillon courant :
 une modification hors ligne conserve le même `operationId`. Au premier envoi,
-la commande et la version attendue sont copiées dans `pending_operations` et
-ne changent plus ; chaque nouvelle tentative renvoie cette copie. Une
-modification ultérieure du brouillon crée une nouvelle opération. Cette copie
-est ajoutée par la tranche qui introduit l’envoi (SYN-02, côté mobile).
+la transaction qui lit le rapport fige son état avant toute requête réseau.
+Le pilote interdit ensuite de modifier le brouillon lié. Chaque reprise
+relit donc le même texte, le même OT, la même version de base et la même date
+métier. SQLite v4 laisse les anciens brouillons sans date. Un brouillon
+modifiable attend un nouvel enregistrement explicite. Une commande déjà
+figée conserve son contenu initial.
+
+SQLite v3 reconnaît les deux formats v2. La file du socle reçoit un état
+`draft` par défaut. La file du pilote conserve ses états lors du renommage
+de `pending_operation` en `pending_operations`. L’index privé de chaque
+serveur associe le courriel au compte. À la première ouverture du fichier
+de ce compte, une transaction importe uniquement ses brouillons, commandes,
+OT, changements et curseur, ainsi que l’UUID de l’appareil. Le marqueur
+`imported` empêche de réimporter une commande déjà acquittée. Le fichier
+d’origine reste conservé dans le stockage privé pour les comptes non migrés.
 
 ## 4. Contraintes communes
 

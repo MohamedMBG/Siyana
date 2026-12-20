@@ -25,6 +25,10 @@ class ReportLocalizations {
   String get saving => 'Enregistrement du brouillon…';
   String get saved => 'Brouillon enregistré · en attente';
   String get saveError => 'Enregistrement impossible.';
+  String get signOut => 'Se déconnecter';
+  String get unsentWarning =>
+      'Des rapports restent à transmettre. Ils seront conservés sur cet appareil après la déconnexion.';
+  String get signedOut => 'Déconnecté. Brouillons conservés.';
 }
 
 class _ReportLocalizationsDelegate
