@@ -12,7 +12,7 @@ void smallScreen(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-Widget testApp(Widget screen) => MaterialApp(
+Widget testApp(Widget screen, {double textScale = 2}) => MaterialApp(
   theme: siyanaTheme(),
   localizationsDelegates: const [
     ReportLocalizations.delegate,
@@ -21,13 +21,45 @@ Widget testApp(Widget screen) => MaterialApp(
   supportedLocales: ReportLocalizations.supportedLocales,
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context)
-        .copyWith(textScaler: const TextScaler.linear(2)),
+        .copyWith(textScaler: TextScaler.linear(textScale)),
     child: child!,
   ),
   home: screen,
 );
 
 void main() {
+  testWidgets('NFRUX01 retry is visible above sent report history', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 850);
+    addTearDown(tester.view.reset);
+    var attempts = 0;
+    await tester.pumpWidget(
+      testApp(
+        Scaffold(
+          bottomNavigationBar: const SizedBox(height: 80),
+          body: SiyanaSync(
+            reports: [
+              {'state': 'frozen', 'work_order_id': 'OT-00'},
+              for (var i = 1; i <= 7; i++)
+                {'state': 'sent', 'work_order_id': 'OT-0$i'},
+            ],
+            status: SiyanaSyncStatus.failed,
+            onSync: () => attempts++,
+          ),
+        ),
+        textScale: 1,
+      ),
+    );
+    final retry = find
+        .widgetWithText(FilledButton, 'Réessayer la synchronisation')
+        .hitTestable();
+    expect(retry, findsOneWidget);
+    await tester.tap(retry);
+    expect(attempts, 1);
+  });
+
   testWidgets('MOB05 offline queue exposes report states and the sync action', (
     tester,
   ) async {
@@ -57,16 +89,16 @@ void main() {
     await tester.scrollUntilVisible(summary, 180);
     expect(summary, findsOneWidget);
     expect(find.text('Aujourd’hui · 08\u00a0h\u00a012'), findsOneWidget);
+    final sync = find.widgetWithText(OutlinedButton, 'Synchroniser');
+    await tester.scrollUntilVisible(sync, 180);
+    await tester.tap(sync);
+    expect(attempts, 1);
     final frozen = find.text('En attente de confirmation');
     await tester.scrollUntilVisible(frozen, 180);
     expect(frozen, findsOneWidget);
     final acknowledged = find.text('Accusé de réception reçu');
     await tester.scrollUntilVisible(acknowledged, 180);
     expect(acknowledged, findsOneWidget);
-    final sync = find.widgetWithText(OutlinedButton, 'Synchroniser');
-    await tester.scrollUntilVisible(sync, 180);
-    await tester.tap(sync);
-    expect(attempts, 1);
     expect(tester.takeException(), isNull);
   });
 

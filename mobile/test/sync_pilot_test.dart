@@ -10,22 +10,27 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   sqfliteFfiInit();
 
-  test('MOB05_bootstrap_keeps_offline_access_after_a_failed_refresh', () async {
+  test('MOB05_and_MOB07_restore_last_successful_sync_per_account', () async {
     final temporary = await Directory.systemTemp.createTemp('siyana_cache_');
-    final index = await PilotIndex.open(
-      databaseFactoryFfi,
-      '${temporary.path}/pilot.db',
-    );
+    final path = '${temporary.path}/pilot.db';
+    var index = await PilotIndex.open(databaseFactoryFfi, path);
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final api = PilotApi(
       origin: Uri.parse('http://127.0.0.1:${server.port}'),
       accessToken: () async => 'fictional-access',
     );
     var available = true;
+    var pullsBeforeFailure = 2;
     server.listen((request) async {
-      if (available) {
+      if (!available) {
+        request.response.statusCode = 503;
+      } else if (request.uri.path.endsWith('/bootstrap')) {
         request.response.write(
           '{"accountId":"a","workOrders":[{"id":"ot","version":1,"equipmentName":"Pump"}],"changes":[],"nextCursor":3}',
+        );
+      } else if (pullsBeforeFailure-- > 0) {
+        request.response.write(
+          '{"protocolVersion":0,"changes":[],"nextCursor":3,"hasMore":false}',
         );
       } else {
         request.response.statusCode = 503;
@@ -33,8 +38,24 @@ void main() {
       await request.response.close();
     });
     const email = 'demo@example.invalid';
+    final lastSuccess = DateTime.utc(2026, 12, 20, 8, 12);
     try {
       final store = await SyncPilot.bootstrap(index, api, email);
+      expect((await store.cachedAccount()).lastSyncedAt, isNull);
+      await SyncPilot(store, api, clock: () => lastSuccess).sync('a');
+      expect((await store.cachedAccount()).lastSyncedAt, lastSuccess);
+
+      // The next bootstrap and first pull succeed, but the final pull fails.
+      pullsBeforeFailure = 1;
+      await SyncPilot.bootstrap(index, api, email, current: store);
+      await expectLater(
+        SyncPilot(
+          store,
+          api,
+          clock: () => lastSuccess.add(const Duration(hours: 1)),
+        ).sync('a'),
+        throwsA(isA<PilotFailure>()),
+      );
       available = false;
       await expectLater(
         SyncPilot.bootstrap(index, api, email, current: store),
@@ -47,11 +68,19 @@ void main() {
         narrative: 'Offline',
       );
       await store.close();
+      await index.close();
+      index = await PilotIndex.open(databaseFactoryFfi, path);
       final restored = (await index.forEmail(email))!;
-      expect((await restored.cachedAccount()).workOrders.single.id, 'ot');
+      final account = await restored.cachedAccount();
+      expect(account.workOrders.single.id, 'ot');
+      expect(account.lastSyncedAt, lastSuccess);
       expect((await restored.pending()).single['operation_id'], id);
       expect(await restored.cursor('a'), 3);
       await restored.close();
+
+      final other = await index.forAccount('b');
+      expect((await other.cachedAccount()).lastSyncedAt, isNull);
+      await other.close();
     } finally {
       api.close();
       await server.close(force: true);

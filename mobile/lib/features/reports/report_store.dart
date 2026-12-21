@@ -208,14 +208,15 @@ class ReportStore {
     }
   });
 
-  Future<PilotAccount> cachedAccount() async {
+  Future<PilotAccount> cachedAccount() => db.transaction((txn) async {
     final id = _accountId;
-    final rows = await db.query(
+    final rows = await txn.query(
       'pilot_work_order',
       where: 'account_id = ?',
       whereArgs: [id],
       orderBy: 'id',
     );
+    final latestSync = await _meta(txn, 'last_sync:$id');
     return PilotAccount(
       id,
       rows
@@ -227,8 +228,9 @@ class ReportStore {
             ),
           )
           .toList(),
+      lastSyncedAt: latestSync == null ? null : DateTime.parse(latestSync),
     );
-  }
+  });
 
   Future<int> cursor(String account) async =>
       int.parse(await _meta(db, 'cursor:$account') ?? '0');
@@ -236,8 +238,9 @@ class ReportStore {
   Future<void> applyPage(
     String account,
     int nextCursor,
-    List<Map<String, dynamic>> changes,
-  ) => db.transaction((txn) async {
+    List<Map<String, dynamic>> changes, {
+    DateTime? syncedAt,
+  }) => db.transaction((txn) async {
     for (final change in changes) {
       await txn.insert('pilot_change', {
         'account_id': account,
@@ -250,6 +253,13 @@ class ReportStore {
       );
     }
     await _saveMeta(txn, 'cursor:$account', '$nextCursor');
+    if (syncedAt != null) {
+      await _saveMeta(
+        txn,
+        'last_sync:$account',
+        syncedAt.toUtc().toIso8601String(),
+      );
+    }
   });
 
   static Future<String?> _meta(DatabaseExecutor db, String key) async {
@@ -377,9 +387,10 @@ class PilotWorkOrder {
 }
 
 class PilotAccount {
-  const PilotAccount(this.id, this.workOrders);
+  const PilotAccount(this.id, this.workOrders, {this.lastSyncedAt});
   final String id;
   final List<PilotWorkOrder> workOrders;
+  final DateTime? lastSyncedAt;
 }
 
 String newId() {

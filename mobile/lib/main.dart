@@ -19,6 +19,8 @@ import 'ui/session_ui.dart';
 import 'ui/siyana_theme.dart';
 import 'ui/work_orders_ui.dart';
 
+const _pilotOrigin = String.fromEnvironment('SIYANA_API_ORIGIN');
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
@@ -35,7 +37,7 @@ Future<void> main() async {
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
-  if (kDebugMode && _PilotScreenState.origin.isEmpty) {
+  if (kDebugMode && _pilotOrigin.isEmpty) {
     runApp(SiyanaApp(store: _openStore()));
     return;
   }
@@ -231,15 +233,41 @@ class _ReportScreenState extends State<_ReportScreen> {
   }
 }
 
+Future<({AuthClient auth, PilotIndex index, PilotApi api})?>
+_connectPilot() async {
+  if (_pilotOrigin.isEmpty) return null;
+  final uri = Uri.parse(_pilotOrigin);
+  if ((uri.path.isNotEmpty && uri.path != '/') ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    throw const FormatException('SIYANA_API_ORIGIN doit être une origine.');
+  }
+  final auth = AuthClient(baseUri: uri);
+  final dir = await getDatabasesPath();
+  final index = await PilotIndex.open(
+    databaseFactory,
+    '$dir/siyana-${base64Url.encode(utf8.encode(uri.origin))}.db',
+  );
+  final api = PilotApi(
+    origin: uri,
+    accessToken: auth.accessToken,
+    dropFirstAck:
+        kDebugMode && const bool.fromEnvironment('SIYANA_G2_DROP_FIRST_ACK'),
+  );
+  return (auth: auth, index: index, api: api);
+}
+
 class PilotScreen extends StatefulWidget {
-  const PilotScreen({super.key});
+  const PilotScreen({super.key, this.connect = _connectPilot});
+
+  final Future<({AuthClient auth, PilotIndex index, PilotApi api})?> Function()
+  connect;
 
   @override
   State<PilotScreen> createState() => _PilotScreenState();
 }
 
 class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
-  static const origin = String.fromEnvironment('SIYANA_API_ORIGIN');
   static const _strings = ReportLocalizations();
   final email = TextEditingController();
   final password = TextEditingController();
@@ -252,7 +280,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   PilotAccount? account;
   MobileSession? session;
   PilotWorkOrder? selected;
-  List<Map<String, Object?>> reports = [];
+  List<Map<String, Object?>>? reports;
   StreamSubscription<List<ConnectivityResult>>? linkSubscription;
   bool? hasLink;
   bool syncAfterAction = false;
@@ -262,12 +290,12 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   bool messageIsError = false;
   bool refreshing = false;
   bool refreshFailed = false;
-  DateTime? lastSyncedAt;
   String? syncError;
   bool reportOpen = false;
   bool signOutOpen = false;
   bool savedLocally = false;
   int tab = 0;
+  final tabControllers = List.generate(3, (_) => ScrollController());
 
   @override
   void initState() {
@@ -303,43 +331,26 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   }
 
   Future<void> start() async {
-    if (origin.isEmpty) {
-      setState(() {
-        busy = false;
-        message = _strings.configureOrigin;
-        accessNotice = SiyanaAccessNotice.error;
-      });
-      return;
-    }
     var syncOnStart = false;
     try {
-      final uri = Uri.parse(origin);
-      if ((uri.path.isNotEmpty && uri.path != '/') ||
-          uri.hasQuery ||
-          uri.hasFragment) {
-        throw const FormatException('SIYANA_API_ORIGIN doit être une origine.');
-      }
-      final client = AuthClient(baseUri: uri);
-      final dir = await getDatabasesPath();
-      final database = await PilotIndex.open(
-        databaseFactory,
-        '$dir/siyana-${base64Url.encode(utf8.encode(uri.origin))}.db',
-      );
+      final services = await widget.connect();
       if (!mounted) {
-        await database.close();
+        services?.api.close();
+        await services?.index.close();
         return;
       }
-      auth = client;
-      index = database;
-      api = PilotApi(
-        origin: uri,
-        accessToken: client.accessToken,
-        dropFirstAck:
-            kDebugMode &&
-            const bool.fromEnvironment('SIYANA_G2_DROP_FIRST_ACK'),
-      );
+      if (services == null) {
+        setState(() {
+          message = _strings.configureOrigin;
+          accessNotice = SiyanaAccessNotice.error;
+        });
+        return;
+      }
+      auth = services.auth;
+      index = services.index;
+      api = services.api;
 
-      session = await client.restore();
+      session = await services.auth.restore();
       if (!mounted) return;
       if (session == null) {
         setState(() => message = '');
@@ -396,9 +407,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     if (!mounted) return false;
     result = await store?.cachedAccount();
     final assigned = result?.workOrders ?? [];
-    final rows = result == null
-        ? <Map<String, Object?>>[]
-        : await store!.reports();
+    final rows = await store?.reports();
     if (!mounted) return false;
     setState(() {
       account = result;
@@ -418,7 +427,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
 
   Map<String, Object?>? reportFor(PilotWorkOrder? current) {
     if (current == null) return null;
-    for (final row in reports) {
+    for (final row in reports ?? const []) {
       if (row['work_order_id'] == current.id) return row;
     }
     return null;
@@ -432,8 +441,10 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     setState(() {
       busy = true;
       refreshing = forSync;
-      messageIsError = false;
-      accessNotice = null;
+      if (!forSync) {
+        messageIsError = false;
+        accessNotice = null;
+      }
     });
     try {
       await run();
@@ -477,14 +488,14 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   }
 
   void showActionError(String error, {required bool forSync}) {
-    message = error;
-    messageIsError = true;
-    if (session == null) {
-      accessNotice ??= SiyanaAccessNotice.error;
-    } else if (forSync) {
+    if (forSync && session != null) {
       refreshFailed = true;
       syncError = error;
+      return;
     }
+    message = error;
+    messageIsError = true;
+    if (session == null) accessNotice ??= SiyanaAccessNotice.error;
   }
 
   void requestSync() {
@@ -507,11 +518,10 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     savedLocally = false;
     refreshFailed = false;
     syncError = null;
-    lastSyncedAt = null;
     tab = 0;
     session = null;
     account = null;
-    reports = [];
+    reports = null;
     selected = null;
     narrative.clear();
   }
@@ -565,8 +575,6 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       selectOrder(preferred);
       refreshFailed = false;
       syncError = null;
-      lastSyncedAt = DateTime.now();
-      message = '';
     });
   }
 
@@ -586,6 +594,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(linkSubscription?.cancel());
+    for (final controller in tabControllers) {
+      controller.dispose();
+    }
     email.dispose();
     password.dispose();
     narrative.dispose();
@@ -646,7 +657,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   }
 
   Future<void> closeReport({int destination = 0}) async {
-    if (busy) return;
+    if (busy && !refreshing) return;
     if (dirty) {
       final discard = await showDialog<bool>(
         context: context,
@@ -672,6 +683,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       dirty = false;
       reportOpen = false;
       savedLocally = false;
+      message = '';
+      messageIsError = false;
       tab = destination;
     });
   }
@@ -744,10 +757,10 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     }
 
     final order = selected;
-    if (reportOpen && order != null) return buildReport(context, order);
 
     final orders = account?.workOrders ?? const <PilotWorkOrder>[];
-    final pending = reports.where((report) => report['state'] != 'sent').length;
+    final rows = reports ?? const <Map<String, Object?>>[];
+    final pending = reports?.where((row) => row['state'] != 'sent').length;
     final offline = hasLink == false;
     final available = !busy && !dirty;
     if (signOutOpen) {
@@ -768,7 +781,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
         ),
       );
     }
-    final hasUnsent = reports.any(
+    final lastSyncedAt = account?.lastSyncedAt;
+    final hasUnsent = rows.any(
       (row) => row['state'] == 'draft' || row['state'] == 'frozen',
     );
     final syncStatus = switch ((refreshing, offline, refreshFailed)) {
@@ -778,53 +792,64 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       _ when lastSyncedAt != null && !hasUnsent => SiyanaSyncStatus.synced,
       _ => SiyanaSyncStatus.ready,
     };
-    return Scaffold(
+    final showingReport = reportOpen && order != null;
+    final tabs = Scaffold(
       body: SafeArea(
         bottom: false,
         child: IndexedStack(
           index: tab,
           children: [
-            SiyanaWorkOrders(
-              orders: orders,
-              message: refreshFailed
-                  ? (syncError ?? '')
-                  : messageIsError
-                  ? message
-                  : '',
-              busy: busy,
-              offline: offline,
-              isOnline: hasLink,
-              lastSyncedAt: lastSyncedAt,
-              hasAccount: account != null,
-              refreshFailed: refreshFailed,
-              onSelect: available ? openReport : null,
-              onRetry: available ? manualSync : null,
-              reportStates: {
-                for (final report in reports)
-                  report['work_order_id'] as String: report['state'] as String,
-              },
-            ),
-            SiyanaSync(
-              reports: reports,
-              status: syncStatus,
-              onSync: available ? manualSync : null,
-              message: syncError,
-              lastSyncedAt: lastSyncedAt,
-              isOnline: hasLink,
-              workOrderNames: {
-                for (final order in orders) order.id: order.equipmentName,
-              },
-            ),
-            SiyanaAccount(
-              email: active.email,
-              orderCount: account == null ? null : orders.length,
-              isOnline: hasLink,
-              unsentReports: pending,
-              onSignOut: available
-                  ? () => setState(() => signOutOpen = true)
-                  : null,
-              onViewSync: () => setState(() => tab = 1),
-            ),
+            for (final (index, child) in <Widget>[
+              SiyanaWorkOrders(
+                orders: orders,
+                message: syncError ?? '',
+                busy: busy,
+                offline: offline,
+                isOnline: hasLink,
+                lastSyncedAt: lastSyncedAt,
+                hasAccount: account != null,
+                refreshFailed: refreshFailed,
+                onSelect: available ? openReport : null,
+                onRetry: available ? manualSync : null,
+                reportStates: {
+                  for (final report in rows)
+                    report['work_order_id'] as String:
+                        report['state'] as String,
+                },
+              ),
+              SiyanaSync(
+                reports: reports,
+                status: syncStatus,
+                onSync: available ? manualSync : null,
+                message: syncError,
+                lastSyncedAt: lastSyncedAt,
+                isOnline: hasLink,
+                workOrderNames: {
+                  for (final order in orders) order.id: order.equipmentName,
+                },
+              ),
+              SiyanaAccount(
+                email: active.email,
+                orderCount: account == null ? null : orders.length,
+                isOnline: hasLink,
+                unsentReports: pending,
+                onSignOut: available
+                    ? () => setState(() {
+                        signOutOpen = true;
+                        message = '';
+                        messageIsError = false;
+                      })
+                    : null,
+                onViewSync: () => setState(() => tab = 1),
+              ),
+            ].indexed)
+              ExcludeFocus(
+                excluding: showingReport || tab != index,
+                child: PrimaryScrollController(
+                  controller: tabControllers[index],
+                  child: child,
+                ),
+              ),
           ],
         ),
       ),
@@ -851,6 +876,21 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
           ],
         ),
       ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Visibility(
+          visible: !showingReport,
+          maintainState: true,
+          // Keyboard scrolling from bottom navigation follows the active tab.
+          child: PrimaryScrollController(
+            controller: tabControllers[tab],
+            child: tabs,
+          ),
+        ),
+        if (showingReport) buildReport(context, order),
+      ],
     );
   }
 }

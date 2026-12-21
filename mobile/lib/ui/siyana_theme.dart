@@ -337,6 +337,57 @@ class SiyanaCard extends StatelessWidget {
   );
 }
 
+class SiyanaFormBody extends StatelessWidget {
+  const SiyanaFormBody({
+    super.key,
+    required this.padding,
+    required this.children,
+    required this.action,
+    this.maxWidth = double.infinity,
+    this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+  });
+
+  final EdgeInsets padding;
+  final List<Widget> children;
+  final Widget action;
+  final double maxWidth;
+  final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    bottom: false,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        // Leave room to edit a field when the keyboard fills most of the view.
+        final scrollAction = constraints.maxHeight < 200;
+        final bar = SiyanaActionBar(child: action);
+        return Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: CustomScrollView(
+                    keyboardDismissBehavior: keyboardDismissBehavior,
+                    slivers: [
+                      SliverPadding(
+                        padding: padding,
+                        sliver: SliverList.list(children: children),
+                      ),
+                      if (scrollAction) SliverToBoxAdapter(child: bar),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (!scrollAction) bar,
+          ],
+        );
+      },
+    ),
+  );
+}
+
 class SiyanaActionBar extends StatelessWidget {
   const SiyanaActionBar({super.key, required this.child});
 

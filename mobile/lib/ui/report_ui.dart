@@ -227,8 +227,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
   }
 }
 
-/// Report screen frame: scrolling content above an action bar that stays
-/// visible above the keyboard.
+/// Report screen frame shared by editing and confirmation.
 class SiyanaReportLayout extends StatelessWidget {
   const SiyanaReportLayout({
     super.key,
@@ -243,22 +242,13 @@ class SiyanaReportLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
-              children: [
-                if (top != null) ...[top!, const SizedBox(height: 7)],
-                ...children,
-              ],
-            ),
-          ),
-          SiyanaActionBar(child: action),
-        ],
-      ),
+    body: SiyanaFormBody(
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
+      action: action,
+      children: [
+        if (top != null) ...[top!, const SizedBox(height: 7)],
+        ...children,
+      ],
     ),
   );
 }

@@ -201,12 +201,7 @@ Future<void> _scrollTo(WidgetTester tester, Finder item) async {
   await tester.scrollUntilVisible(
     item,
     180,
-    scrollable: find
-        .descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        )
-        .first,
+    scrollable: find.byType(Scrollable).first,
   );
   await tester.pumpAndSettle();
 }

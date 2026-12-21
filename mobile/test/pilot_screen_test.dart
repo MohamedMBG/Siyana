@@ -1,0 +1,421 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:siyana_mobile/features/identity/auth_client.dart';
+import 'package:siyana_mobile/features/reports/report_localizations.dart';
+import 'package:siyana_mobile/features/reports/report_store.dart';
+import 'package:siyana_mobile/features/sync/pilot_api.dart';
+import 'package:siyana_mobile/main.dart';
+import 'package:siyana_mobile/ui/siyana_theme.dart';
+import 'package:siyana_mobile/ui/work_orders_ui.dart';
+
+const _order = PilotWorkOrder('order', 1, 'Pompe de démonstration');
+const _accountId = 'fictional-account';
+const _email = 'pilot@example.invalid';
+const _signOutError = 'Déconnexion impossible.';
+
+void main() {
+  testWidgets('NFRUX01_page_down_from_navigation_scrolls_the_tour', (
+    tester,
+  ) async {
+    await _signIn(tester, orders: _longTour);
+    final navigation = tester.element(find.text('Tournée'));
+    Focus.of(navigation).requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_tourScroller(tester).position.pixels, greaterThan(0));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('NFRUX01_returning_from_a_report_preserves_the_tour', (
+    tester,
+  ) async {
+    await _signIn(
+      tester,
+      orders: _longTour,
+      reports: [
+        {'work_order_id': _order.id, 'state': 'sent'},
+      ],
+    );
+    await _tap(tester, find.text('À traiter'));
+    expect(find.text(_order.equipmentName), findsNothing);
+    final last = find.text(_longTour.last.equipmentName);
+    await tester.scrollUntilVisible(last, 250, scrollable: _tourList);
+    await tester.pumpAndSettle();
+    final offset = _tourScroller(tester).position.pixels;
+    expect(offset, greaterThan(0));
+
+    await _tap(tester, last);
+    expect(find.byType(TextField), findsOneWidget);
+    await _tap(tester, find.byTooltip('Retour à la tournée'));
+
+    expect(_tourScroller(tester).position.pixels, closeTo(offset, 1));
+    expect(last.hitTestable(), findsOneWidget);
+    _tourScroller(tester).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(find.text('À traiter').hitTestable(), findsOneWidget);
+    expect(find.text(_order.equipmentName), findsNothing);
+  });
+
+  testWidgets('MOB05_offline_restart_displays_cached_sync_time', (
+    tester,
+  ) async {
+    final lastSync = DateTime.utc(2026, 12, 20, 8, 12);
+    await _signIn(tester, cachedSync: lastSync);
+
+    await _tap(tester, find.text('Synchro'));
+    expect(find.text('Pas de connexion'), findsOneWidget);
+    final timestamp = const ReportLocalizations().syncTime(
+      lastSync.toLocal(),
+      DateTime.now(),
+    );
+    expect(find.text(timestamp).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('SOC01_sign_out_warns_when_bootstrap_leaves_outbox_unread', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    await _signIn(
+      tester,
+      bootstrapUnavailable: true,
+      reports: [
+        {'work_order_id': _order.id, 'state': 'draft'},
+      ],
+    );
+
+    await _tap(tester, find.text('Synchro'));
+    expect(find.text(strings.outboxUnknown).hitTestable(), findsOneWidget);
+    expect(find.text(strings.emptyQueue).hitTestable(), findsNothing);
+
+    await _tap(tester, find.text('Compte'));
+    expect(find.text(strings.outboxUnknown).hitTestable(), findsOneWidget);
+    expect(find.text(strings.unsentReports(0)).hitTestable(), findsNothing);
+    await _tap(tester, find.text('Se déconnecter'));
+    expect(find.text(strings.outboxUnknown).hitTestable(), findsOneWidget);
+    expect(
+      find.text(strings.unreadOutboxWarning).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(FilledButton, strings.keepDraftsAndSignOut),
+      findsOneWidget,
+    );
+  });
+
+  for (final exit in ['toolbar', 'Android Back', 'pending uploads']) {
+    testWidgets('NFRUX01_$exit leaves confirmation during automatic sync', (
+      tester,
+    ) async {
+      final saved = exit == 'pending uploads';
+      final api = await _signIn(
+        tester,
+        reports: [
+          if (!saved)
+            {
+              'work_order_id': _order.id,
+              'state': 'sent',
+              'narrative': 'Inspection fictive',
+            },
+        ],
+      );
+      await _tap(tester, find.text(_order.equipmentName));
+      if (saved) {
+        await tester.enterText(find.byType(TextField), 'Inspection fictive');
+        await tester.pump();
+        await _tap(tester, find.text('Enregistrer hors ligne'));
+        expect(find.text('Terminé localement').hitTestable(), findsOneWidget);
+      } else {
+        expect(find.text('Rapport synchronisé').hitTestable(), findsOneWidget);
+      }
+
+      final sync = Completer<void>();
+      api.bootstrapGate = sync.future;
+      api.unavailable = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(api.requests, 2);
+
+      if (exit == 'Android Back') {
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tap(
+          saved
+              ? find.text('Voir les envois en attente')
+              : find.byTooltip('Retour à la tournée'),
+        );
+      }
+      await tester.pump();
+      expect(find.byType(NavigationBar).hitTestable(), findsOneWidget);
+      if (saved) {
+        expect(
+          find.text('Synchronisation en cours').hitTestable(),
+          findsOneWidget,
+        );
+      } else {
+        expect(find.text(_order.equipmentName).hitTestable(), findsOneWidget);
+      }
+
+      sync.complete();
+      await tester.pumpAndSettle();
+      expect(api.failedRequests, 1);
+      expect(find.byType(NavigationBar).hitTestable(), findsOneWidget);
+    });
+  }
+
+  testWidgets('NFRUX01_sync_failure_stays_out_of_sign_out', (tester) async {
+    final api = await _signIn(tester);
+    api.unavailable = true;
+    await _tap(tester, find.text('Synchro'));
+    await _tap(tester, find.text('Synchroniser'));
+    final syncError = find.text(
+      'Synchronisation suspendue. Brouillons conservés.',
+    );
+    expect(syncError.hitTestable(), findsOneWidget);
+
+    await _tap(tester, find.text('Compte'));
+    await _tap(tester, find.text('Se déconnecter'));
+    expect(find.text('Se déconnecter ?'), findsOneWidget);
+    expect(syncError, findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(api.failedRequests, 2);
+    expect(syncError, findsNothing);
+
+    await _tap(tester, find.text('Se déconnecter'));
+    expect(find.text(_signOutError), findsOneWidget);
+    await _tap(tester, find.byTooltip('Retour'));
+    await _tap(tester, find.text('Se déconnecter'));
+    expect(find.text(_signOutError), findsNothing);
+    await _tap(tester, find.byTooltip('Retour'));
+    await _tap(tester, find.text('Synchro'));
+    expect(syncError.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('NFRUX01_save_failure_stays_in_the_open_report', (tester) async {
+    await _signIn(tester, failSave: true);
+    await _tap(tester, find.text(_order.equipmentName));
+    await tester.enterText(find.byType(TextField), 'Inspection fictive');
+    await tester.pump();
+    await _tap(tester, find.text('Enregistrer hors ligne'));
+    final saveError = find.text(
+      'Action impossible. Données locales conservées.',
+    );
+    expect(saveError, findsOneWidget);
+
+    await _tap(tester, find.byTooltip('Retour à la tournée'));
+    await _tap(tester, find.text('Continuer la saisie'));
+    expect(saveError, findsOneWidget);
+    expect(find.text('Inspection fictive'), findsOneWidget);
+
+    await _tap(tester, find.byTooltip('Retour à la tournée'));
+    await _tap(tester, find.text('Quitter sans enregistrer'));
+    expect(find.text(_order.equipmentName), findsOneWidget);
+    expect(saveError, findsNothing);
+  });
+}
+
+Future<void> _tap(WidgetTester tester, Finder button) async {
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+final _longTour = [
+  _order,
+  for (var i = 1; i <= 16; i++) PilotWorkOrder('order-$i', 1, 'Pompe $i'),
+];
+
+final _tourList = find
+    .descendant(
+      of: find.byType(SiyanaWorkOrders),
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+ScrollableState _tourScroller(WidgetTester tester) =>
+    tester.state<ScrollableState>(_tourList);
+
+Future<_Api> _signIn(
+  WidgetTester tester, {
+  List<PilotWorkOrder> orders = const [_order],
+  List<Map<String, Object?>> reports = const [],
+  DateTime? cachedSync,
+  bool bootstrapUnavailable = false,
+  bool failSave = false,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(440, 900);
+  addTearDown(tester.view.reset);
+  final messenger = tester.binding.defaultBinaryMessenger;
+  const method = MethodChannel('dev.fluttercommunity.plus/connectivity');
+  const events = EventChannel('dev.fluttercommunity.plus/connectivity_status');
+  final link = [cachedSync == null ? 'wifi' : 'none'];
+  messenger.setMockMethodCallHandler(method, (_) async => link);
+  messenger.setMockStreamHandler(
+    events,
+    MockStreamHandler.inline(onListen: (_, sink) => sink.success(link)),
+  );
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(method, null);
+    messenger.setMockStreamHandler(events, null);
+  });
+
+  final api = _Api(orders)
+    ..unavailable = cachedSync != null || bootstrapUnavailable;
+  final index = _Index(_Store(orders, [...reports], cachedSync, failSave));
+  final auth = _Auth(restoreOffline: cachedSync != null);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: siyanaTheme(),
+      localizationsDelegates: const [
+        ReportLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: ReportLocalizations.supportedLocales,
+      home: PilotScreen(
+        connect: () async => (auth: auth, index: index, api: api),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  if (cachedSync == null) {
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), _email);
+    await tester.enterText(fields.at(1), 'fictional password');
+    await _tap(tester, find.text('Se connecter'));
+  }
+  if (!bootstrapUnavailable) {
+    expect(find.text(_order.equipmentName), findsOneWidget);
+  }
+  return api;
+}
+
+class _Auth extends Fake implements AuthClient {
+  _Auth({required this.restoreOffline});
+
+  final bool restoreOffline;
+
+  @override
+  Future<MobileSession?> restore() async =>
+      restoreOffline ? MobileSession(_email, 'fictional-access') : null;
+
+  @override
+  Future<MobileSession> login(String email, String password) async =>
+      MobileSession(email, 'fictional-access');
+
+  @override
+  Future<void> logout() async => throw const AuthFailure(_signOutError);
+}
+
+class _Api extends Fake implements PilotApi {
+  _Api(this.orders);
+
+  final List<PilotWorkOrder> orders;
+  bool unavailable = false;
+  int requests = 0;
+  int failedRequests = 0;
+  Future<void>? bootstrapGate;
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    requests++;
+    if (bootstrapGate case final gate?) await gate;
+    if (unavailable) {
+      failedRequests++;
+      throw const PilotFailure(503);
+    }
+    expect(path, '/api/v1/sync/bootstrap');
+    return {
+      'accountId': _accountId,
+      'workOrders': [
+        for (final order in orders)
+          {
+            'id': order.id,
+            'version': order.version,
+            'equipmentName': order.equipmentName,
+          },
+      ],
+      'changes': <Map<String, dynamic>>[],
+      'nextCursor': 0,
+    };
+  }
+
+  @override
+  void allowManualRetry() {}
+
+  @override
+  void close() {}
+}
+
+class _Index extends Fake implements PilotIndex {
+  _Index(this.store);
+
+  final ReportStore store;
+
+  @override
+  Future<ReportStore?> forEmail(String email) async => store;
+
+  @override
+  Future<ReportStore> forAccount(String id) async => store;
+
+  @override
+  Future<void> remember(String email, String id) async {}
+
+  @override
+  Future<void> close() async {}
+}
+
+class _Store extends Fake implements ReportStore {
+  _Store(this.orders, this.rows, this.cachedSync, this.failSave);
+
+  final List<PilotWorkOrder> orders;
+  final List<Map<String, Object?>> rows;
+  final DateTime? cachedSync;
+  final bool failSave;
+
+  @override
+  Future<void> cacheAccount(
+    String account,
+    List<PilotWorkOrder> orders,
+    int nextCursor,
+    List<Map<String, dynamic>> changes,
+  ) async {}
+
+  @override
+  Future<PilotAccount> cachedAccount() async =>
+      PilotAccount(_accountId, orders, lastSyncedAt: cachedSync);
+
+  @override
+  Future<List<Map<String, Object?>>> reports() async => rows;
+
+  @override
+  Future<String> saveDraft({
+    required String reportId,
+    required String workOrderId,
+    required int baseVersion,
+    required String narrative,
+  }) async {
+    if (failSave) throw StateError('Simulated write failure');
+    rows.add({
+      'work_order_id': workOrderId,
+      'narrative': narrative,
+      'state': 'draft',
+    });
+    return 'fictional-operation';
+  }
+
+  @override
+  Future<void> close() async {}
+}

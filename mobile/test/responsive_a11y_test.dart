@@ -368,6 +368,28 @@ void main() {
         }
       }
 
+      if (screen.field case final field?) {
+        testWidgets('a tall keyboard leaves the focused field reachable', (
+          tester,
+        ) async {
+          await _pump(tester, screen, const Size(640, 360), 1);
+          await _reveal(tester, screen, field);
+          await tester.showKeyboard(field);
+          tester.view.viewInsets = const FakeViewPadding(
+            bottom: _keyboardHeight,
+          );
+          await _settle(tester);
+          _expectNoException(tester, '60 px above the keyboard');
+          _expectCaretVisible(tester, field, '60 px above the keyboard');
+
+          tester.view.resetViewInsets();
+          await _settle(tester);
+          if (screen.action case final action?) {
+            _expectVisible(tester, action, 'action after closing the keyboard');
+          }
+        });
+      }
+
       for (final (name, guideline) in [
         ('android tap target', androidTapTargetGuideline),
         ('labeled tap target', labeledTapTargetGuideline),

@@ -18,7 +18,7 @@ class SiyanaSync extends StatelessWidget {
     this.isOnline,
   });
 
-  final List<Map<String, Object?>> reports;
+  final List<Map<String, Object?>>? reports;
   final SiyanaSyncStatus status;
   final VoidCallback? onSync;
   final String? message;
@@ -29,9 +29,10 @@ class SiyanaSync extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = ReportLocalizations.of(context);
-    final sent = reports.where((row) => row['state'] == 'sent').length;
-    final blocked = reports.where((row) => row['state'] == 'blocked').length;
-    final pending = reports.length - sent - blocked;
+    final rows = reports;
+    final sent = rows?.where((row) => row['state'] == 'sent').length ?? 0;
+    final blocked = rows?.where((row) => row['state'] == 'blocked').length ?? 0;
+    final pending = (rows?.length ?? 0) - sent - blocked;
     final isSyncing = status == SiyanaSyncStatus.syncing;
     final offline = status == SiyanaSyncStatus.offline;
     final (tone, icon, heading, detail) = switch (status) {
@@ -68,7 +69,7 @@ class SiyanaSync extends StatelessWidget {
     };
     final lastDate = lastSyncedAt?.toLocal();
     final lastSync = lastDate == null
-        ? strings.noSyncThisSession
+        ? strings.noSyncYet
         : strings.syncTime(lastDate, DateTime.now());
     final soft = FilledButton.styleFrom(
       backgroundColor: SiyanaColors.selected,
@@ -137,7 +138,9 @@ class SiyanaSync extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 14),
                   child: Text(
-                    strings.queueSummary(pending, blocked),
+                    rows == null
+                        ? strings.outboxUnknown
+                        : strings.queueSummary(pending, blocked),
                     style: const TextStyle(
                       color: SiyanaColors.muted,
                       fontSize: 13,
@@ -148,38 +151,6 @@ class SiyanaSync extends StatelessWidget {
                 ),
             ],
           ),
-        ),
-        const SizedBox(height: 19),
-        SiyanaCard(
-          padding: const EdgeInsets.fromLTRB(15, 1, 15, 6),
-          child: reports.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  child: Text(
-                    strings.emptyQueue,
-                    style: const TextStyle(
-                      color: SiyanaColors.muted,
-                      fontSize: 14,
-                      height: 21 / 14,
-                    ),
-                  ),
-                )
-              : Column(
-                  children: [
-                    for (final (index, row) in reports.indexed) ...[
-                      if (index != 0)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 1, bottom: 4),
-                          child: Divider(height: 1),
-                        ),
-                      _SyncReportRow(
-                        state: row['state'],
-                        orderId: row['work_order_id'] as String?,
-                        workOrderNames: workOrderNames,
-                      ),
-                    ],
-                  ],
-                ),
         ),
         const SizedBox(height: 24),
         if (offline)
@@ -201,6 +172,40 @@ class SiyanaSync extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ),
+        if (rows != null) ...[
+          const SizedBox(height: 19),
+          SiyanaCard(
+            padding: const EdgeInsets.fromLTRB(15, 1, 15, 6),
+            child: rows.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    child: Text(
+                      strings.emptyQueue,
+                      style: const TextStyle(
+                        color: SiyanaColors.muted,
+                        fontSize: 14,
+                        height: 21 / 14,
+                      ),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (final (index, row) in rows.indexed) ...[
+                        if (index != 0)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 1, bottom: 4),
+                            child: Divider(height: 1),
+                          ),
+                        _SyncReportRow(
+                          state: row['state'],
+                          orderId: row['work_order_id'] as String?,
+                          workOrderNames: workOrderNames,
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+        ],
       ],
     );
   }
@@ -295,7 +300,7 @@ class SiyanaAccount extends StatelessWidget {
   });
 
   final String email;
-  final int unsentReports;
+  final int? unsentReports;
   final VoidCallback? onSignOut;
   final int? orderCount;
   final bool? isOnline;
@@ -305,6 +310,7 @@ class SiyanaAccount extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = ReportLocalizations.of(context);
     final localOrders = orderCount;
+    final pending = unsentReports;
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 5, 24, 32),
       children: [
@@ -390,7 +396,9 @@ class SiyanaAccount extends StatelessWidget {
               _DeviceRow(
                 icon: Icons.sync_rounded,
                 title: strings.pendingUploads,
-                detail: strings.unsentReports(unsentReports),
+                detail: pending == null
+                    ? strings.outboxUnknown
+                    : strings.unsentReports(pending),
                 onTap: onViewSync,
               ),
               const Divider(height: 1),
@@ -598,7 +606,7 @@ class SiyanaSignOutConfirmation extends StatelessWidget {
   });
 
   final String email;
-  final int unsentReports;
+  final int? unsentReports;
   final bool? isOnline;
   final VoidCallback? onCancel;
   final VoidCallback? onConfirm;
@@ -608,6 +616,8 @@ class SiyanaSignOutConfirmation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = ReportLocalizations.of(context);
+    final pending = unsentReports;
+    final warnBeforeSignOut = pending != 0;
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -628,16 +638,20 @@ class SiyanaSignOutConfirmation extends StatelessWidget {
               const SizedBox(height: 16),
               SiyanaNotice(title: error, tone: SiyanaTone.error),
             ],
-            if (unsentReports > 0) ...[
+            if (warnBeforeSignOut) ...[
               const SizedBox(height: 28),
               SiyanaNotice(
-                title: strings.operationsPending,
-                detail: strings.retainedReports(unsentReports),
+                title: pending == null
+                    ? strings.outboxUnknown
+                    : strings.operationsPending,
+                detail: pending == null
+                    ? strings.unreadOutboxWarning
+                    : strings.retainedReports(pending),
                 tone: SiyanaTone.warning,
                 icon: Icons.schedule_rounded,
               ),
             ],
-            SizedBox(height: unsentReports > 0 ? 24 : 28),
+            SizedBox(height: warnBeforeSignOut ? 24 : 28),
             SiyanaCard(
               padding: const EdgeInsets.fromLTRB(16, 15, 16, 4),
               child: Column(
@@ -690,7 +704,7 @@ class SiyanaSignOutConfirmation extends StatelessWidget {
           ),
           onPressed: onConfirm,
           child: Text(
-            unsentReports > 0 ? strings.keepDraftsAndSignOut : strings.signOut,
+            warnBeforeSignOut ? strings.keepDraftsAndSignOut : strings.signOut,
             textAlign: TextAlign.center,
           ),
         ),

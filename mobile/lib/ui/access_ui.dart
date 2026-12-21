@@ -248,9 +248,32 @@ class _AccessScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final list = ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    final form = SiyanaFormBody(
+      maxWidth: 480,
       padding: EdgeInsets.fromLTRB(24, compact ? 38 : 37, 24, 24),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      action: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 432),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (busy) ...[
+                LinearProgressIndicator(
+                  semanticsLabel: ReportLocalizations.of(context).loadingAction,
+                ),
+                const SizedBox(height: 8),
+              ],
+              FilledButton(
+                onPressed: onAction,
+                child: Text(action, textAlign: TextAlign.center),
+              ),
+            ],
+          ),
+        ),
+      ),
       children: [
         Row(
           children: [
@@ -292,54 +315,11 @@ class _AccessScaffold extends StatelessWidget {
         systemNavigationBarColor: SiyanaColors.surface,
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
-      // The action bar sits in the body, not bottomNavigationBar, so it rides
-      // above the keyboard instead of being covered by it.
       child: Scaffold(
         backgroundColor: SiyanaColors.canvas,
-        // Widget order: with the keyboard open the password field can sit
-        // below the action bar on screen, which would make « next » skip it.
         body: FocusTraversalGroup(
           policy: WidgetOrderTraversalPolicy(),
-          child: Column(
-            children: [
-              Expanded(
-                child: SafeArea(
-                  bottom: false,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      child: autofill ? AutofillGroup(child: list) : list,
-                    ),
-                  ),
-                ),
-              ),
-              SiyanaActionBar(
-                child: Align(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 432),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (busy) ...[
-                          LinearProgressIndicator(
-                            semanticsLabel: ReportLocalizations.of(context)
-                                .loadingAction,
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        FilledButton(
-                          onPressed: onAction,
-                          child: Text(action, textAlign: TextAlign.center),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: autofill ? AutofillGroup(child: form) : form,
         ),
       ),
     );

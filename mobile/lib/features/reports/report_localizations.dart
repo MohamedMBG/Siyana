@@ -112,7 +112,7 @@ class ReportLocalizations {
       'Les données locales sont conservées. Vérifiez le réseau puis réessayez.';
   String get latestSync => 'Dernière synchronisation';
   String get latestSuccess => 'Dernière réussite';
-  String get noSyncThisSession => 'Aucune dans cette session';
+  String get noSyncYet => 'Aucune synchronisation enregistrée';
   String get emptyQueue => 'Aucun rapport enregistré sur cet appareil.';
   String get retrySync => 'Réessayer la synchronisation';
   String get awaiting => 'En attente';
@@ -147,6 +147,9 @@ class ReportLocalizations {
   String get signOutTitle => 'Se déconnecter ?';
   String get signingOut => 'Déconnexion';
   String get operationsPending => 'Des opérations sont en attente';
+  String get outboxUnknown => 'État des envois inconnu';
+  String get unreadOutboxWarning =>
+      'Des rapports peuvent être en attente. Ils restent sur cet appareil après la déconnexion.';
   String retainedReports(int count) => count == 1
       ? '1 rapport est conservé dans l’espace de ce compte sur cet appareil.'
       : '$count rapports sont conservés dans l’espace de ce compte sur cet appareil.';
