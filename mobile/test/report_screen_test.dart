@@ -85,7 +85,7 @@ void main() {
   ) async {
     final store = _TestStore();
     await tester.pumpWidget(SiyanaApp(store: Future.value(store)));
-    await tester.pumpAndSettle();
+    await tester.pump();
     final field = find.byType(TextField);
     expect(tester.widget<TextField>(field).enabled, isFalse);
 
@@ -96,7 +96,7 @@ void main() {
 
     store.draft = Completer();
     await tester.tap(find.text('Réessayer'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(tester.widget<TextField>(field).enabled, isFalse);
     expect(find.text('Réessayer'), findsNothing);
 

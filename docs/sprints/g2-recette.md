@@ -82,27 +82,28 @@ adb install "$APK"
 
 ### R05 — perte du premier accusé
 
-1. Ouvrir l’application, se connecter au compte fictif, sélectionner
-   « Pompe fictive G2 ». Partir d’une base de recette vide et d’une file
-   sans brouillon. Saisir une **nouvelle** note fictive avec un repère propre
+1. Ouvrir l’application, se connecter au compte fictif et sélectionner
+   « Pompe fictive G2 » dans « Tournée ». Partir d’une base de recette vide et
+   d’une file sans brouillon. Saisir une **nouvelle** note fictive avec un repère propre
    à l’essai, par exemple « R05 — contrôle fictif » suivi de la date et
    de l’heure UTC. Toucher « Enregistrer hors ligne » et noter l’heure UTC
-   de l’enregistrement sur le téléphone. Vérifier « Rapport : En attente »
-   et relever l’état initial en base avec les requêtes ci-dessous.
+   de l’enregistrement sur le téléphone. Vérifier « Terminé localement » puis
+   toucher « Voir les envois en attente » et vérifier « À synchroniser ».
+   Relever l’état initial en base avec les requêtes ci-dessous.
 2. Depuis `mobile/`, lancer `flutter attach` et ouvrir le lien DevTools
    affiché. Ouvrir [Network](https://docs.flutter.dev/tools/devtools/network)
    et vérifier que l’enregistrement est actif avant l’envoi.
-3. Noter l’heure UTC côté poste juste avant l’envoi. Sur le téléphone,
+3. Noter l’heure UTC côté poste juste avant l’envoi. Dans « Synchro »,
    toucher « Synchroniser » une seule fois. Dans
    DevTools, relever le corps de la requête `POST /api/v1/sync/operations`
    et le corps de sa réponse HTTP 200. Le client debug reçoit puis ignore
    ce premier succès. **Avant toute reprise**, capturer le téléphone avec
-   « Rapport : En attente de confirmation », noter l’heure UTC côté poste,
+   « En attente de confirmation », noter l’heure UTC côté poste,
    puis relever l’état en base. Garder l’application au premier plan et la
    même instance en cours d’exécution, sans rechargement ni redémarrage
    depuis Flutter.
-4. Toucher de nouveau « Synchroniser », sans modifier la note. Capturer
-   « Rapport : Synchronisé ». Relever le second POST et son HTTP 200.
+4. Toucher « Réessayer la synchronisation », sans modifier la note. Capturer
+   « Synchronisé ». Relever le second POST et son HTTP 200.
    Comparer tous les champs des deux requêtes (`deviceId`, `operationId`,
    `workOrderId`, `baseVersion`, `observedAt`, `narrative`) et des deux
    accusés (`operationId`, `revision`, `version`). Ils doivent être
@@ -161,8 +162,9 @@ partir d’un compte déjà ouvert avec un OT en cache et sans note transmise.
 Arrêter l’API avec `Ctrl+C`, passer le téléphone en mode avion, enregistrer
 une note fictive, puis forcer l’arrêt avec
 `adb shell am force-stop ma.siyana.siyana_mobile`. Rouvrir l’application
-sans rétablir l’API et vérifier le texte, « Rapport : En attente » et la
-possibilité de modifier le brouillon. Consigner les preuves dans [#138](https://github.com/MohamedMBG/Siyana/issues/138).
+sans rétablir l’API, retourner à l’OT dans « Tournée » et vérifier le texte,
+le statut « Brouillon local » et la possibilité de modifier le brouillon.
+Consigner les preuves dans [#138](https://github.com/MohamedMBG/Siyana/issues/138).
 
 Exécuter la [mise à jour en place de l’APK de démonstration](../../mobile/README.md#mise-à-jour-de-lapk-de-démonstration-r04)
 séparément sur le téléphone portant l’ancienne installation, avec sa signature

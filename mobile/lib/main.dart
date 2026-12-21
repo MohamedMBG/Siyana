@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -12,22 +13,43 @@ import 'features/reports/report_localizations.dart';
 import 'features/reports/report_store.dart';
 import 'features/sync/pilot_api.dart';
 import 'features/sync/sync_pilot.dart';
+import 'ui/access_ui.dart';
+import 'ui/report_ui.dart';
+import 'ui/session_ui.dart';
+import 'ui/siyana_theme.dart';
+import 'ui/work_orders_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Noto Sans',
+    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+      systemNavigationBarColor: SiyanaColors.surface,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+  );
   if (kDebugMode && _PilotScreenState.origin.isEmpty) {
     runApp(SiyanaApp(store: _openStore()));
     return;
   }
   runApp(
-    const MaterialApp(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
       title: 'Siyana',
-      localizationsDelegates: [
+      theme: siyanaTheme(),
+      localizationsDelegates: const [
         ReportLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: ReportLocalizations.supportedLocales,
-      home: PilotScreen(),
+      home: const PilotScreen(),
     ),
   );
 }
@@ -48,8 +70,9 @@ class SiyanaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
     title: 'Siyana',
-    theme: ThemeData(colorSchemeSeed: const Color(0xff126a5f)),
+    theme: siyanaTheme(),
     localizationsDelegates: const [
       ReportLocalizations.delegate,
       ...GlobalMaterialLocalizations.delegates,
@@ -63,7 +86,13 @@ class SiyanaApp extends StatelessWidget {
         if (snapshot.hasError) {
           return Scaffold(
             body: Center(
-              child: Text(ReportLocalizations.of(context).storageError),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SiyanaNotice(
+                  title: ReportLocalizations.of(context).storageError,
+                  tone: SiyanaTone.error,
+                ),
+              ),
             ),
           );
         }
@@ -179,39 +208,25 @@ class _ReportScreenState extends State<_ReportScreen> {
       _DraftStatus.saveError => strings.saveError,
     };
     final restoreFailed = status == _DraftStatus.restoreError;
-    return Scaffold(
-      appBar: AppBar(title: Text(strings.title)),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(strings.demo),
-          const SizedBox(height: 20),
-          TextField(
-            controller: narrative,
-            enabled: status.canEdit,
-            onChanged: (_) {
-              if (status.canEdit) setState(() => status = _DraftStatus.unsaved);
-            },
-            maxLines: 5,
-            maxLength: ReportStore.maxNarrativeLength,
-            decoration: InputDecoration(
-              labelText: strings.narrative,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: restoreFailed
-                ? retryRestore
-                : (status.canEdit && narrative.text.trim().isNotEmpty
-                      ? save
-                      : null),
-            child: Text(restoreFailed ? strings.retry : strings.save),
-          ),
-          const SizedBox(height: 12),
-          Semantics(liveRegion: true, child: Text(message)),
-        ],
-      ),
+    return SiyanaReport(
+      orderLabel: strings.demo,
+      narrative: narrative,
+      fieldLabel: strings.narrative,
+      actionLabel: restoreFailed ? strings.retry : strings.save,
+      message: message,
+      busy: status == _DraftStatus.loading || status == _DraftStatus.saving,
+      editable: status.canEdit,
+      onChanged: (_) {
+        if (status.canEdit) setState(() => status = _DraftStatus.unsaved);
+      },
+      onAction: restoreFailed
+          ? retryRestore
+          : (status.canEdit && narrative.text.trim().isNotEmpty ? save : null),
+      tone: switch (status) {
+        _DraftStatus.restoreError || _DraftStatus.saveError => SiyanaTone.error,
+        _DraftStatus.restored || _DraftStatus.saved => SiyanaTone.warning,
+        _ => SiyanaTone.neutral,
+      },
     );
   }
 }
@@ -225,6 +240,7 @@ class PilotScreen extends StatefulWidget {
 
 class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   static const origin = String.fromEnvironment('SIYANA_API_ORIGIN');
+  static const _strings = ReportLocalizations();
   final email = TextEditingController();
   final password = TextEditingController();
   final narrative = TextEditingController();
@@ -241,29 +257,57 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   bool? hasLink;
   bool syncAfterAction = false;
   bool busy = true;
-  String message = 'Chargement…';
+  String message = _strings.signingIn;
+  SiyanaAccessNotice? accessNotice;
+  bool messageIsError = false;
+  bool refreshing = false;
+  bool refreshFailed = false;
+  DateTime? lastSyncedAt;
+  String? syncError;
+  bool reportOpen = false;
+  bool signOutOpen = false;
+  bool savedLocally = false;
+  int tab = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    linkSubscription = Connectivity().onConnectivityChanged.listen((links) {
-      final connected = links.any((link) => link != ConnectivityResult.none);
-      final restored = hasLink == false && connected;
-      hasLink = connected;
-      if (restored &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        requestSync();
-      }
-    }, onError: (Object _) {});
+    final connectivity = Connectivity();
+    linkSubscription = connectivity.onConnectivityChanged.listen(
+      updateLink,
+      onError: (Object _) {},
+    );
+    unawaited(readInitialLink(connectivity));
     unawaited(start());
+  }
+
+  Future<void> readInitialLink(Connectivity connectivity) async {
+    try {
+      final links = await connectivity.checkConnectivity();
+      if (hasLink == null) updateLink(links);
+    } catch (_) {
+      // A missing connectivity signal still permits a manual attempt.
+    }
+  }
+
+  void updateLink(List<ConnectivityResult> links) {
+    if (!mounted) return;
+    final connected = links.any((link) => link != ConnectivityResult.none);
+    final restored = hasLink == false && connected;
+    if (hasLink != connected) setState(() => hasLink = connected);
+    if (restored &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      requestSync();
+    }
   }
 
   Future<void> start() async {
     if (origin.isEmpty) {
       setState(() {
         busy = false;
-        message = 'Configurer SIYANA_API_ORIGIN pour le pilote.';
+        message = _strings.configureOrigin;
+        accessNotice = SiyanaAccessNotice.error;
       });
       return;
     }
@@ -298,7 +342,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       session = await client.restore();
       if (!mounted) return;
       if (session == null) {
-        setState(() => message = 'Connectez-vous au pilote G2.');
+        setState(() => message = '');
       } else {
         syncOnStart = await openAccount(allowCache: true);
       }
@@ -307,10 +351,19 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
         setState(() {
           clearScreen();
           message = failure.message;
+          accessNotice = failure.unauthorized
+              ? SiyanaAccessNotice.sessionRequired
+              : SiyanaAccessNotice.error;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => message = 'Démarrage impossible.');
+      if (mounted) {
+        setState(() {
+          message = _strings.startupError;
+          accessNotice = SiyanaAccessNotice.error;
+          messageIsError = true;
+        });
+      }
     } finally {
       if (mounted) {
         setState(() => busy = false);
@@ -332,7 +385,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       if (allowCache) store = await index!.forEmail(active.email);
     } on PilotFailure catch (e) {
       if (e.status == 401 || e.status == 403) {
-        throw const AuthFailure('Session refusée.', unauthorized: true);
+        throw AuthFailure(_strings.sessionRejected, unauthorized: true);
       }
       if (allowCache && e.status >= 500) {
         store = await index!.forEmail(active.email);
@@ -351,9 +404,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       account = result;
       reports = rows;
       selectOrder(assigned.isEmpty ? null : assigned.first);
-      message = result == null
-          ? 'Connexion requise pour charger les ordres.'
-          : 'Pilote G2 · données fictives uniquement.';
+      refreshFailed = !online;
+      message = result == null ? _strings.connectionRequiredForOrders : '';
+      syncError = online ? null : _strings.ordersRefreshError;
     });
     return online;
   }
@@ -371,16 +424,27 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     return null;
   }
 
-  Future<void> action(Future<void> Function() run) async {
-    if (busy) return;
-    setState(() => busy = true);
+  Future<void> action(
+    Future<void> Function() run, {
+    bool forSync = false,
+  }) async {
+    if (busy || (forSync && dirty)) return;
+    setState(() {
+      busy = true;
+      refreshing = forSync;
+      messageIsError = false;
+      accessNotice = null;
+    });
     try {
       await run();
     } on AuthFailure catch (e) {
       if (!mounted) return;
       setState(() {
         if (e.unauthorized) clearScreen();
-        message = e.message;
+        accessNotice = e.unauthorized
+            ? SiyanaAccessNotice.sessionRequired
+            : SiyanaAccessNotice.error;
+        showActionError(e.message, forSync: forSync);
       });
     } on PilotFailure catch (e) {
       final rejected = e.accessToken;
@@ -389,20 +453,37 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       }
       if (!mounted) return;
       setState(() {
-        if (e.status == 401 || e.status == 403) clearScreen();
-        message = 'Synchronisation suspendue. Brouillons conservés.';
+        if (e.status == 401 || e.status == 403) {
+          clearScreen();
+          accessNotice = SiyanaAccessNotice.sessionRequired;
+        }
+        showActionError(_strings.syncSuspended, forSync: forSync);
       });
     } catch (_) {
       if (mounted) {
-        setState(
-          () => message = 'Action impossible. Données locales conservées.',
-        );
+        setState(() {
+          showActionError(_strings.actionError, forSync: forSync);
+        });
       }
     } finally {
       if (mounted) {
-        setState(() => busy = false);
+        setState(() {
+          busy = false;
+          refreshing = false;
+        });
         if (syncAfterAction) requestSync();
       }
+    }
+  }
+
+  void showActionError(String error, {required bool forSync}) {
+    message = error;
+    messageIsError = true;
+    if (session == null) {
+      accessNotice ??= SiyanaAccessNotice.error;
+    } else if (forSync) {
+      refreshFailed = true;
+      syncError = error;
     }
   }
 
@@ -412,7 +493,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     if (busy) {
       syncAfterAction = true;
     } else {
-      unawaited(action(sync));
+      unawaited(action(sync, forSync: true));
     }
   }
 
@@ -421,6 +502,13 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     store = null;
     if (previous != null) unawaited(previous.close());
     dirty = false;
+    reportOpen = false;
+    signOutOpen = false;
+    savedLocally = false;
+    refreshFailed = false;
+    syncError = null;
+    lastSyncedAt = null;
+    tab = 0;
     session = null;
     account = null;
     reports = [];
@@ -431,18 +519,20 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   Future<void> save() async {
     final order = selected;
     if (order == null || account == null) return;
+    final text = narrative.text;
     await store!.saveDraft(
       reportId: order.id,
       workOrderId: order.id,
       baseVersion: order.version,
-      narrative: narrative.text,
+      narrative: text,
     );
     final rows = await store!.reports();
     if (mounted) {
       setState(() {
         reports = rows;
-        dirty = false;
-        message = 'Brouillon enregistré · en attente';
+        dirty = narrative.text != text;
+        savedLocally = !dirty;
+        message = dirty ? _strings.unsaved : _strings.saved;
       });
     }
   }
@@ -468,10 +558,15 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     final preferred = selection(updated.workOrders, selected?.id);
     setState(() {
       account = updated;
+      if (preferred?.id != selected?.id) {
+        reportOpen = false;
+        savedLocally = false;
+      }
       selectOrder(preferred);
-      message = reports.any((row) => row['state'] == 'blocked')
-          ? 'Certains rapports sont à vérifier.'
-          : 'Synchronisation terminée.';
+      refreshFailed = false;
+      syncError = null;
+      lastSyncedAt = DateTime.now();
+      message = '';
     });
   }
 
@@ -502,118 +597,259 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final row = reportFor(selected);
-    final status = switch (row?['state']) {
-      'sent' => 'Synchronisé',
-      'frozen' => 'En attente de confirmation',
-      'blocked' => 'À vérifier',
-      'draft' => 'En attente',
-      _ => 'Nouveau',
-    };
-    final editable = !busy && (row == null || row['state'] == 'draft');
-    return Scaffold(
-      appBar: AppBar(title: const Text('Siyana · Pilote G2')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Semantics(liveRegion: true, child: Text(message)),
-          if (busy) const LinearProgressIndicator(),
-          const SizedBox(height: 12),
-          if (session == null) ...[
-            TextField(
-              controller: email,
-              enabled: !busy && auth != null,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'E-mail'),
-            ),
-            TextField(
-              controller: password,
-              enabled: !busy && auth != null,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Mot de passe'),
-            ),
-            FilledButton(
-              onPressed: busy || auth == null
-                  ? null
-                  : () => action(() async {
-                      session = await auth!.login(email.text, password.text);
-                      if (!mounted) return;
-                      password.clear();
-                      await openAccount(allowCache: false);
-                    }),
-              child: const Text('Se connecter'),
-            ),
-          ] else ...[
-            if (selected != null) ...[
-              DropdownButton<PilotWorkOrder>(
-                isExpanded: true,
-                value: selected,
-                items: account!.workOrders
-                    .map(
-                      (order) => DropdownMenuItem(
-                        value: order,
-                        child: Text(
-                          order.equipmentName,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: busy || dirty
-                    ? null
-                    : (order) => setState(() => selectOrder(order)),
-              ),
-              Text('Rapport : $status'),
-              TextField(
-                controller: narrative,
-                onChanged: (text) => setState(() {
-                  dirty = text != (row?['narrative'] ?? '');
-                  message = dirty
-                      ? ReportLocalizations.of(context).unsaved
-                      : status;
-                }),
-                enabled: editable,
-                maxLines: 5,
-                maxLength: ReportStore.maxNarrativeLength,
-                decoration: InputDecoration(
-                  labelText: ReportLocalizations.of(context).narrative,
-                ),
-              ),
-              FilledButton(
-                onPressed: editable ? () => action(save) : null,
-                child: Text(ReportLocalizations.of(context).save),
-              ),
-            ] else
-              const Text('Aucun ordre disponible.'),
-            OutlinedButton(
-              onPressed: busy || dirty
-                  ? null
-                  : () {
-                      if (kDebugMode) api!.allowManualRetry();
-                      unawaited(action(sync));
-                    },
-              child: const Text('Synchroniser'),
-            ),
-            if (reports.any((report) => report['state'] != 'sent'))
-              Text(ReportLocalizations.of(context).unsentWarning),
+  Future<void> signIn() => action(() async {
+    final MobileSession loggedIn;
+    try {
+      loggedIn = await auth!.login(email.text, password.text);
+    } on AuthFailure catch (failure) {
+      if (!failure.unauthorized) rethrow;
+      if (mounted) {
+        setState(() {
+          accessNotice = SiyanaAccessNotice.credentials;
+          message = failure.message;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    password.clear();
+    setState(() {
+      session = loggedIn;
+      message = '';
+    });
+    await openAccount(allowCache: false);
+  });
+
+  Future<void> signOut() => action(() async {
+    await auth!.logout();
+    if (!mounted) return;
+    setState(() {
+      clearScreen();
+      message = _strings.signedOut;
+    });
+  });
+
+  void manualSync() {
+    if (busy || dirty || session == null) return;
+    if (kDebugMode) api!.allowManualRetry();
+    unawaited(action(sync, forSync: true));
+  }
+
+  void openReport(PilotWorkOrder order) {
+    setState(() {
+      selectOrder(order);
+      reportOpen = true;
+      savedLocally = false;
+      message = '';
+      messageIsError = false;
+    });
+  }
+
+  Future<void> closeReport({int destination = 0}) async {
+    if (busy) return;
+    if (dirty) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(_strings.leaveReport),
+          content: Text(_strings.lastDraftKept),
+          actions: [
             TextButton(
-              onPressed: busy || dirty
-                  ? null
-                  : () => action(() async {
-                      await auth!.logout();
-                      if (mounted) {
-                        setState(() {
-                          clearScreen();
-                          message = ReportLocalizations.of(context).signedOut;
-                        });
-                      }
-                    }),
-              child: Text(ReportLocalizations.of(context).signOut),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(_strings.continueEditing),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(_strings.leaveWithoutSaving),
             ),
           ],
-        ],
+        ),
+      );
+      if (!mounted || discard != true || busy) return;
+    }
+    setState(() {
+      if (dirty) selectOrder(selected);
+      dirty = false;
+      reportOpen = false;
+      savedLocally = false;
+      tab = destination;
+    });
+  }
+
+  Widget buildReport(BuildContext context, PilotWorkOrder order) {
+    final strings = ReportLocalizations.of(context);
+    final row = reportFor(order);
+    final state = row?['state'] as String?;
+    final (label, tone) = switch (state) {
+      'sent' => (strings.reportSynced, SiyanaTone.success),
+      'frozen' => (strings.reportFrozen, SiyanaTone.warning),
+      'blocked' => (strings.reportBlocked, SiyanaTone.error),
+      'draft' => (strings.reportDraft, SiyanaTone.neutral),
+      _ => (strings.reportNew, SiyanaTone.neutral),
+    };
+    final sent = state == 'sent';
+    final editable = !busy && (row == null || state == 'draft');
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) closeReport();
+      },
+      child: sent || savedLocally
+          ? SiyanaReportConfirmation(
+              orderLabel: order.equipmentName,
+              narrative: narrative.text,
+              sent: sent,
+              state: state ?? 'draft',
+              isOnline: hasLink,
+              onBack: closeReport,
+              onAction: sent ? closeReport : () => closeReport(destination: 1),
+            )
+          : SiyanaReport(
+              orderLabel: order.equipmentName,
+              narrative: narrative,
+              fieldLabel: strings.narrative,
+              status: label,
+              tone: messageIsError ? SiyanaTone.error : tone,
+              isOnline: hasLink,
+              busy: busy,
+              editable: editable,
+              message: message,
+              onBack: closeReport,
+              onChanged: (text) => setState(() {
+                dirty = text != (row?['narrative'] ?? '');
+                message = dirty ? strings.unsaved : '';
+                messageIsError = false;
+              }),
+              actionLabel: strings.save,
+              onAction: editable && narrative.text.trim().isNotEmpty
+                  ? () => action(save)
+                  : null,
+            ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = ReportLocalizations.of(context);
+    final active = session;
+    if (active == null) {
+      return SiyanaSignIn(
+        email: email,
+        password: password,
+        busy: busy,
+        message: message,
+        notice: accessNotice,
+        onSignIn: busy || auth == null ? null : signIn,
+      );
+    }
+
+    final order = selected;
+    if (reportOpen && order != null) return buildReport(context, order);
+
+    final orders = account?.workOrders ?? const <PilotWorkOrder>[];
+    final pending = reports.where((report) => report['state'] != 'sent').length;
+    final offline = hasLink == false;
+    final available = !busy && !dirty;
+    if (signOutOpen) {
+      void cancelSignOut() => setState(() => signOutOpen = false);
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !busy) cancelSignOut();
+        },
+        child: SiyanaSignOutConfirmation(
+          email: active.email,
+          unsentReports: pending,
+          isOnline: hasLink,
+          onCancel: busy ? null : cancelSignOut,
+          onConfirm: available ? signOut : null,
+          busy: busy,
+          message: messageIsError ? message : null,
+        ),
+      );
+    }
+    final hasUnsent = reports.any(
+      (row) => row['state'] == 'draft' || row['state'] == 'frozen',
+    );
+    final syncStatus = switch ((refreshing, offline, refreshFailed)) {
+      (true, _, _) => SiyanaSyncStatus.syncing,
+      (_, true, _) => SiyanaSyncStatus.offline,
+      (_, _, true) => SiyanaSyncStatus.failed,
+      _ when lastSyncedAt != null && !hasUnsent => SiyanaSyncStatus.synced,
+      _ => SiyanaSyncStatus.ready,
+    };
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: IndexedStack(
+          index: tab,
+          children: [
+            SiyanaWorkOrders(
+              orders: orders,
+              message: refreshFailed
+                  ? (syncError ?? '')
+                  : messageIsError
+                  ? message
+                  : '',
+              busy: busy,
+              offline: offline,
+              isOnline: hasLink,
+              lastSyncedAt: lastSyncedAt,
+              hasAccount: account != null,
+              refreshFailed: refreshFailed,
+              onSelect: available ? openReport : null,
+              onRetry: available ? manualSync : null,
+              reportStates: {
+                for (final report in reports)
+                  report['work_order_id'] as String: report['state'] as String,
+              },
+            ),
+            SiyanaSync(
+              reports: reports,
+              status: syncStatus,
+              onSync: available ? manualSync : null,
+              message: syncError,
+              lastSyncedAt: lastSyncedAt,
+              isOnline: hasLink,
+              workOrderNames: {
+                for (final order in orders) order.id: order.equipmentName,
+              },
+            ),
+            SiyanaAccount(
+              email: active.email,
+              orderCount: account == null ? null : orders.length,
+              isOnline: hasLink,
+              unsentReports: pending,
+              onSignOut: available
+                  ? () => setState(() => signOutOpen = true)
+                  : null,
+              onViewSync: () => setState(() => tab = 1),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: SiyanaColors.border)),
+        ),
+        child: NavigationBar(
+          selectedIndex: tab,
+          onDestinationSelected: (index) => setState(() => tab = index),
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.assignment_turned_in_outlined),
+              label: strings.tourTab,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.sync),
+              label: strings.syncTab,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.person_outline),
+              label: strings.accountTab,
+            ),
+          ],
+        ),
       ),
     );
   }

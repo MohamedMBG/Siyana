@@ -11,7 +11,6 @@ class ReportLocalizations {
   static ReportLocalizations of(BuildContext context) =>
       Localizations.of<ReportLocalizations>(context, ReportLocalizations)!;
 
-  String get title => 'Siyana · Rapport hors ligne';
   String get demo => 'Démonstration G2 · données fictives';
   String get narrative => 'Intervention réalisée';
   String get save => 'Enregistrer hors ligne';
@@ -26,9 +25,206 @@ class ReportLocalizations {
   String get saved => 'Brouillon enregistré · en attente';
   String get saveError => 'Enregistrement impossible.';
   String get signOut => 'Se déconnecter';
-  String get unsentWarning =>
-      'Des rapports restent à transmettre. Ils seront conservés sur cet appareil après la déconnexion.';
   String get signedOut => 'Déconnecté. Brouillons conservés.';
+
+  String get loadingAction => 'Chargement';
+  String get signingIn => 'Chargement…';
+  String get configureOrigin => 'Configurer SIYANA_API_ORIGIN pour le pilote.';
+  String get startupError => 'Démarrage impossible.';
+  String get connectionRequiredForOrders =>
+      'Connexion requise pour charger les ordres.';
+  String get ordersRefreshError => 'Impossible d’actualiser les ordres.';
+  String get sessionRejected => 'Session refusée.';
+  String get syncSuspended =>
+      'Synchronisation suspendue. Brouillons conservés.';
+  String get actionError => 'Action impossible. Données locales conservées.';
+  String get pilotDemo => 'Pilote G2 · données fictives uniquement.';
+
+  String get signInTitle => 'Connexion';
+  String get signIn => 'Se connecter';
+  String get signInIntro => 'Accédez à vos interventions de maintenance.';
+  String get identifier => 'Identifiant';
+  String get emailAddress => 'Adresse e-mail';
+  String get password => 'Mot de passe';
+  String get showPassword => 'Afficher le mot de passe';
+  String get hidePassword => 'Masquer le mot de passe';
+  String get signInError => 'Connexion impossible';
+  String get checkCredentials => 'Vérifiez vos identifiants et réessayez.';
+  String get firstSignIn => 'Première connexion en ligne';
+  String get firstSignInDetail =>
+      'Une connexion Internet permet de valider votre accès et de préparer la tournée.';
+  String get renewSession => 'Session à renouveler';
+  String get signInAgain => 'Se reconnecter';
+  String get connectionRequired => 'Connexion requise';
+  String get onlineAccessDetail =>
+      'Connectez-vous à Internet pour rétablir les droits et envoyer votre travail.';
+  String get draftsKept => 'Brouillons conservés';
+  String get accessSuspendedDetail =>
+      'Les saisies de ce compte restent isolées sur l’appareil. Leur envoi est suspendu.';
+
+  String get tourTab => 'Tournée';
+  String get syncTab => 'Synchro';
+  String get accountTab => 'Compte';
+  String get online => 'En ligne';
+  String get offline => 'Hors ligne';
+  String get ordersTitle => 'Mes interventions';
+  String get ordersAvailableOffline => 'Tournée disponible hors ligne';
+  String get connectionUnavailable => 'Connexion indisponible';
+  String get ordersSynced => 'Tournée synchronisée';
+  String get ordersRefreshFailed => 'Actualisation impossible';
+  String get ordersCacheAvailable =>
+      'Les données téléchargées restent disponibles.';
+  String get orderFilterAll => 'Toutes';
+  String get orderFilterPending => 'À traiter';
+  String get orderFilterSent => 'Synchronisées';
+  String get ordersRefreshing => 'Actualisation de la tournée';
+  String get ordersRefreshingDetail =>
+      'Récupération des ordres de travail assignés';
+  String get ordersRefreshingSemantics =>
+      'Actualisation de la tournée en cours';
+  String get noOrders => 'Aucun OT téléchargé';
+  String get noFilteredOrders => 'Aucune intervention dans cette vue';
+  String get connectToLoadOrders =>
+      'Connectez-vous pour récupérer les ordres de travail assignés.';
+  String get syncToLoadOrders =>
+      'Synchronisez pour récupérer les ordres de travail assignés.';
+  String interventions(int count) =>
+      '$count ${count == 1 ? 'intervention' : 'interventions'}';
+  String get orderReportNeeded => 'Rapport à rédiger';
+  String get orderReportPending => 'Brouillon · à synchroniser';
+  String get orderReportBlocked => 'Rapport à vérifier';
+
+  String get sync => 'Synchroniser';
+  String get syncTitle => 'Synchronisation';
+  String get syncSubtitle => 'Rapports et opérations';
+  String get noConnection => 'Pas de connexion';
+  String get queueKept => 'Les envois sont conservés sur cet appareil.';
+  String get syncReady => 'Prêt pour la synchronisation';
+  String get refreshReady => 'Vous pouvez actualiser votre tournée.';
+  String get uploadReady => 'Les rapports en attente peuvent être envoyés.';
+  String get syncing => 'Synchronisation en cours';
+  String get syncReadOnly => 'Vous pouvez continuer à consulter vos ordres.';
+  String get syncCompleted => 'Synchronisation terminée';
+  String get syncBlocked => 'Certains rapports sont à vérifier.';
+  String get syncUpToDate => 'Votre tournée est à jour.';
+  String get syncFailed => 'Échec de la synchronisation';
+  String get syncFailedDetail =>
+      'Les données locales sont conservées. Vérifiez le réseau puis réessayez.';
+  String get latestSync => 'Dernière synchronisation';
+  String get latestSuccess => 'Dernière réussite';
+  String get noSyncThisSession => 'Aucune dans cette session';
+  String get emptyQueue => 'Aucun rapport enregistré sur cet appareil.';
+  String get retrySync => 'Réessayer la synchronisation';
+  String get awaiting => 'En attente';
+  String get acknowledged => 'Accusé de réception reçu';
+  String get sendBlocked => 'Envoi bloqué · saisie conservée';
+  String get draftRecorded => 'Brouillon enregistré';
+  String get reportRecorded => 'Rapport enregistré';
+  String get pendingUpload => 'À synchroniser';
+  String get reportSynced => 'Synchronisé';
+  String get reportFrozen => 'En attente de confirmation';
+  String get reportBlocked => 'À vérifier';
+  String get reportDraft => 'Brouillon local';
+  String get reportNew => 'Nouveau rapport';
+  String queueSummary(int pending, int blocked) =>
+      '$pending en attente · $blocked à vérifier';
+  String reportForOrder(String? orderName) =>
+      orderName == null ? 'Rapport' : 'Rapport · $orderName';
+
+  String get accountSubtitle => 'Accès et données locales';
+  String get activeSession => 'Session active';
+  String get thisDevice => 'Cet appareil';
+  String get downloadedData => 'Données téléchargées';
+  String get waitingForDownload => 'En attente du téléchargement';
+  String get pendingUploads => 'Envois en attente';
+  String get keepDrafts => 'Conserver les brouillons sur cet appareil';
+  String downloadedOrderCount(int count) =>
+      '$count ${count == 1 ? 'ordre' : 'ordres'}';
+  String unsentReports(int count) => count == 1
+      ? '1 rapport non synchronisé'
+      : '$count rapports non synchronisés';
+  String get back => 'Retour';
+  String get signOutTitle => 'Se déconnecter ?';
+  String get signingOut => 'Déconnexion';
+  String get operationsPending => 'Des opérations sont en attente';
+  String retainedReports(int count) => count == 1
+      ? '1 rapport est conservé dans l’espace de ce compte sur cet appareil.'
+      : '$count rapports sont conservés dans l’espace de ce compte sur cet appareil.';
+  String get accountOnly => 'Accès réservé au compte';
+  String get draftsAfterSignIn =>
+      'Les brouillons seront accessibles après une nouvelle connexion avec ce compte.';
+  String get staySignedIn => 'Rester connecté';
+  String get keepDraftsAndSignOut => 'Conserver les brouillons et quitter';
+
+  String get reportTitle => 'Rapport d’intervention';
+  String get backToTour => 'Retour à la tournée';
+  String get viewPendingUploads => 'Voir les envois en attente';
+  String get sentReportTitle => 'Rapport synchronisé';
+  String get receivedReport => 'Rapport reçu';
+  String get receivedReportDetail =>
+      'Le serveur a confirmé la réception du rapport.';
+  String get savedLocally => 'Terminé localement';
+  String get savedLocallyDetail => 'Rapport enregistré sur cet appareil.';
+  String get uploadPending => 'Transmission en attente';
+  String get reportKept => 'Le rapport reste disponible sur cet appareil.';
+  String get savedAwaitingSync =>
+      'Le rapport sera envoyé à la prochaine synchronisation.';
+  String get leaveReport => 'Quitter le rapport ?';
+  String get lastDraftKept => 'Le dernier brouillon enregistré sera conservé.';
+  String get continueEditing => 'Continuer la saisie';
+  String get leaveWithoutSaving => 'Quitter sans enregistrer';
+
+  String get today => 'Aujourd’hui';
+
+  String latestSyncAt(DateTime date, DateTime now) {
+    final timeLabel = 'à ${time(date)}';
+    final value = _isSameDay(date, now)
+        ? timeLabel
+        : 'le ${day(date).toLowerCase()} $timeLabel';
+    return '$latestSync $value.';
+  }
+
+  String latestTourAt(DateTime date) =>
+      'Dernière tournée téléchargée · ${time(date)}';
+
+  String syncTime(DateTime date, DateTime now) =>
+      '${_isSameDay(date, now) ? today : day(date)} · ${time(date)}';
+
+  String time(DateTime date) =>
+      '${_twoDigits(date.hour)}\u00a0h\u00a0${_twoDigits(date.minute)}';
+
+  String day(DateTime date) =>
+      '${_weekdays[date.weekday - 1]} ${date.day} ${_months[date.month - 1]}';
+
+  bool _isSameDay(DateTime date, DateTime now) =>
+      date.year == now.year && date.month == now.month && date.day == now.day;
+
+  String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+  static const _weekdays = [
+    'Lundi',
+    'Mardi',
+    'Mercredi',
+    'Jeudi',
+    'Vendredi',
+    'Samedi',
+    'Dimanche',
+  ];
+
+  static const _months = [
+    'janvier',
+    'février',
+    'mars',
+    'avril',
+    'mai',
+    'juin',
+    'juillet',
+    'août',
+    'septembre',
+    'octobre',
+    'novembre',
+    'décembre',
+  ];
 }
 
 class _ReportLocalizationsDelegate
