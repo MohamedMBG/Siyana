@@ -1,0 +1,24 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #17332b;
+  background: #f5f8f6;
+}
+
+body {
+  margin: 0;
+}
+
+header, main {
+  padding: 1rem max(1.25rem, calc((100% - 64rem) / 2));
+}
+
+header {
+  background: #17332b;
+  color: #fff;
+  font-weight: 700;
+}
+
+main p {
+  max-width: 60ch;
+  line-height: 1.5;
+}

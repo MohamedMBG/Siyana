@@ -25,10 +25,10 @@
 
 | Exigence | Priorité | Sprint | Scénarios (porte) | Test automatisé | Résultat |
 |---|---|---|---|---|---|
-| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | À écrire | Non exécuté |
+| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | `SessionIntegrationTest` (connexion, renouvellement, réponse de renouvellement perdue, renouvellements concurrents, session échue, déconnexion idempotente et compte désactivé côté API) · [Session Android, reprise de la déconnexion et conservation de la file SQLite](../mobile/test/auth_client_test.dart) | Scénarios G5 non exécutés |
 | SOC-02 | P0 | 3 | R03 (G3), R32 (G5) | À écrire | Non exécuté |
 | SOC-03 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
-| SOC-04 | P0 | 2 | R39 (G6) | `SOC04_appliesInitialMigrationOnEmptyPostgreSqlAndRestarts`. Erreurs de validation à couvrir avec les endpoints. | Test réussi en local le 12 décembre 2026. R39 à exécuter à G6. |
+| SOC-04 | P0 | 2 | R39 (G6) | `SOC04_appliesInitialMigrationOnEmptyPostgreSqlAndRestarts`, `SOC01_SOC04_NFRSEC02_enforceSessionLifecycleAndLoginLimits` (requête de connexion invalide, type de contenu refusé, méthode refusée et erreur interne : réponses structurées avec code stable, sans identifiants ni trace dans le corps). | Démarrage et redémarrage vérifiés en local le 12 décembre 2026. R39 à exécuter à G6. |
 | SOC-05 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
 | SOC-06 | P1 | 5 | R31 (G5) | À écrire | Non exécuté |
 | SOC-07 | P0 | 3 | R31 (G5) | À écrire | Non exécuté |
@@ -58,9 +58,9 @@
 | STK-06 | P0 | 4 | R36 (G4) | À écrire | Non exécuté |
 | MOB-01 | P0 | 3 | R02 (G3) | À écrire | Non exécuté |
 | MOB-02 | P0 | 3 | R26 (G3) | À écrire | Non exécuté |
-| MOB-03 | P0 | 2 | R04 (G2 (tranche), G5) | À écrire | Non exécuté |
+| MOB-03 | P0 | 2 | [R04](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 (tranche), G5) | [Restitution exacte du texte, migration, reprise après retour à l’ancien APK, isolation, limite de saisie et rollback SQLite](../mobile/test/widget_test.dart) · [Confirmation, reprise, changement de compte et refus d’un rapport vide dans le formulaire](../mobile/test/report_screen_test.dart) | Reprise locale R04 (tranche G2) réussie sur Android physique selon l’équipe. Relevé à joindre à [#138](https://github.com/MohamedMBG/Siyana/issues/138). La [mise à jour sans désinstallation](../mobile/README.md#mise-à-jour-de-lapk-de-démonstration-r04) reste à vérifier sur appareil. |
 | MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | À écrire | Non exécuté |
-| MOB-05 | P0 | 4 | R05 (G2 et G5), R06 (G4), R12 (G5) | À écrire | Non exécuté |
+| MOB-05 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R12 (G5) | [Reprise après perte de l’accusé, migration du pilote v2 et cache hors ligne](../mobile/test/sync_pilot_test.dart) | R05 sur Android physique à exécuter. |
 | MOB-06 | P0 | 5 | R07 (G5) | À écrire | Non exécuté |
 | MOB-07 | P0 | 5 | R18 (G5) | À écrire | Non exécuté |
 | PIL-01 | P1 | 6 | R16 (G6) | À écrire | Non exécuté |
@@ -74,26 +74,32 @@
 | PAN-03 | P1 | 5 | R16 (G6) | À écrire | Non exécuté |
 | PAN-04 | P1 | 3 | R16 (G6), R33 (G3) | À écrire | Non exécuté |
 | SYN-01 | P0 | 3 | R40 (G3) | À écrire | Non exécuté |
-| SYN-02 | P0 | 4 | R05 (G2 et G5), R06 (G4), R07 (G5) | À écrire | Non exécuté |
-| SYN-03 | P0 | 5 | R13 (G5), R14 (G5) | À écrire | Non exécuté |
+| SYN-02 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R07 (G5) | `SYN02_additiveNotesPreserveVersionTimestampsAndOriginalReceipt` couvre deux notes issues d’une même version ancienne, le rejeu HTTP, les refus d’accès, la réutilisation d’UUID, les dates et le rejet des types JSON invalides. `SYN02_migrationPreservesLegacyReceiptForRetry` vérifie le rejeu d’un reçu historique après V4. [ADR-027](decisions.md#adr-027--notes-textuelles-additives-au-jalon-g2-155). | R05 sur Android physique à exécuter. |
+| SYN-03 | P0 | 5 | [R13, R14](sync-protocol.md#cas-de-pagination-à-vérifier-r13-r14) (G5) | `SYN02_additiveNotesPreserveVersionTimestampsAndOriginalReceipt` vérifie les paramètres invalides, le filtrage par compte et l’avancement à la révision haute quand des changements invisibles suivent une page finale pleine. | R13 et R14 à exécuter. |
 | SYN-04 | P0 | 5 | R10 (G5) | À écrire | Non exécuté |
 | SYN-05 | P1 | 5 | R23 (G5) | À écrire | Non exécuté |
 | SYN-06 | P0 | 5 | R09 (G5) | À écrire | Non exécuté |
 | NFR-SEC-01 | P0 | 5 | R32 (G5) | À écrire | Non exécuté |
-| NFR-SEC-02 | P0 | 3 | R11 (G5) | À écrire | Non exécuté |
-| NFR-SEC-03 | P0 | 2 | R39 (G6) | Analyses des secrets et des dépendances backend en CI. Le test `NFRSEC03_rejects_affected_dependency` vérifie que le scanner signale l'avis synthétique et renvoie le code 1. | R39 à exécuter à G6. |
+| NFR-SEC-02 | P0 | 3 | R11 (G5) | `AccessTokensTest` et `SessionIntegrationTest` (signature, émetteur, destinataire, dates, clé de signature obligatoire et limitation des tentatives par adresse du client) | Scénario G5 non exécuté |
+| NFR-SEC-03 | P0 | 2 | R39 (G6) | Analyse des secrets et des dépendances backend, mobile et web en CI. Le test [`NFRSEC03_rejects_affected_dependency`](../.github/workflows/backend.yml) vérifie que le scanner signale les avis synthétiques Maven et Pub et renvoie le code 1. [Le job `web`](../.github/workflows/web.yml) exécute `npm audit --audit-level=info`. | R39 à exécuter à G6. |
 | NFR-PERF-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
-| NFR-OPS-01 | P0 | 6 | R39 (G6) | Démarrage Compose sur base vide vérifié par le job CI `compose` : santé `UP` et migration V1 réussie. Le test `NFROPS01_exposesOnlyHealthStatusOverHttp` limite l'exposition HTTP d'Actuator à l'état de santé (ADR-024). Données de démonstration à livrer. | Test vérifié en local le 15 décembre 2026. R39 à exécuter à G6. |
+| NFR-OPS-01 | P0 | 6 | R39 (G6) | [Le job `compose`](../.github/workflows/backend.yml) vérifie l'état de santé `UP` et la migration V1 depuis un volume neuf. Le test `NFROPS01_exposesOnlyHealthStatusOverHttp` limite l'exposition HTTP d'Actuator à l'état de santé (ADR-024). Données de démonstration à livrer. | Le 21 décembre 2026, l'API a répondu `UP` et Flyway a appliqué V1 à V4 sur un volume PostgreSQL 17.12 neuf. R39 à exécuter à G6. |
 | NFR-OPS-02 | P0 | 6 | R22 (G6) | À écrire | Non exécuté |
 | NFR-UX-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
 | NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
-| NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. Test `NFRQUAL01_...` à écrire (#139). | Portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
+| NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. `NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes` vérifie les frontières entre modules. [Le job `mobile`](../.github/workflows/mobile.yml) exige 80 % de couverture des lignes du stockage de la file d’attente. [Le job `web`](../.github/workflows/web.yml) vérifie l’installation verrouillée, les types, le lint, le test `NFRQUAL01 renders the French back-office shell` et la compilation de production. Le job `compose` vérifie le démarrage sous Docker ([#139](https://github.com/MohamedMBG/Siyana/issues/139)). | Premières portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
 
 ## 4. Compléments, prérequis et reprises de recette
 
 ### R05 — réponse perdue après validation serveur
 
-Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise avec le même identifiant d'opération doit retrouver le résultat initial et ne produire qu'un seul effet métier (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
+Le scénario R05 doit passer sur appareil réel à G2, puis être rejoué sur appareil réel à G5, comme prévu au planning (section 14.3). Après validation serveur et perte de la réponse, la reprise à l’identique doit retrouver le résultat initial. Vérifier une seule note, une seule entrée du journal et une version d’OT inchangée (MOB-05, SYN-02). Les scénarios déjà passés sont rejoués aux portes suivantes selon la section 15 du planning.
+
+En complément, suspendre le premier envoi avant son commit et attendre que la reprise identique atteigne le contrôle d’idempotence avant de libérer le premier envoi. Les deux réponses doivent contenir le même accusé. Vérifier un seul effet métier et un seul événement dans le journal. L’entrée porte le `observedAt` de l’enregistrement local et le `receivedAt` de l’enregistrement serveur initial. Un nouvel envoi avec le même identifiant mais un texte ou une date modifiés et valides doit recevoir `409 OPERATION_ID_REUSED` sans ajouter d’entrée.
+
+### R06 et R07 — rejet d’une commande et poursuite de la file
+
+En complément de R06, provoquer un `400` pour une note et vérifier après redémarrage que son brouillon est disponible, que la commande reste exclue des envois et que l’envoi indépendant d’un autre OT aboutit. Pour les futures commandes structurées, vérifier que les dépendantes d’une commande rejetée sont suspendues. Pour R07 à G5, vérifier qu’une modification structurée sur une version périmée reçoit `409` avec le code `VERSION_CONFLICT` et la version actuelle `currentVersion`, et que le mobile conserve la copie locale. Au jalon G2, vérifier que deux notes valides et autorisées, avec des identifiants distincts et la même version ancienne, sont ajoutées à l’OT sans changer sa version.
 
 ### R21 — détection, score ancien et échec du job (IA-02, G6)
 
