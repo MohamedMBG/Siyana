@@ -75,3 +75,28 @@ jobs:
           echo 'NFRSEC03_rejects_affected_dependency passed'
 
           scan_dependencies
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Generate disposable database password and session key
+        run: |
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "SIYANA_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          key="$(openssl rand -base64 32)"
+          echo "::add-mask::$key"
+          echo "SIYANA_AUTH_SIGNING_KEY=$key" >> "$GITHUB_ENV"
+      - name: Start backend and fresh PostgreSQL
+        run: docker compose up --build --wait --wait-timeout 120
+      - name: Verify HTTP health and Flyway migration
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8080/actuator/health | jq -e '.status == "UP"'
+          test "$(docker compose exec -T db psql -U siyana -d siyana -tA -c "SELECT success FROM public.flyway_schema_history WHERE version = '1'")" = t
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Remove disposable project
+        if: always()
+        run: docker compose down --volumes
