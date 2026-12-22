@@ -187,8 +187,8 @@ class ReportLocalizations {
     return '$latestSync $value.';
   }
 
-  String latestTourAt(DateTime date) =>
-      'Dernière tournée téléchargée · ${time(date)}';
+  String latestTourAt(DateTime date, DateTime now) =>
+      'Dernière tournée téléchargée · ${syncTime(date, now)}';
 
   String syncTime(DateTime date, DateTime now) =>
       '${_isSameDay(date, now) ? today : day(date)} · ${time(date)}';

@@ -151,6 +151,35 @@ void main() {
     },
   );
 
+  testWidgets('MOB05_failed_refresh_dates_a_tour_from_an_earlier_day', (
+    tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      _surface(
+        SiyanaWorkOrders(
+          orders: const [_press],
+          message: '',
+          busy: false,
+          offline: false,
+          isOnline: true,
+          hasAccount: true,
+          refreshFailed: true,
+          lastSyncedAt: DateTime(2025, 11, 28, 8, 12),
+          onSelect: (_) {},
+          onRetry: () {},
+        ),
+      ),
+    );
+
+    expect(
+      find.text(
+        'Dernière tournée téléchargée · Vendredi 28 novembre · 08\u00a0h\u00a012',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('confirms a synchronized round only from real state', (
     tester,
   ) async {

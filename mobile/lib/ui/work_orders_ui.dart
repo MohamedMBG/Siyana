@@ -177,7 +177,7 @@ class _SiyanaWorkOrdersState extends State<SiyanaWorkOrders> {
           if (widget.hasAccount && lastSync != null) ...[
             const SizedBox(height: 22),
             Text(
-              strings.latestTourAt(lastSync),
+              strings.latestTourAt(lastSync, now),
               style: const TextStyle(
                 color: SiyanaColors.muted,
                 fontSize: 13,
