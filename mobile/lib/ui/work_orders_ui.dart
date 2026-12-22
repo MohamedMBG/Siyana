@@ -16,6 +16,7 @@ class SiyanaWorkOrders extends StatefulWidget {
     required this.onSelect,
     required this.onRetry,
     this.refreshFailed = false,
+    this.syncedThisSession = false,
     this.isOnline,
     this.lastSyncedAt,
     this.reportStates = const {},
@@ -27,6 +28,7 @@ class SiyanaWorkOrders extends StatefulWidget {
   final bool offline;
   final bool hasAccount;
   final bool refreshFailed;
+  final bool syncedThisSession;
   final bool? isOnline;
   final DateTime? lastSyncedAt;
   final ValueChanged<PilotWorkOrder>? onSelect;
@@ -74,6 +76,7 @@ class _SiyanaWorkOrdersState extends State<SiyanaWorkOrders> {
     final lastSync = widget.lastSyncedAt?.toLocal();
     final now = DateTime.now();
     final synced =
+        widget.syncedThisSession &&
         lastSync != null &&
         widget.isOnline == true &&
         !widget.offline &&

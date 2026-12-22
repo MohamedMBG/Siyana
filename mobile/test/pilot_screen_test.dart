@@ -78,6 +78,26 @@ void main() {
     expect(find.text(timestamp).hitTestable(), findsOneWidget);
   });
 
+  testWidgets('MOB03_stored_sync_date_is_not_up_to_date_until_a_sync_runs', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    await _signIn(tester, storedSync: DateTime.utc(2026, 12, 20, 8, 12));
+    final tourSynced = find.text(strings.ordersSynced);
+    final syncCompleted = find.text(strings.syncCompleted);
+    final upToDate = find.text(strings.syncUpToDate);
+    expect(tourSynced, findsNothing);
+    await _tap(tester, find.text('Synchro'));
+    expect(syncCompleted, findsNothing);
+    expect(upToDate, findsNothing);
+
+    await _tap(tester, find.text(strings.sync));
+    expect(syncCompleted.hitTestable(), findsOneWidget);
+    expect(upToDate.hitTestable(), findsOneWidget);
+    await _tap(tester, find.text('Tournée'));
+    expect(tourSynced.hitTestable(), findsOneWidget);
+  });
+
   for (final failure in _ReadFailure.values) {
     testWidgets('NFRUX01_post_login_${failure.name}_error_is_visible_on_tour', (
       tester,
@@ -316,6 +336,7 @@ Future<_Api> _signIn(
   List<PilotWorkOrder> orders = const [_order],
   List<Map<String, Object?>> reports = const [],
   DateTime? cachedSync,
+  DateTime? storedSync,
   bool bootstrapUnavailable = false,
   bool failSave = false,
   _ReadFailure? readFailure,
@@ -341,7 +362,13 @@ Future<_Api> _signIn(
   final api = _Api(orders)
     ..unavailable = cachedSync != null || bootstrapUnavailable;
   final index = _Index(
-    _Store(orders, [...reports], cachedSync, failSave, readFailure),
+    _Store(
+      orders,
+      [...reports],
+      cachedSync ?? storedSync,
+      failSave,
+      readFailure,
+    ),
     failOpen: storeUnavailable,
   );
   final auth = _Auth(restoreOffline: cachedSync != null);
@@ -408,6 +435,14 @@ class _Api extends Fake implements PilotApi {
       failedRequests++;
       throw const PilotFailure(503);
     }
+    if (path == '/api/v1/sync/changes') {
+      return {
+        'protocolVersion': 0,
+        'changes': <Map<String, dynamic>>[],
+        'nextCursor': 0,
+        'hasMore': false,
+      };
+    }
     expect(path, '/api/v1/sync/bootstrap');
     return {
       'accountId': _accountId,
@@ -466,9 +501,31 @@ class _Store extends Fake implements ReportStore {
 
   final List<PilotWorkOrder> orders;
   final List<Map<String, Object?>> rows;
-  final DateTime? cachedSync;
+  DateTime? cachedSync;
   final bool failSave;
   final _ReadFailure? readFailure;
+
+  @override
+  String get accountId => _accountId;
+
+  @override
+  Future<int> cursor(String account) async => 0;
+
+  @override
+  Future<String> deviceId() async => 'fictional-device';
+
+  @override
+  Future<List<Map<String, Object?>>> pending() async => [];
+
+  @override
+  Future<void> applyPage(
+    String account,
+    int nextCursor,
+    List<Map<String, dynamic>> changes, {
+    DateTime? syncedAt,
+  }) async {
+    cachedSync = syncedAt ?? cachedSync;
+  }
 
   @override
   Future<void> cacheAccount(

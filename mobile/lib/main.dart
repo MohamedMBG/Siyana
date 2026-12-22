@@ -290,6 +290,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   bool messageIsError = false;
   bool refreshing = false;
   bool refreshFailed = false;
+  // The stored sync date may predate this session; only a sync run now
+  // shows the tour as up to date.
+  bool syncedThisSession = false;
   String? syncError;
   bool reportOpen = false;
   bool signOutOpen = false;
@@ -522,6 +525,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     signOutOpen = false;
     savedLocally = false;
     refreshFailed = false;
+    syncedThisSession = false;
     syncError = null;
     tab = 0;
     session = null;
@@ -579,6 +583,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       }
       selectOrder(preferred);
       refreshFailed = false;
+      syncedThisSession = true;
       syncError = null;
     });
   }
@@ -794,7 +799,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       (true, _, _) => SiyanaSyncStatus.syncing,
       (_, true, _) => SiyanaSyncStatus.offline,
       (_, _, true) => SiyanaSyncStatus.failed,
-      _ when lastSyncedAt != null && !hasUnsent => SiyanaSyncStatus.synced,
+      _ when syncedThisSession && lastSyncedAt != null && !hasUnsent =>
+        SiyanaSyncStatus.synced,
       _ => SiyanaSyncStatus.ready,
     };
     final showingReport = reportOpen && order != null;
@@ -812,6 +818,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
                 offline: offline,
                 isOnline: hasLink,
                 lastSyncedAt: lastSyncedAt,
+                syncedThisSession: syncedThisSession,
                 hasAccount: account != null,
                 refreshFailed: refreshFailed,
                 onSelect: available ? openReport : null,

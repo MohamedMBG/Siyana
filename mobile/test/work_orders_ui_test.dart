@@ -186,6 +186,7 @@ void main() {
     _phone(tester);
     Future<void> show({
       bool online = true,
+      bool syncedThisSession = true,
       DateTime? lastSync,
       Map<String, String> states = const {'order-a': 'sent'},
     }) => tester.pumpWidget(
@@ -198,6 +199,7 @@ void main() {
           isOnline: online,
           hasAccount: true,
           lastSyncedAt: lastSync,
+          syncedThisSession: syncedThisSession,
           onSelect: (_) {},
           onRetry: () {},
           reportStates: states,
@@ -216,6 +218,8 @@ void main() {
     );
 
     await show();
+    expect(find.text('Tournée synchronisée'), findsNothing);
+    await show(lastSync: synced, syncedThisSession: false);
     expect(find.text('Tournée synchronisée'), findsNothing);
     await show(
       lastSync: synced,
