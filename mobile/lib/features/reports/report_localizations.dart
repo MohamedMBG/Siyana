@@ -34,6 +34,7 @@ class ReportLocalizations {
   String get connectionRequiredForOrders =>
       'Connexion requise pour charger les ordres.';
   String get ordersRefreshError => 'Impossible d’actualiser les ordres.';
+  String get localReadError => 'Impossible de lire les données locales.';
   String get sessionRejected => 'Session refusée.';
   String get syncSuspended =>
       'Synchronisation suspendue. Brouillons conservés.';

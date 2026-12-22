@@ -387,7 +387,6 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     final active = session;
     if (active == null) return false;
     var online = false;
-    PilotAccount? result;
     try {
       store = await SyncPilot.bootstrap(index!, api!, active.email);
       online = true;
@@ -405,10 +404,19 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       if (allowCache) store = await index!.forEmail(active.email);
     }
     if (!mounted) return false;
-    result = await store?.cachedAccount();
-    final assigned = result?.workOrders ?? [];
-    final rows = await store?.reports();
+    final PilotAccount? result;
+    final List<Map<String, Object?>>? rows;
+    try {
+      result = await store?.cachedAccount();
+      rows = await store?.reports();
+    } catch (_) {
+      if (mounted) {
+        setState(() => showActionError(_strings.localReadError, forSync: true));
+      }
+      return false;
+    }
     if (!mounted) return false;
+    final assigned = result?.workOrders ?? [];
     setState(() {
       account = result;
       reports = rows;

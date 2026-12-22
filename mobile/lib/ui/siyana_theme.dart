@@ -322,6 +322,11 @@ class SiyanaCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
   });
 
+  static const shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(16)),
+    side: BorderSide(color: SiyanaColors.border),
+  );
+
   final Widget child;
   final EdgeInsetsGeometry padding;
 
@@ -329,10 +334,7 @@ class SiyanaCard extends StatelessWidget {
   Widget build(BuildContext context) => Material(
     color: SiyanaColors.surface,
     clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: const BorderSide(color: SiyanaColors.border),
-    ),
+    shape: shape,
     child: Padding(padding: padding, child: child),
   );
 }

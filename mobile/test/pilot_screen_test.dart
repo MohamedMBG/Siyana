@@ -9,6 +9,7 @@ import 'package:siyana_mobile/features/reports/report_localizations.dart';
 import 'package:siyana_mobile/features/reports/report_store.dart';
 import 'package:siyana_mobile/features/sync/pilot_api.dart';
 import 'package:siyana_mobile/main.dart';
+import 'package:siyana_mobile/ui/session_ui.dart';
 import 'package:siyana_mobile/ui/siyana_theme.dart';
 import 'package:siyana_mobile/ui/work_orders_ui.dart';
 
@@ -75,6 +76,58 @@ void main() {
       DateTime.now(),
     );
     expect(find.text(timestamp).hitTestable(), findsOneWidget);
+  });
+
+  for (final failure in _ReadFailure.values) {
+    testWidgets('NFRUX01_post_login_${failure.name}_error_is_visible_on_tour', (
+      tester,
+    ) async {
+      await _signIn(tester, readFailure: failure);
+      expect(find.text('Tournée').hitTestable(), findsOneWidget);
+      expect(
+        find.text('Actualisation impossible').hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Impossible de lire les données locales.').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Aucun OT téléchargé').hitTestable(), findsNothing);
+      final retry = find
+          .widgetWithText(OutlinedButton, 'Réessayer')
+          .hitTestable();
+      expect(tester.widget<OutlinedButton>(retry).onPressed, isNotNull);
+    });
+  }
+
+  testWidgets('NFRPERF01_builds_pilot_sync_history_as_it_scrolls', (
+    tester,
+  ) async {
+    await _signIn(
+      tester,
+      reports: [
+        for (var i = 1; i <= 1000; i++)
+          {'work_order_id': 'OT-$i', 'state': 'sent'},
+      ],
+    );
+    final lastReceipt = find.text('Rapport · OT-1000', skipOffstage: false);
+    expect(find.text(_order.equipmentName).hitTestable(), findsOneWidget);
+    expect(lastReceipt, findsNothing);
+
+    await _tap(tester, find.text('Synchro'));
+    expect(find.text('Rapport · OT-1').hitTestable(), findsOneWidget);
+    expect(lastReceipt, findsNothing);
+
+    await tester.scrollUntilVisible(
+      lastReceipt,
+      5000,
+      scrollable: find.descendant(
+        of: find.byType(SiyanaSync),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(lastReceipt.hitTestable(), findsOneWidget);
   });
 
   testWidgets('SOC01_sign_out_warns_when_bootstrap_leaves_outbox_unread', (
@@ -251,6 +304,7 @@ Future<_Api> _signIn(
   DateTime? cachedSync,
   bool bootstrapUnavailable = false,
   bool failSave = false,
+  _ReadFailure? readFailure,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(440, 900);
@@ -271,7 +325,9 @@ Future<_Api> _signIn(
 
   final api = _Api(orders)
     ..unavailable = cachedSync != null || bootstrapUnavailable;
-  final index = _Index(_Store(orders, [...reports], cachedSync, failSave));
+  final index = _Index(
+    _Store(orders, [...reports], cachedSync, failSave, readFailure),
+  );
   final auth = _Auth(restoreOffline: cachedSync != null);
   await tester.pumpWidget(
     MaterialApp(
@@ -293,7 +349,7 @@ Future<_Api> _signIn(
     await tester.enterText(fields.at(1), 'fictional password');
     await _tap(tester, find.text('Se connecter'));
   }
-  if (!bootstrapUnavailable) {
+  if (!bootstrapUnavailable && readFailure == null) {
     expect(find.text(_order.equipmentName), findsOneWidget);
   }
   return api;
@@ -377,13 +433,22 @@ class _Index extends Fake implements PilotIndex {
   Future<void> close() async {}
 }
 
+enum _ReadFailure { orders, reports }
+
 class _Store extends Fake implements ReportStore {
-  _Store(this.orders, this.rows, this.cachedSync, this.failSave);
+  _Store(
+    this.orders,
+    this.rows,
+    this.cachedSync,
+    this.failSave,
+    this.readFailure,
+  );
 
   final List<PilotWorkOrder> orders;
   final List<Map<String, Object?>> rows;
   final DateTime? cachedSync;
   final bool failSave;
+  final _ReadFailure? readFailure;
 
   @override
   Future<void> cacheAccount(
@@ -394,11 +459,20 @@ class _Store extends Fake implements ReportStore {
   ) async {}
 
   @override
-  Future<PilotAccount> cachedAccount() async =>
-      PilotAccount(_accountId, orders, lastSyncedAt: cachedSync);
+  Future<PilotAccount> cachedAccount() async {
+    if (readFailure == _ReadFailure.orders) {
+      throw StateError('Orders unreadable');
+    }
+    return PilotAccount(_accountId, orders, lastSyncedAt: cachedSync);
+  }
 
   @override
-  Future<List<Map<String, Object?>>> reports() async => rows;
+  Future<List<Map<String, Object?>>> reports() async {
+    if (readFailure == _ReadFailure.reports) {
+      throw StateError('Reports unreadable');
+    }
+    return rows;
+  }
 
   @override
   Future<String> saveDraft({

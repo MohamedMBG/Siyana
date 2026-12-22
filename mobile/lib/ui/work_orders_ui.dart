@@ -63,7 +63,8 @@ class _SiyanaWorkOrdersState extends State<SiyanaWorkOrders> {
     final strings = ReportLocalizations.of(context);
     final theme = Theme.of(context);
     // The design hides the filters after a failed refresh; show everything.
-    final failed = widget.refreshFailed && !widget.offline;
+    final failed =
+        widget.refreshFailed && (!widget.offline || !widget.hasAccount);
     final active = failed ? _ReportFilter.all : filter;
     final orders = widget.orders
         .where((order) => active.matches(widget.reportStates[order.id]))
@@ -79,7 +80,7 @@ class _SiyanaWorkOrdersState extends State<SiyanaWorkOrders> {
         !widget.busy &&
         !failed &&
         widget.reportStates.values.every((state) => state == 'sent');
-    final retry = failed && widget.hasAccount && widget.onRetry != null;
+    final retry = failed && widget.onRetry != null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 5, 24, 24),
@@ -249,7 +250,9 @@ class _SiyanaWorkOrdersState extends State<SiyanaWorkOrders> {
           ),
           const SizedBox(height: 16),
         ],
-        if (orders.isEmpty && (!widget.busy || widget.orders.isNotEmpty))
+        if (orders.isEmpty &&
+            (!failed || widget.hasAccount) &&
+            (!widget.busy || widget.orders.isNotEmpty))
           SiyanaCard(
             padding: const EdgeInsets.fromLTRB(18, 27, 18, 26),
             child: Column(
@@ -284,7 +287,9 @@ class _SiyanaWorkOrdersState extends State<SiyanaWorkOrders> {
                     ),
                   ),
                 ],
-                if (widget.orders.isEmpty && widget.onRetry != null) ...[
+                if (!failed &&
+                    widget.orders.isEmpty &&
+                    widget.onRetry != null) ...[
                   const SizedBox(height: 19),
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(

@@ -78,134 +78,153 @@ class SiyanaSync extends StatelessWidget {
       disabledForegroundColor: SiyanaColors.primary,
     );
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 5, 24, 32),
-      children: [
-        _SessionHeader(
-          title: strings.syncTitle,
-          subtitle: strings.syncSubtitle,
-          isOnline: offline ? false : isOnline,
+    final overview = <Widget>[
+      _SessionHeader(
+        title: strings.syncTitle,
+        subtitle: strings.syncSubtitle,
+        isOnline: offline ? false : isOnline,
+      ),
+      const SizedBox(height: 5),
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 86),
+        child: SiyanaNotice(
+          title: heading,
+          detail: detail,
+          tone: tone,
+          icon: icon,
         ),
-        const SizedBox(height: 5),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 86),
-          child: SiyanaNotice(
-            title: heading,
-            detail: detail,
-            tone: tone,
-            icon: icon,
+      ),
+      const SizedBox(height: 17),
+      SiyanaCard(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              status == SiyanaSyncStatus.synced && blocked == 0
+                  ? strings.latestSuccess
+                  : strings.latestSync,
+              style: const TextStyle(
+                color: SiyanaColors.muted,
+                fontSize: 12,
+                height: 18 / 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              lastSync,
+              style: const TextStyle(
+                color: SiyanaColors.ink,
+                fontSize: 15,
+                height: 22 / 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (isSyncing)
+              Padding(
+                padding: const EdgeInsets.only(top: 21, bottom: 4),
+                child: LinearProgressIndicator(
+                  semanticsLabel: strings.syncing,
+                  minHeight: 8,
+                  borderRadius: const BorderRadius.all(Radius.circular(4)),
+                  color: SiyanaColors.primary,
+                  backgroundColor: SiyanaColors.selected,
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(
+                  rows == null
+                      ? strings.outboxUnknown
+                      : strings.queueSummary(pending, blocked),
+                  style: const TextStyle(
+                    color: SiyanaColors.muted,
+                    fontSize: 13,
+                    height: 19 / 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 24),
+      if (offline)
+        OutlinedButton(
+          onPressed: onSync,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: SiyanaColors.surface,
+          ),
+          child: Text(strings.sync, textAlign: TextAlign.center),
+        )
+      else
+        FilledButton(
+          onPressed: isSyncing ? null : onSync,
+          style: isSyncing || status == SiyanaSyncStatus.synced ? soft : null,
+          child: Text(
+            status == SiyanaSyncStatus.failed
+                ? strings.retrySync
+                : strings.sync,
+            textAlign: TextAlign.center,
           ),
         ),
-        const SizedBox(height: 17),
+      if (rows != null) const SizedBox(height: 19),
+      if (rows?.isEmpty ?? false)
         SiyanaCard(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                status == SiyanaSyncStatus.synced && blocked == 0
-                    ? strings.latestSuccess
-                    : strings.latestSync,
-                style: const TextStyle(
-                  color: SiyanaColors.muted,
-                  fontSize: 12,
-                  height: 18 / 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                lastSync,
-                style: const TextStyle(
-                  color: SiyanaColors.ink,
-                  fontSize: 15,
-                  height: 22 / 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (isSyncing)
-                Padding(
-                  padding: const EdgeInsets.only(top: 21, bottom: 4),
-                  child: LinearProgressIndicator(
-                    semanticsLabel: strings.syncing,
-                    minHeight: 8,
-                    borderRadius: const BorderRadius.all(Radius.circular(4)),
-                    color: SiyanaColors.primary,
-                    backgroundColor: SiyanaColors.selected,
-                  ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Text(
-                    rows == null
-                        ? strings.outboxUnknown
-                        : strings.queueSummary(pending, blocked),
-                    style: const TextStyle(
-                      color: SiyanaColors.muted,
-                      fontSize: 13,
-                      height: 19 / 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-            ],
+          padding: const EdgeInsets.fromLTRB(15, 19, 15, 24),
+          child: Text(
+            strings.emptyQueue,
+            style: const TextStyle(
+              color: SiyanaColors.muted,
+              fontSize: 14,
+              height: 21 / 14,
+            ),
           ),
         ),
-        const SizedBox(height: 24),
-        if (offline)
-          OutlinedButton(
-            onPressed: onSync,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: SiyanaColors.surface,
-            ),
-            child: Text(strings.sync, textAlign: TextAlign.center),
-          )
-        else
-          FilledButton(
-            onPressed: isSyncing ? null : onSync,
-            style: isSyncing || status == SiyanaSyncStatus.synced ? soft : null,
-            child: Text(
-              status == SiyanaSyncStatus.failed
-                  ? strings.retrySync
-                  : strings.sync,
-              textAlign: TextAlign.center,
+    ];
+    return CustomScrollView(
+      semanticChildCount: rows?.length,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 5, 24, 0),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate(
+              overview,
+              addSemanticIndexes: false,
             ),
           ),
-        if (rows != null) ...[
-          const SizedBox(height: 19),
-          SiyanaCard(
-            padding: const EdgeInsets.fromLTRB(15, 1, 15, 6),
-            child: rows.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    child: Text(
-                      strings.emptyQueue,
-                      style: const TextStyle(
-                        color: SiyanaColors.muted,
-                        fontSize: 14,
-                        height: 21 / 14,
-                      ),
-                    ),
-                  )
-                : Column(
-                    children: [
-                      for (final (index, row) in rows.indexed) ...[
-                        if (index != 0)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 1, bottom: 4),
-                            child: Divider(height: 1),
-                          ),
-                        _SyncReportRow(
-                          state: row['state'],
-                          orderId: row['work_order_id'] as String?,
-                          workOrderNames: workOrderNames,
-                        ),
-                      ],
-                    ],
+        ),
+        if (rows != null && rows.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            sliver: DecoratedSliver(
+              decoration: const ShapeDecoration(
+                color: SiyanaColors.surface,
+                shape: SiyanaCard.shape,
+              ),
+              sliver: SliverPadding(
+                padding: const EdgeInsets.fromLTRB(15, 1, 15, 6),
+                sliver: SliverList.separated(
+                  itemCount: rows.length,
+                  separatorBuilder: (context, index) => const Padding(
+                    padding: EdgeInsets.only(top: 1, bottom: 4),
+                    child: Divider(height: 1),
                   ),
+                  itemBuilder: (context, index) {
+                    final row = rows[index];
+                    return _SyncReportRow(
+                      state: row['state'],
+                      orderId: row['work_order_id'] as String?,
+                      workOrderNames: workOrderNames,
+                    );
+                  },
+                ),
+              ),
+            ),
           ),
-        ],
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }

@@ -82,10 +82,10 @@
 | NFR-SEC-01 | P0 | 5 | R32 (G5) | À écrire | Non exécuté |
 | NFR-SEC-02 | P0 | 3 | R11 (G5) | `AccessTokensTest` et `SessionIntegrationTest` (signature, émetteur, destinataire, dates, clé de signature obligatoire et limitation des tentatives par adresse du client) | Scénario G5 non exécuté |
 | NFR-SEC-03 | P0 | 2 | R39 (G6) | Analyse des secrets et des dépendances backend, mobile et web en CI. Le test [`NFRSEC03_rejects_affected_dependency`](../.github/workflows/backend.yml) vérifie que le scanner signale les avis synthétiques Maven et Pub et renvoie le code 1. [Le job `web`](../.github/workflows/web.yml) exécute `npm audit --audit-level=info`. | R39 à exécuter à G6. |
-| NFR-PERF-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
+| NFR-PERF-01 | P1 | 6 | R41 (G6) | [Historique de 1 000 rapports rendu progressivement au défilement](../mobile/test/pilot_screen_test.dart) | Mesures R41 sur appareil à effectuer en G6 |
 | NFR-OPS-01 | P0 | 6 | R39 (G6) | [Le job `compose`](../.github/workflows/backend.yml) vérifie l'état de santé `UP` et la migration V1 depuis un volume neuf. Le test `NFROPS01_exposesOnlyHealthStatusOverHttp` limite l'exposition HTTP d'Actuator à l'état de santé (ADR-024). Données de démonstration à livrer. | Le 21 décembre 2026, l'API a répondu `UP` et Flyway a appliqué V1 à V4 sur un volume PostgreSQL 17.12 neuf. R39 à exécuter à G6. |
 | NFR-OPS-02 | P0 | 6 | R22 (G6) | À écrire | Non exécuté |
-| NFR-UX-01 | P1 | 6 | R41 (G6) | [Commandes accessibles selon la largeur, la taille du texte et le clavier, y compris avec 60 pixels logiques disponibles](../mobile/test/responsive_a11y_test.dart) · [Relance accessible au-dessus de l’historique](../mobile/test/session_ui_test.dart) · [Défilement au clavier, sortie du rapport pendant la synchronisation et erreurs sur les écrans concernés](../mobile/test/pilot_screen_test.dart) | R41 complet à exécuter en G6 |
+| NFR-UX-01 | P1 | 6 | R41 (G6) | [Commandes accessibles selon la largeur, la taille du texte et le clavier, y compris avec 60 pixels logiques disponibles](../mobile/test/responsive_a11y_test.dart) · [Relance accessible au-dessus de l’historique](../mobile/test/session_ui_test.dart) · [Défilement au clavier, sortie du rapport pendant la synchronisation et erreur de lecture après connexion](../mobile/test/pilot_screen_test.dart) | R41 complet à exécuter en G6 |
 | NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
 | NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. `NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes` vérifie les frontières entre modules. [Le job `mobile`](../.github/workflows/mobile.yml) exige 80 % de couverture des lignes du stockage de la file d’attente. [Le job `web`](../.github/workflows/web.yml) vérifie l’installation verrouillée, les types, le lint, le test `NFRQUAL01 renders the French back-office shell` et la compilation de production. Le job `compose` vérifie le démarrage sous Docker ([#139](https://github.com/MohamedMBG/Siyana/issues/139)). | Premières portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
 
@@ -101,7 +101,10 @@ suivante ne défile que dans l’onglet actif et que le retour d’un rapport
 conserve le filtre et la position dans la tournée. Rétablir le réseau
 pendant l’affichage d’une confirmation de rapport et vérifier que le bouton
 de retour, le retour système et l’accès aux envois restent utilisables
-pendant la synchronisation.
+pendant la synchronisation. Simuler un échec de lecture du cache local après
+une connexion réussie. Vérifier que « Tournée » signale l’erreur et propose
+une relance. Avec 1 000 rapports acquittés, vérifier que la relance est visible
+à l’ouverture de « Synchro » et que le dernier rapport apparaît au défilement.
 
 Pour R31, rouvrir une session sur un appareil avec un brouillon en attente
 et faire échouer le premier téléchargement. Vérifier que « Compte » et la
