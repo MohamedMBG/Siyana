@@ -38,7 +38,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-015 | Passage de R37 par étapes (#115) | acceptée | 2026-11-30 |
 | ADR-016 | Arrondi des quantités et des coûts (#117) | acceptée | 2026-11-30 |
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
-| ADR-018 | Versions du socle backend (#9) | acceptée | 2026-12-12 |
+| ADR-018 | Versions du socle backend (#9) | remplacée par ADR-029 | 2026-12-12 |
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
 | [ADR-021](adr-021-sync-clock.md) | Révisions du journal de synchronisation G2 | proposée | 2026-12-14 |
 | ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
@@ -48,6 +48,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-026 | Stockage des jetons de session Android (#149) | proposée | 2026-12-18 |
 | ADR-027 | Notes textuelles additives au jalon G2 (#155) | proposée, option 3 implémentée | 2026-12-19 |
 | ADR-028 | Socle et vérifications du back-office web (#146) | proposée | 2026-12-20 |
+| ADR-029 | Correctif Spring Boot 4.1.4 pour l’avis Tomcat GHSA-hjgg-fgrg-v37h | proposée | 2026-12-22 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -276,7 +277,7 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 ### ADR-018 — Versions du socle backend (#9)
 
 - Date : 2026-12-12
-- Statut : acceptée
+- Statut : remplacée par ADR-029
 - Décideurs : validation donnée pour la tranche SOC-04 du lot [#9](https://github.com/MohamedMBG/Siyana/issues/9).
 - Exigences concernées : SOC-04, NFR-QUAL-01, R39.
 - Contexte : le planning retient Java 21, Spring Boot, Maven, PostgreSQL, JPA et Flyway. Le socle doit être reproductible en local et en CI.
@@ -464,3 +465,15 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : une page HTML seule ne fournirait pas le socle React demandé. Un framework de rendu serveur ajouterait un serveur web applicatif au socle.
 - Conséquences : `npm ci` reproduit l’installation depuis une copie propre. Le job web échoue si `npm audit` signale une dépendance vulnérable, y compris parmi les dépendances de développement. [Documentation npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/)
 - Condition de réexamen : avis de sécurité, fin de maintenance ou incompatibilité entre les versions épinglées.
+
+### ADR-029 — Correctif Spring Boot 4.1.4 pour l’avis Tomcat GHSA-hjgg-fgrg-v37h
+
+- Date : 2026-12-22
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à donner lors de la revue de la PR qui applique ce correctif.
+- Exigences concernées : NFR-SEC-03, SOC-04, NFR-QUAL-01, R39.
+- Contexte : l’analyse des dépendances en CI signale l’avis critique [GHSA-hjgg-fgrg-v37h](https://osv.dev/GHSA-hjgg-fgrg-v37h) (CVE-2026-118028, CVSS 9.1) sur `tomcat-embed-core` 11.0.27, fourni par Spring Boot 4.1.3. Les versions de Tomcat 11 antérieures à 11.0.29 sont concernées. Le job `backend` échoue. ADR-018 prévoit un réexamen en cas de correctif de sécurité.
+- Décision : passer à Spring Boot 4.1.4, qui fournit Tomcat 11.0.30, Hibernate ORM 7.4.18.Final, Flyway 12.4.0 et le pilote JDBC PostgreSQL 42.7.15. Le JDK 21, le wrapper Maven 3.3.4, Maven 3.10.3 et PostgreSQL 17.12 restent ceux d’ADR-018. [Publication Spring Boot 4.1.4](https://github.com/spring-projects/spring-boot/releases/tag/v4.1.4)
+- Alternatives écartées : fixer `tomcat.version` à 11.0.29 en gardant Spring Boot 4.1.3, qui écarte Tomcat de la combinaison testée par Spring Boot et impose de retirer la surcharge plus tard ; ignorer l’avis dans le scanner, ce qui laisse la faille en place.
+- Conséquences : un seul numéro de version change dans `backend/pom.xml`. Les autres versions gérées par Spring Boot suivent la publication corrective 4.1.4.
+- Condition de réexamen : nouvel avis de sécurité, fin de maintenance de Spring Boot 4.1 ou incompatibilité constatée en CI.
