@@ -31,8 +31,6 @@ class ReportLocalizations {
   String get signingIn => 'Chargement…';
   String get configureOrigin => 'Configurer SIYANA_API_ORIGIN pour le pilote.';
   String get startupError => 'Démarrage impossible.';
-  String get connectionRequiredForOrders =>
-      'Connexion requise pour charger les ordres.';
   String get ordersRefreshError => 'Impossible d’actualiser les ordres.';
   String get localReadError => 'Impossible de lire les données locales.';
   String get sessionRejected => 'Session refusée.';

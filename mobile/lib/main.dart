@@ -350,7 +350,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       index = services.index;
       api = services.api;
 
-      session = await services.auth.restore();
+      session = await services.auth
+          .restore(); //the technician is logged in in case of success
       if (!mounted) return;
       if (session == null) {
         setState(() => message = '');
@@ -369,11 +370,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       }
     } catch (_) {
       if (mounted) {
-        setState(() {
-          message = _strings.startupError;
-          accessNotice = SiyanaAccessNotice.error;
-          messageIsError = true;
-        });
+        setState(() => showActionError(_strings.startupError, forSync: true));
       }
     } finally {
       if (mounted) {
@@ -422,7 +419,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       reports = rows;
       selectOrder(assigned.isEmpty ? null : assigned.first);
       refreshFailed = !online;
-      message = result == null ? _strings.connectionRequiredForOrders : '';
+      message = '';
       syncError = online ? null : _strings.ordersRefreshError;
     });
     return online;

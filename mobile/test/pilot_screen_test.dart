@@ -100,6 +100,20 @@ void main() {
     });
   }
 
+  testWidgets('NFRUX01_restart_store_failure_is_visible_on_tour', (
+    tester,
+  ) async {
+    await _signIn(
+      tester,
+      cachedSync: DateTime.utc(2026, 12, 20, 8, 12),
+      storeUnavailable: true,
+    );
+    expect(find.text('Tournée').hitTestable(), findsOneWidget);
+    expect(find.text('Actualisation impossible').hitTestable(), findsOneWidget);
+    expect(find.text('Démarrage impossible.').hitTestable(), findsOneWidget);
+    expect(find.text('Aucun OT téléchargé').hitTestable(), findsNothing);
+  });
+
   testWidgets('NFRPERF01_builds_pilot_sync_history_as_it_scrolls', (
     tester,
   ) async {
@@ -305,6 +319,7 @@ Future<_Api> _signIn(
   bool bootstrapUnavailable = false,
   bool failSave = false,
   _ReadFailure? readFailure,
+  bool storeUnavailable = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(440, 900);
@@ -327,6 +342,7 @@ Future<_Api> _signIn(
     ..unavailable = cachedSync != null || bootstrapUnavailable;
   final index = _Index(
     _Store(orders, [...reports], cachedSync, failSave, readFailure),
+    failOpen: storeUnavailable,
   );
   final auth = _Auth(restoreOffline: cachedSync != null);
   await tester.pumpWidget(
@@ -349,7 +365,7 @@ Future<_Api> _signIn(
     await tester.enterText(fields.at(1), 'fictional password');
     await _tap(tester, find.text('Se connecter'));
   }
-  if (!bootstrapUnavailable && readFailure == null) {
+  if (!bootstrapUnavailable && readFailure == null && !storeUnavailable) {
     expect(find.text(_order.equipmentName), findsOneWidget);
   }
   return api;
@@ -416,12 +432,16 @@ class _Api extends Fake implements PilotApi {
 }
 
 class _Index extends Fake implements PilotIndex {
-  _Index(this.store);
+  _Index(this.store, {this.failOpen = false});
 
   final ReportStore store;
+  final bool failOpen;
 
   @override
-  Future<ReportStore?> forEmail(String email) async => store;
+  Future<ReportStore?> forEmail(String email) async {
+    if (failOpen) throw StateError('fictional storage failure');
+    return store;
+  }
 
   @override
   Future<ReportStore> forAccount(String id) async => store;
