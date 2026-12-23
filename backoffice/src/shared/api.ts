@@ -12,6 +12,16 @@ export class ApiError extends Error {
   }
 }
 
+const requestTimeoutMs = 15_000;
+
+// A stalled request must not keep the session lock from the other tabs. The timer stays armed
+// after the headers arrive so that the limit also covers reading the body.
+function deadline() {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), requestTimeoutMs);
+  return controller.signal;
+}
+
 async function request(operation: Operation, init: RequestInit) {
   const response = await fetch(operation.path, {
     credentials: 'same-origin',
@@ -19,6 +29,7 @@ async function request(operation: Operation, init: RequestInit) {
     method: operation.method,
     redirect: 'error',
     cache: 'no-store',
+    signal: deadline(),
   });
   if (response.status !== operation.status) throw new ApiError(response.status);
   return response;

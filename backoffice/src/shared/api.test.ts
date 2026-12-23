@@ -1,7 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { AccountChanged, closeSession, listEquipment, login, refresh, unauthorized } from './api';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const equipment = { id: 'e80ab88f-77d7-468d-a7a0-238a162b7084', name: 'Pompe de démonstration' };
 const accountX = '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b';
@@ -173,6 +176,30 @@ test('SOC01_sign-in in another tab waits until this tab has signed out', async (
   const otherTab = login('other@example.invalid', 'fictional-value');
   await Promise.all([signOut, otherTab]);
   expect(paths(fetcher)).toEqual(['/api/v1/auth/refresh', '/api/v1/auth/logout', '/api/v1/auth/login']);
+});
+
+function stalled(_path: string, init: RequestInit) {
+  return new Promise<Response>((_resolve, reject) => {
+    init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+  });
+}
+
+test('SOC01_stalled session request fails after 15 seconds and releases the other tabs', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn()
+    .mockImplementationOnce(stalled)
+    .mockResolvedValueOnce(Response.json(sessionY));
+  vi.stubGlobal('fetch', fetcher);
+
+  const signOut = closeSession(sessionX);
+  const signOutFailed = expect(signOut).rejects.toThrow();
+  const otherTab = login('other@example.invalid', 'fictional-value');
+  await vi.advanceTimersByTimeAsync(14_999);
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/refresh']);
+  await vi.advanceTimersByTimeAsync(1);
+  await signOutFailed;
+  expect(await otherTab).toEqual(sessionY);
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/refresh', '/api/v1/auth/login']);
 });
 
 test('SOC01_sign-out of an already ended session needs no logout call', async () => {
