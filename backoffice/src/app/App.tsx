@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  AccountChanged, ApiError, equipmentSession, login, logout, refresh, renewSession, unauthorized,
+  AccountChanged, ApiError, closeSession, equipmentSession, login, refresh, unauthorized,
   type Equipment,
 } from '../shared/api';
 import { fr } from './fr';
@@ -106,13 +106,10 @@ export function App() {
     setBusy(true);
     setError('');
     try {
-      // Logout revokes the session of the shared cookie, so it must still be this tab's account.
-      await renewSession(token);
-      await logout();
+      await closeSession(token);
       endSession('');
     } catch (failure) {
       if (failure instanceof AccountChanged) endSession(fr.accountChanged);
-      else if (unauthorized(failure)) endSession('');
       else setError(connectionError(fr.signOutFailed));
     } finally {
       setBusy(false);

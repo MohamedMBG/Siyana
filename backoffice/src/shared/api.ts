@@ -105,6 +105,17 @@ export async function renewSession(accessToken: string) {
   return next;
 }
 
+// Logout revokes the session of the shared cookie, so it must still be this tab's account.
+export async function closeSession(accessToken: string) {
+  try {
+    await renewSession(accessToken);
+  } catch (failure) {
+    if (unauthorized(failure)) return;
+    throw failure;
+  }
+  await logout();
+}
+
 export async function equipmentSession(accessToken: string) {
   try {
     return { accessToken, items: await loadEquipment(accessToken) };

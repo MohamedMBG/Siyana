@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
-  AccountChanged, equipmentSession, loadEquipment, login, logout, refresh, renewSession, sameAccount,
+  AccountChanged, closeSession, equipmentSession, loadEquipment, login, logout, refresh, sameAccount,
   unauthorized,
 } from './api';
 
@@ -117,7 +117,36 @@ test('SOC01_equipment is not loaded with a renewal for another account', async (
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
-test('SOC01_session check before logout refuses a cookie of another account', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ accessToken: accountY })));
-  await expect(renewSession(accountX)).rejects.toBeInstanceOf(AccountChanged);
+test('SOC01_sign-out revokes the session of the cookie when it belongs to the same account', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({ accessToken: accountXRenewed }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetcher);
+
+  await closeSession(accountX);
+  expect(fetcher).toHaveBeenNthCalledWith(2, '/api/v1/auth/logout', expect.objectContaining({ method: 'POST' }));
+});
+
+test('SOC01_sign-out never revokes the session of another account', async () => {
+  const fetcher = vi.fn(async () => Response.json({ accessToken: accountY }));
+  vi.stubGlobal('fetch', fetcher);
+
+  await expect(closeSession(accountX)).rejects.toBeInstanceOf(AccountChanged);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('SOC01_sign-out of an already ended session needs no logout call', async () => {
+  const fetcher = vi.fn(async () => new Response(null, { status: 401 }));
+  vi.stubGlobal('fetch', fetcher);
+
+  await closeSession(accountX);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('SOC01_sign-out failure is reported when the session check cannot reach the server', async () => {
+  const fetcher = vi.fn(async () => new Response(null, { status: 503 }));
+  vi.stubGlobal('fetch', fetcher);
+
+  await expect(closeSession(accountX)).rejects.toMatchObject({ status: 503 });
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
