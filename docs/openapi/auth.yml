@@ -7,8 +7,12 @@ paths:
     post:
       operationId: login
       summary: Ouvrir une session
+      description: >-
+        Pour le client web, une connexion réussie révoque la session du cookie de renouvellement
+        qu’elle remplace. Une connexion refusée ne révoque rien.
       parameters:
         - $ref: '#/components/parameters/Client'
+        - $ref: '#/components/parameters/RefreshCookie'
       requestBody:
         required: true
         content:
@@ -79,7 +83,7 @@ components:
     RefreshCookie:
       name: __Secure-siyana-refresh
       in: cookie
-      description: Le navigateur transmet ce cookie lors du renouvellement et de la déconnexion.
+      description: Le navigateur transmet ce cookie lors de la connexion, du renouvellement et de la déconnexion.
       schema:
         type: string
   requestBodies:

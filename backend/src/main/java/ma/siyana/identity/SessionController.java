@@ -43,15 +43,18 @@ public class SessionController {
     @PostMapping("/login")
     public ResponseEntity<Object> login(
             @RequestHeader(CLIENT) String client,
+            @CookieValue(name = COOKIE, required = false) String cookie,
             @RequestBody Login login,
             HttpServletRequest request) {
+        boolean web = isWeb(client);
         return response(
-                isWeb(client),
+                web,
                 sessions.login(
                         text(login.email()),
                         text(login.password()),
                         client,
-                        request.getRemoteAddr()));
+                        request.getRemoteAddr(),
+                        web ? cookie : null));
     }
 
     @PostMapping("/refresh")
