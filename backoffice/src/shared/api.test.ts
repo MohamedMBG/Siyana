@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { loadEquipment, login, logout, refresh, unauthorized } from './api';
+import { loadEquipment, login, logout, refresh, sameAccount, unauthorized } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -67,3 +67,22 @@ test('SOC01_logout requires confirmation from the session endpoint', async () =>
   vi.stubGlobal('fetch', vi.fn(async () => new Response('<html></html>')));
   await expect(logout()).rejects.toThrow();
 });
+
+function tokenFor(claims: object) {
+  const payload = btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `eyJhbGciOiJIUzI1NiJ9.${payload}.signature`;
+}
+
+test('SOC01_renewal is accepted only for the account of the current session', () => {
+  const current = tokenFor({ sub: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b' });
+  expect(sameAccount(current, tokenFor({ sub: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b', jti: 'next' }))).toBe(true);
+  expect(sameAccount(current, tokenFor({ sub: '8c7b6a5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d' }))).toBe(false);
+});
+
+test.each(['not-a-token', 'a.%%%.c', tokenFor({}), tokenFor({ sub: '' })])(
+  'SOC01_renewal is refused when the account of %s cannot be read',
+  (unreadable) => {
+    expect(sameAccount(unreadable, unreadable)).toBe(false);
+    expect(sameAccount(tokenFor({ sub: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b' }), unreadable)).toBe(false);
+  },
+);

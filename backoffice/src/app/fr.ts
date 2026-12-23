@@ -12,6 +12,7 @@ export const fr = {
   rejected: 'Session expirée ou identifiants invalides.',
   throttled: 'Trop de tentatives de connexion. Patientez une minute avant de réessayer.',
   invalidInput: 'Saisie non valide. Vérifiez l’adresse e-mail et le mot de passe.',
+  accountChanged: 'Un autre compte s’est connecté dans ce navigateur. Reconnectez-vous.',
   unavailable: 'Service indisponible. Réessayez.',
   signOutFailed: 'Déconnexion impossible. Réessayez.',
   offline: 'Vous êtes hors ligne. Vérifiez votre connexion et réessayez.',

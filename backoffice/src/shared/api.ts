@@ -79,3 +79,19 @@ export async function loadEquipment(accessToken: string): Promise<Equipment[]> {
 export function unauthorized(error: unknown) {
   return error instanceof ApiError && error.status === 401;
 }
+
+function accountOf(accessToken: string): unknown {
+  try {
+    const payload = (accessToken.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/');
+    const claims: unknown = JSON.parse(atob(payload));
+    return claims !== null && typeof claims === 'object' && 'sub' in claims ? claims.sub : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Reads the unverified `sub` claim only to detect an account switch; the server verifies tokens.
+export function sameAccount(current: string, renewed: string) {
+  const account = accountOf(current);
+  return typeof account === 'string' && account.length > 0 && account === accountOf(renewed);
+}

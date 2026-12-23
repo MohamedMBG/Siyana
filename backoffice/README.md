@@ -4,7 +4,7 @@ Back-office React, TypeScript et Vite pour se connecter et consulter les équipe
 
 En développement, [démarrer le backend](../backend/README.md) sur le port 8080. Vite lui transmet les requêtes `/api`. Utiliser `localhost` dans le navigateur. En production, servir l’interface en HTTPS et acheminer `/api` vers le backend sous la même origine.
 
-Le client refuse les redirections et valide les réponses de session et d’équipements. Il efface la session locale après confirmation de la déconnexion par l’API.
+Le client refuse les redirections et valide les réponses de session et d’équipements. Lors d’un renouvellement, il compare le compte (`sub`) du nouveau jeton d’accès à celui de la session ouverte. Si un autre compte s’est connecté dans le navigateur entre-temps, il efface la session locale et demande une nouvelle connexion. Il efface la session locale après confirmation de la déconnexion par l’API.
 
 ## Démarrage et vérifications
 

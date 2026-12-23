@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ApiError, loadEquipment, login, logout, refresh, unauthorized, type Equipment } from '../shared/api';
+import {
+  ApiError, loadEquipment, login, logout, refresh, sameAccount, unauthorized, type Equipment,
+} from '../shared/api';
 import { fr } from './fr';
 
 function connectionError(onlineMessage = fr.unavailable) {
@@ -18,12 +20,23 @@ export function App() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
 
+  function endSession(message: string) {
+    setToken(undefined);
+    setItems(undefined);
+    setError(message);
+  }
+
   async function showEquipment(accessToken: string, retry = true) {
     try {
       setItems(await loadEquipment(accessToken));
     } catch (failure) {
       if (!unauthorized(failure) || !retry) throw failure;
       const next = await refresh();
+      // The refresh cookie is shared by every tab and may now belong to another account.
+      if (!sameAccount(accessToken, next)) {
+        endSession(fr.accountChanged);
+        return;
+      }
       setToken(next);
       await showEquipment(next, false);
     }
@@ -31,9 +44,7 @@ export function App() {
 
   function showFailure(failure: unknown) {
     if (unauthorized(failure)) {
-      setToken(undefined);
-      setItems(undefined);
-      setError(fr.rejected);
+      endSession(fr.rejected);
     } else {
       setError(failureMessage(failure));
     }
