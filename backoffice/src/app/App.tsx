@@ -1,9 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { loadEquipment, login, logout, refresh, unauthorized, type Equipment } from '../shared/api';
+import { ApiError, loadEquipment, login, logout, refresh, unauthorized, type Equipment } from '../shared/api';
 import { fr } from './fr';
 
 function connectionError(onlineMessage = fr.unavailable) {
   return navigator.onLine ? onlineMessage : fr.offline;
+}
+
+export function failureMessage(failure: unknown) {
+  if (failure instanceof ApiError && failure.status === 429) return fr.throttled;
+  if (failure instanceof ApiError && failure.status === 400) return fr.invalidInput;
+  return connectionError();
 }
 
 export function App() {
@@ -29,7 +35,7 @@ export function App() {
       setItems(undefined);
       setError(fr.rejected);
     } else {
-      setError(connectionError());
+      setError(failureMessage(failure));
     }
   }
 
