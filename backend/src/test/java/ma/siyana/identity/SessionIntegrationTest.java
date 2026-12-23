@@ -80,6 +80,7 @@ class SessionIntegrationTest {
             var web = post(client, endpoint + "login", "web", credentials);
             assertThat(web.statusCode()).isEqualTo(200);
             assertThat(web.body()).doesNotContain("refreshToken");
+            assertThat(JsonPath.<String>read(web.body(), "$.accountId")).isEqualTo(user.toString());
             String cookie = refreshCookie(web);
             assertRejected(post(client, endpoint + "refresh", "mobile", "", cookie));
             assertRejected(post(client, endpoint + "refresh", "web", ""));
@@ -91,6 +92,8 @@ class SessionIntegrationTest {
             var webNext = post(client, endpoint + "refresh", "web", "", rotatedCookie);
             assertThat(webNext.statusCode()).isEqualTo(200);
             String webAccess = JsonPath.read(webNext.body(), "$.accessToken");
+            assertThat(JsonPath.<String>read(webNext.body(), "$.accountId"))
+                    .isEqualTo(user.toString());
             assertThat(service.authenticate(webAccess)).isEqualTo(user);
             assertRejected(post(client, endpoint + "refresh", "web", "", cookie));
             var webLogout = post(client, endpoint + "logout", "web", "", rotatedCookie);
@@ -101,6 +104,23 @@ class SessionIntegrationTest {
             assertThatThrownBy(() -> service.authenticate(webAccess))
                     .isInstanceOf(SessionService.Rejected.class);
             assertRejected(post(client, endpoint + "refresh", "web", "", rotatedCookie));
+            String replaced = refreshCookie(post(client, endpoint + "login", "web", credentials));
+            String wrong =
+                    """
+                    {"email":"%s","password":"incorrect"}
+                    """
+                            .formatted(email);
+            assertRejected(post(client, endpoint + "login", "web", wrong, replaced));
+            assertThat(post(client, endpoint + "refresh", "web", "", replaced).statusCode())
+                    .isEqualTo(200);
+            var replacing = post(client, endpoint + "login", "web", credentials, replaced);
+            assertThat(replacing.statusCode()).isEqualTo(200);
+            assertRejected(post(client, endpoint + "refresh", "web", "", replaced));
+            assertThat(
+                            post(client, endpoint + "refresh", "web", "", refreshCookie(replacing))
+                                    .statusCode())
+                    .isEqualTo(200);
+            jdbc.update("UPDATE siyana.login_attempts SET expires_at = now()");
             assertProblem(
                     post(client, endpoint + "login", "", credentials), 400, "INVALID_REQUEST");
             verifyInvalidLoginRequests(client, endpoint + "login");
@@ -110,6 +130,8 @@ class SessionIntegrationTest {
             assertThat(login.statusCode()).isEqualTo(200);
             String access = JsonPath.read(login.body(), "$.accessToken");
             String refresh = JsonPath.read(login.body(), "$.refreshToken");
+            assertThat(JsonPath.<String>read(login.body(), "$.accountId"))
+                    .isEqualTo(user.toString());
             assertThat(service.authenticate(access)).isEqualTo(user);
             var lost = post(client, endpoint + "refresh", "mobile", tokenBody(refresh));
             assertThat(lost.statusCode()).isEqualTo(200);
@@ -126,6 +148,8 @@ class SessionIntegrationTest {
             assertThat(next.statusCode()).isEqualTo(200);
             String nextAccess = JsonPath.read(next.body(), "$.accessToken");
             String nextRefresh = JsonPath.read(next.body(), "$.refreshToken");
+            assertThat(JsonPath.<String>read(next.body(), "$.accountId"))
+                    .isEqualTo(user.toString());
             for (String retired : List.of(refresh, lostRefresh)) {
                 assertRejected(post(client, endpoint + "refresh", "mobile", tokenBody(retired)));
             }
@@ -149,7 +173,7 @@ class SessionIntegrationTest {
                     service,
                     jdbc,
                     tx,
-                    service.login(email, password, "mobile", "198.51.100.6").refreshToken());
+                    service.login(email, password, "mobile", "198.51.100.6", null).refreshToken());
             concurrentWebRefresh(client, endpoint + "refresh", service, jdbc, tx, email, password);
             loginDuringAccountUpdate(service, jdbc, tx, user, email, password);
             boundReplayWindow(service, jdbc, user, email, password);
@@ -234,7 +258,7 @@ class SessionIntegrationTest {
             String password)
             throws Exception {
         for (int lastArrival = 0; lastArrival < 2; lastArrival++) {
-            var login = service.login(email, password, "web", "198.51.100.6");
+            var login = service.login(email, password, "web", "198.51.100.6", null);
             UUID user = service.authenticate(login.accessToken());
             var responses = concurrentRefresh(service, jdbc, tx, login.refreshToken());
             var kept = responses.get(lastArrival);
@@ -265,8 +289,8 @@ class SessionIntegrationTest {
             tx.executeWithoutResult(status -> {
                 jdbc.update("UPDATE siyana.users SET enabled = true WHERE id = ?", user);
                 var login =
-                        executor.submit(
-                                () -> service.login(email, password, "mobile", "198.51.100.9"));
+                        executor.submit(() ->
+                                service.login(email, password, "mobile", "198.51.100.9", null));
                 assertThat(login).succeedsWithin(Duration.ofSeconds(5));
             });
         }
@@ -274,7 +298,8 @@ class SessionIntegrationTest {
 
     private static void boundReplayWindow(
             SessionService service, JdbcTemplate jdbc, UUID user, String email, String password) {
-        String original = service.login(email, password, "mobile", "198.51.100.6").refreshToken();
+        String original =
+                service.login(email, password, "mobile", "198.51.100.6", null).refreshToken();
         var first = service.refresh(original, "mobile");
         var retried = service.refresh(original, "mobile");
         ageRenewal(jdbc, original, "2 minutes");
@@ -284,7 +309,8 @@ class SessionIntegrationTest {
         assertThat(service.authenticate(retried.accessToken())).isEqualTo(user);
         assertThat(service.refresh(first.refreshToken(), "mobile")).isNotNull();
 
-        String replayed = service.login(email, password, "mobile", "198.51.100.6").refreshToken();
+        String replayed =
+                service.login(email, password, "mobile", "198.51.100.6", null).refreshToken();
         service.refresh(replayed, "mobile");
         ageRenewal(jdbc, replayed, "1 minute");
         service.refresh(replayed, "mobile");
@@ -301,7 +327,7 @@ class SessionIntegrationTest {
             String email,
             String password)
             throws Exception {
-        var tokens = service.login(email, password, "mobile", "198.51.100.6");
+        var tokens = service.login(email, password, "mobile", "198.51.100.6", null);
         assertThat(
                         jdbc.update(
                                 """
@@ -394,17 +420,17 @@ class SessionIntegrationTest {
             assertRejected(post(client, login, "mobile", invalid));
         }
         assertThrottled(post(client, login, "web", credentials));
-        assertThat(service.login(email, password, "mobile", "198.51.100.7")).isNotNull();
+        assertThat(service.login(email, password, "mobile", "198.51.100.7", null)).isNotNull();
         jdbc.update("UPDATE siyana.login_attempts SET expires_at = now()");
         assertThat(post(client, login, "web", credentials).statusCode()).isEqualTo(200);
 
         String crowded = "198.51.100.8";
         for (int i = 0; i < 20; i++) {
             String unknown = "unknown" + i + "@example.invalid";
-            assertThatThrownBy(() -> service.login(unknown, "incorrect", "mobile", crowded))
+            assertThatThrownBy(() -> service.login(unknown, "incorrect", "mobile", crowded, null))
                     .isInstanceOf(SessionService.Rejected.class);
         }
-        assertThatThrownBy(() -> service.login(email, password, "mobile", crowded))
+        assertThatThrownBy(() -> service.login(email, password, "mobile", crowded, null))
                 .isInstanceOf(LoginAttemptLimits.Throttled.class);
         assertThat(post(client, login, "mobile", credentials).statusCode()).isEqualTo(200);
         jdbc.update("UPDATE siyana.login_attempts SET expires_at = now()");
