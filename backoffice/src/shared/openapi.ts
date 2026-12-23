@@ -15,6 +15,7 @@ export type Credentials = {
 
 export type Tokens = {
   accessToken: string;
+  accountId: string;
   refreshToken?: string;
 };
 

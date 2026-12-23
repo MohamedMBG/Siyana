@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   AccountChanged, ApiError, closeSession, equipmentSession, login, refresh, unauthorized,
-  type Equipment,
+  type Equipment, type Session,
 } from '../shared/api';
 import { fr } from './fr';
 
@@ -16,21 +16,21 @@ export function failureMessage(failure: unknown) {
 }
 
 export function App() {
-  const [token, setToken] = useState<string>();
+  const [session, setSession] = useState<Session>();
   const [items, setItems] = useState<Equipment[]>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
 
   function endSession(message: string) {
-    setToken(undefined);
+    setSession(undefined);
     setItems(undefined);
     setError(message);
   }
 
-  async function showEquipment(accessToken: string) {
-    const session = await equipmentSession(accessToken);
-    setToken(session.accessToken);
-    setItems(session.items);
+  async function showEquipment(current: Session) {
+    const loaded = await equipmentSession(current);
+    setSession(loaded.session);
+    setItems(loaded.items);
   }
 
   function showFailure(failure: unknown) {
@@ -47,17 +47,17 @@ export function App() {
     let active = true;
     async function restore() {
       try {
-        const accessToken = await refresh();
+        const current = await refresh();
         if (!active) return;
-        setToken(accessToken);
-        const session = await equipmentSession(accessToken);
+        setSession(current);
+        const loaded = await equipmentSession(current);
         if (!active) return;
-        setToken(session.accessToken);
-        setItems(session.items);
+        setSession(loaded.session);
+        setItems(loaded.items);
       } catch (failure) {
         if (!active) return;
         if (unauthorized(failure) || failure instanceof AccountChanged) {
-          setToken(undefined);
+          setSession(undefined);
           setItems(undefined);
         } else {
           setError(connectionError());
@@ -77,10 +77,10 @@ export function App() {
     setBusy(true);
     setError('');
     try {
-      const accessToken = await login(String(data.get('email')), String(data.get('password')));
+      const current = await login(String(data.get('email')), String(data.get('password')));
       form.reset();
-      setToken(accessToken);
-      await showEquipment(accessToken);
+      setSession(current);
+      await showEquipment(current);
     } catch (failure) {
       showFailure(failure);
     } finally {
@@ -89,11 +89,11 @@ export function App() {
   }
 
   async function refreshList() {
-    if (!token) return;
+    if (!session) return;
     setBusy(true);
     setError('');
     try {
-      await showEquipment(token);
+      await showEquipment(session);
     } catch (failure) {
       showFailure(failure);
     } finally {
@@ -102,11 +102,11 @@ export function App() {
   }
 
   async function signOut() {
-    if (!token) return;
+    if (!session) return;
     setBusy(true);
     setError('');
     try {
-      await closeSession(token);
+      await closeSession(session);
       endSession('');
     } catch (failure) {
       if (failure instanceof AccountChanged) endSession(fr.accountChanged);
@@ -123,7 +123,7 @@ export function App() {
         <h1>{fr.heading}</h1>
         {error && <p role="alert">{error}</p>}
         {busy && <p role="status">{fr.loading}</p>}
-        {token ? (
+        {session ? (
           <section aria-labelledby="equipment-title">
             <h2 id="equipment-title">{fr.equipment}</h2>
             <button disabled={busy} onClick={refreshList}>{fr.refresh}</button>{' '}
