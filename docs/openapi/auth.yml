@@ -185,11 +185,17 @@ components:
           writeOnly: true
     Tokens:
       type: object
-      required: [accessToken]
+      required: [accessToken, accountId]
       properties:
         accessToken:
           type: string
           format: jwt
+        accountId:
+          type: string
+          format: uuid
+          description: >-
+            Identifiant du compte de la session. Il ne change pas lors d’un renouvellement : un
+            client qui reçoit un autre identifiant traite la session comme celle d’un autre compte.
         refreshToken:
           type: string
           description: Fourni obligatoirement au client mobile. Le navigateur le reçoit par cookie.

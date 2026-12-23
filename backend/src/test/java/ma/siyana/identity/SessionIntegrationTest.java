@@ -80,6 +80,7 @@ class SessionIntegrationTest {
             var web = post(client, endpoint + "login", "web", credentials);
             assertThat(web.statusCode()).isEqualTo(200);
             assertThat(web.body()).doesNotContain("refreshToken");
+            assertThat(JsonPath.<String>read(web.body(), "$.accountId")).isEqualTo(user.toString());
             String cookie = refreshCookie(web);
             assertRejected(post(client, endpoint + "refresh", "mobile", "", cookie));
             assertRejected(post(client, endpoint + "refresh", "web", ""));
@@ -91,6 +92,8 @@ class SessionIntegrationTest {
             var webNext = post(client, endpoint + "refresh", "web", "", rotatedCookie);
             assertThat(webNext.statusCode()).isEqualTo(200);
             String webAccess = JsonPath.read(webNext.body(), "$.accessToken");
+            assertThat(JsonPath.<String>read(webNext.body(), "$.accountId"))
+                    .isEqualTo(user.toString());
             assertThat(service.authenticate(webAccess)).isEqualTo(user);
             assertRejected(post(client, endpoint + "refresh", "web", "", cookie));
             var webLogout = post(client, endpoint + "logout", "web", "", rotatedCookie);
@@ -110,6 +113,8 @@ class SessionIntegrationTest {
             assertThat(login.statusCode()).isEqualTo(200);
             String access = JsonPath.read(login.body(), "$.accessToken");
             String refresh = JsonPath.read(login.body(), "$.refreshToken");
+            assertThat(JsonPath.<String>read(login.body(), "$.accountId"))
+                    .isEqualTo(user.toString());
             assertThat(service.authenticate(access)).isEqualTo(user);
             var lost = post(client, endpoint + "refresh", "mobile", tokenBody(refresh));
             assertThat(lost.statusCode()).isEqualTo(200);
@@ -126,6 +131,8 @@ class SessionIntegrationTest {
             assertThat(next.statusCode()).isEqualTo(200);
             String nextAccess = JsonPath.read(next.body(), "$.accessToken");
             String nextRefresh = JsonPath.read(next.body(), "$.refreshToken");
+            assertThat(JsonPath.<String>read(next.body(), "$.accountId"))
+                    .isEqualTo(user.toString());
             for (String retired : List.of(refresh, lostRefresh)) {
                 assertRejected(post(client, endpoint + "refresh", "mobile", tokenBody(retired)));
             }

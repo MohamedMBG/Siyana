@@ -51,7 +51,7 @@ public class SessionService {
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    record Tokens(String accessToken, String refreshToken) {}
+    record Tokens(String accessToken, String refreshToken, UUID accountId) {}
 
     record Account(UUID id, String passwordHash, boolean enabled) {}
 
@@ -201,7 +201,7 @@ public class SessionService {
     }
 
     private Tokens issue(UUID session, UUID user, String presented) {
-        Tokens tokens = new Tokens(accessTokens.issue(user), token());
+        Tokens tokens = new Tokens(accessTokens.issue(user), token(), user);
         jdbc.update(
                 """
                 INSERT INTO siyana.session_refresh_tokens

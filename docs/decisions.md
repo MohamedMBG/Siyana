@@ -477,3 +477,15 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : fixer `tomcat.version` à 11.0.29 en gardant Spring Boot 4.1.3, qui écarte Tomcat de la combinaison testée par Spring Boot et impose de retirer la surcharge plus tard ; ignorer l’avis dans le scanner, ce qui laisse la faille en place.
 - Conséquences : un seul numéro de version change dans `backend/pom.xml`. Les autres versions gérées par Spring Boot suivent la publication corrective 4.1.4.
 - Condition de réexamen : nouvel avis de sécurité, fin de maintenance de Spring Boot 4.1 ou incompatibilité constatée en CI.
+
+### ADR-030 — Identifiant de compte dans les réponses de session (#136)
+
+- Date : 2026-12-23
+- Statut : proposée
+- Décideurs : développeurs A et B, accord à donner lors de la revue de la [PR #148](https://github.com/MohamedMBG/Siyana/pull/148).
+- Exigences concernées : SOC-01, R11.
+- Contexte : le navigateur partage le cookie de renouvellement entre tous les onglets. Après une connexion d’un autre compte dans un autre onglet, un renouvellement peut rendre la session de cet autre compte, et une déconnexion peut la révoquer. Le client web doit donc connaître le compte d’une session renouvelée avant de l’utiliser ou de la fermer. Le contrat déclare le jeton d’accès opaque pour les clients.
+- Décision : les réponses de connexion et de renouvellement, web et mobile, contiennent `accountId`, l’UUID du compte de la session. Le client web refuse une réponse de session sans identifiant valide. Il compare l’identifiant avant d’utiliser un renouvellement ou d’appeler la déconnexion. S’il diffère, il efface la session locale sans révoquer celle de l’autre compte.
+- Alternatives écartées : lire la revendication `sub` du jeton d’accès, ce qui contredit le contrat opaque et fige le format du jeton ; ne pas vérifier le compte, ce qui laisse un onglet afficher ou révoquer la session d’un autre compte.
+- Conséquences : l’ajout est compatible. Le client mobile actuel ignore le champ. Le serveur reste seul juge de l’authentification.
+- Condition de réexamen : changement du contrat de session ou utilisation de l’identifiant par le client mobile pour isoler ses données locales.
