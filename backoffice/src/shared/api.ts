@@ -49,16 +49,21 @@ async function session(operation: Operation, body?: Credentials): Promise<Sessio
   return { accessToken: data.accessToken, accountId: data.accountId };
 }
 
-export function login(email: string, password: string) {
-  return session(operations.login, { email, password });
+// Every tab shares the refresh cookie, so tabs run their session requests one at a time.
+function exclusive<T>(task: () => Promise<T>) {
+  return navigator.locks.request('siyana-session', task);
 }
 
-export function refresh() {
+export function login(email: string, password: string) {
+  return exclusive(() => session(operations.login, { email, password }));
+}
+
+function renew() {
   return session(operations.refreshSession);
 }
 
-export async function logout() {
-  await auth(operations.logout);
+export function refresh() {
+  return exclusive(renew);
 }
 
 function isEquipment(item: unknown): item is Equipment {
@@ -67,7 +72,7 @@ function isEquipment(item: unknown): item is Equipment {
     'name' in item && typeof item.name === 'string';
 }
 
-export async function loadEquipment(accessToken: string): Promise<Equipment[]> {
+async function loadEquipment(accessToken: string): Promise<Equipment[]> {
   const response = await request(operations.listEquipment, {
     credentials: 'omit',
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -85,30 +90,36 @@ export function unauthorized(error: unknown) {
 
 export class AccountChanged extends Error {}
 
-// The refresh cookie is shared by every tab and may now belong to another account.
-async function renewSession(current: Session) {
-  const next = await refresh();
+// The refresh cookie may now belong to another account signed in from another tab.
+async function renewFor(current: Session) {
+  const next = await renew();
   if (next.accountId !== current.accountId) throw new AccountChanged();
   return next;
 }
 
 // Logout revokes the session of the shared cookie, so it must still be this tab's account.
-export async function closeSession(current: Session) {
-  try {
-    await renewSession(current);
-  } catch (failure) {
-    if (unauthorized(failure)) return;
-    throw failure;
-  }
-  await logout();
+export function closeSession(current: Session) {
+  return exclusive(async () => {
+    try {
+      await renewFor(current);
+    } catch (failure) {
+      if (unauthorized(failure)) return;
+      throw failure;
+    }
+    await auth(operations.logout);
+  });
 }
 
-export async function equipmentSession(current: Session) {
+// `keep` receives a renewed session before the reload, so a failed reload does not lose it.
+export async function listEquipment(current: Session, keep: (renewed: Session) => void) {
   try {
-    return { session: current, items: await loadEquipment(current.accessToken) };
+    return await loadEquipment(current.accessToken);
   } catch (failure) {
     if (!unauthorized(failure)) throw failure;
-    const next = await renewSession(current);
-    return { session: next, items: await loadEquipment(next.accessToken) };
   }
+  return exclusive(async () => {
+    const next = await renewFor(current);
+    keep(next);
+    return loadEquipment(next.accessToken);
+  });
 }

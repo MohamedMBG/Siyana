@@ -1,7 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import {
-  AccountChanged, closeSession, equipmentSession, loadEquipment, login, logout, refresh, unauthorized,
-} from './api';
+import { AccountChanged, closeSession, listEquipment, login, refresh, unauthorized } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,20 +9,26 @@ const accountY = '8c7b6a5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d';
 const sessionX = { accessToken: 'access-x-1', accountId: accountX };
 const sessionXRenewed = { accessToken: 'access-x-2', accountId: accountX };
 const sessionY = { accessToken: 'access-y-1', accountId: accountY };
+const ignore = () => undefined;
+
+function paths(fetcher: ReturnType<typeof vi.fn>) {
+  return fetcher.mock.calls.map(([path]) => path);
+}
 
 test('SOC01_web uses the server cookie and keeps bearer traffic separate', async () => {
   const fetcher = vi.fn()
     .mockResolvedValueOnce(Response.json(sessionX))
     .mockResolvedValueOnce(Response.json(sessionXRenewed))
     .mockResolvedValueOnce(Response.json([equipment]))
+    .mockResolvedValueOnce(Response.json(sessionXRenewed))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', fetcher);
 
   expect(await login('tester@example.test', 'fictional-value')).toEqual(sessionX);
   const renewed = await refresh();
   expect(renewed).toEqual(sessionXRenewed);
-  expect(await loadEquipment(renewed.accessToken)).toEqual([equipment]);
-  await logout();
+  expect(await listEquipment(renewed, ignore)).toEqual([equipment]);
+  await closeSession(renewed);
   expect(fetcher).toHaveBeenNthCalledWith(1, '/api/v1/auth/login', expect.objectContaining({
     method: 'POST',
     redirect: 'error',
@@ -42,7 +46,7 @@ test('SOC01_web uses the server cookie and keeps bearer traffic separate', async
     credentials: 'omit',
     headers: { Authorization: 'Bearer access-x-2' },
   }));
-  expect(fetcher).toHaveBeenNthCalledWith(4, '/api/v1/auth/logout', expect.objectContaining({
+  expect(fetcher).toHaveBeenNthCalledWith(5, '/api/v1/auth/logout', expect.objectContaining({
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'X-Siyana-Client': 'web' },
@@ -73,13 +77,15 @@ test.each([null, { ...equipment, id: 'invalid-uuid' }])(
   'SOC01_rejects equipment list containing %j instead of rendering partial results',
   async (invalid) => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json([equipment, invalid])));
-    await expect(loadEquipment('fictional-token')).rejects.toThrow();
+    await expect(listEquipment(sessionX, ignore)).rejects.toThrow();
   },
 );
 
 test('SOC01_logout requires confirmation from the session endpoint', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('<html></html>')));
-  await expect(logout()).rejects.toThrow();
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json(sessionX))
+    .mockResolvedValueOnce(new Response('<html></html>')));
+  await expect(closeSession(sessionX)).rejects.toThrow();
 });
 
 test('SOC01_equipment refused after another tab renewed is loaded once more with a renewed token', async () => {
@@ -88,11 +94,24 @@ test('SOC01_equipment refused after another tab renewed is loaded once more with
     .mockResolvedValueOnce(Response.json(sessionXRenewed))
     .mockResolvedValueOnce(Response.json([equipment]));
   vi.stubGlobal('fetch', fetcher);
+  const keep = vi.fn();
 
-  expect(await equipmentSession(sessionX)).toEqual({ session: sessionXRenewed, items: [equipment] });
+  expect(await listEquipment(sessionX, keep)).toEqual([equipment]);
+  expect(keep).toHaveBeenCalledWith(sessionXRenewed);
   expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/equipment', expect.objectContaining({
     headers: { Authorization: 'Bearer access-x-2' },
   }));
+});
+
+test('SOC01_renewed session is kept when the reload of the list fails', async () => {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(Response.json(sessionXRenewed))
+    .mockResolvedValueOnce(new Response(null, { status: 503 })));
+  const keep = vi.fn();
+
+  await expect(listEquipment(sessionX, keep)).rejects.toMatchObject({ status: 503 });
+  expect(keep).toHaveBeenCalledWith(sessionXRenewed);
 });
 
 test('SOC01_equipment is not loaded with a renewal for another account', async () => {
@@ -100,9 +119,29 @@ test('SOC01_equipment is not loaded with a renewal for another account', async (
     .mockResolvedValueOnce(new Response(null, { status: 401 }))
     .mockResolvedValueOnce(Response.json(sessionY));
   vi.stubGlobal('fetch', fetcher);
+  const keep = vi.fn();
 
-  await expect(equipmentSession(sessionX)).rejects.toBeInstanceOf(AccountChanged);
+  await expect(listEquipment(sessionX, keep)).rejects.toBeInstanceOf(AccountChanged);
+  expect(keep).not.toHaveBeenCalled();
   expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+test('SOC01_renewal of another tab waits until this tab has reloaded its list', async () => {
+  let otherTab: Promise<unknown> = Promise.resolve();
+  const fetcher = vi.fn(async (path: string) => {
+    if (path === '/api/v1/equipment') {
+      return fetcher.mock.calls.length === 1 ? new Response(null, { status: 401 }) : Response.json([equipment]);
+    }
+    if (fetcher.mock.calls.length === 2) otherTab = refresh();
+    return Response.json(sessionXRenewed);
+  });
+  vi.stubGlobal('fetch', fetcher);
+
+  expect(await listEquipment(sessionX, ignore)).toEqual([equipment]);
+  await otherTab;
+  expect(paths(fetcher)).toEqual([
+    '/api/v1/equipment', '/api/v1/auth/refresh', '/api/v1/equipment', '/api/v1/auth/refresh',
+  ]);
 });
 
 test('SOC01_sign-out revokes the session of the cookie when it belongs to the same account', async () => {
@@ -112,7 +151,7 @@ test('SOC01_sign-out revokes the session of the cookie when it belongs to the sa
   vi.stubGlobal('fetch', fetcher);
 
   await closeSession(sessionX);
-  expect(fetcher).toHaveBeenNthCalledWith(2, '/api/v1/auth/logout', expect.objectContaining({ method: 'POST' }));
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/refresh', '/api/v1/auth/logout']);
 });
 
 test('SOC01_sign-out never revokes the session of another account', async () => {
@@ -120,7 +159,20 @@ test('SOC01_sign-out never revokes the session of another account', async () => 
   vi.stubGlobal('fetch', fetcher);
 
   await expect(closeSession(sessionX)).rejects.toBeInstanceOf(AccountChanged);
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/refresh']);
+});
+
+test('SOC01_sign-in in another tab waits until this tab has signed out', async () => {
+  const fetcher = vi.fn(async (path: string) => {
+    if (path === '/api/v1/auth/logout') return new Response(null, { status: 204 });
+    return Response.json(path === '/api/v1/auth/login' ? sessionY : sessionX);
+  });
+  vi.stubGlobal('fetch', fetcher);
+
+  const signOut = closeSession(sessionX);
+  const otherTab = login('other@example.invalid', 'fictional-value');
+  await Promise.all([signOut, otherTab]);
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/refresh', '/api/v1/auth/logout', '/api/v1/auth/login']);
 });
 
 test('SOC01_sign-out of an already ended session needs no logout call', async () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  AccountChanged, ApiError, closeSession, equipmentSession, login, refresh, unauthorized,
+  AccountChanged, ApiError, closeSession, listEquipment, login, refresh, unauthorized,
   type Equipment, type Session,
 } from '../shared/api';
 import { fr } from './fr';
@@ -28,9 +28,7 @@ export function App() {
   }
 
   async function showEquipment(current: Session) {
-    const loaded = await equipmentSession(current);
-    setSession(loaded.session);
-    setItems(loaded.items);
+    setItems(await listEquipment(current, setSession));
   }
 
   function showFailure(failure: unknown) {
@@ -50,10 +48,10 @@ export function App() {
         const current = await refresh();
         if (!active) return;
         setSession(current);
-        const loaded = await equipmentSession(current);
-        if (!active) return;
-        setSession(loaded.session);
-        setItems(loaded.items);
+        const items = await listEquipment(current, (renewed) => {
+          if (active) setSession(renewed);
+        });
+        if (active) setItems(items);
       } catch (failure) {
         if (!active) return;
         if (unauthorized(failure) || failure instanceof AccountChanged) {
