@@ -95,3 +95,22 @@ export function sameAccount(current: string, renewed: string) {
   const account = accountOf(current);
   return typeof account === 'string' && account.length > 0 && account === accountOf(renewed);
 }
+
+export class AccountChanged extends Error {}
+
+// The refresh cookie is shared by every tab and may now belong to another account.
+export async function renewSession(accessToken: string) {
+  const next = await refresh();
+  if (!sameAccount(accessToken, next)) throw new AccountChanged();
+  return next;
+}
+
+export async function equipmentSession(accessToken: string) {
+  try {
+    return { accessToken, items: await loadEquipment(accessToken) };
+  } catch (failure) {
+    if (!unauthorized(failure)) throw failure;
+    const next = await renewSession(accessToken);
+    return { accessToken: next, items: await loadEquipment(next) };
+  }
+}

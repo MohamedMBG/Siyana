@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  ApiError, loadEquipment, login, logout, refresh, sameAccount, unauthorized, type Equipment,
+  AccountChanged, ApiError, equipmentSession, login, logout, refresh, renewSession, unauthorized,
+  type Equipment,
 } from '../shared/api';
 import { fr } from './fr';
 
@@ -26,24 +27,16 @@ export function App() {
     setError(message);
   }
 
-  async function showEquipment(accessToken: string, retry = true) {
-    try {
-      setItems(await loadEquipment(accessToken));
-    } catch (failure) {
-      if (!unauthorized(failure) || !retry) throw failure;
-      const next = await refresh();
-      // The refresh cookie is shared by every tab and may now belong to another account.
-      if (!sameAccount(accessToken, next)) {
-        endSession(fr.accountChanged);
-        return;
-      }
-      setToken(next);
-      await showEquipment(next, false);
-    }
+  async function showEquipment(accessToken: string) {
+    const session = await equipmentSession(accessToken);
+    setToken(session.accessToken);
+    setItems(session.items);
   }
 
   function showFailure(failure: unknown) {
-    if (unauthorized(failure)) {
+    if (failure instanceof AccountChanged) {
+      endSession(fr.accountChanged);
+    } else if (unauthorized(failure)) {
       endSession(fr.rejected);
     } else {
       setError(failureMessage(failure));
@@ -57,11 +50,13 @@ export function App() {
         const accessToken = await refresh();
         if (!active) return;
         setToken(accessToken);
-        const equipment = await loadEquipment(accessToken);
-        if (active) setItems(equipment);
+        const session = await equipmentSession(accessToken);
+        if (!active) return;
+        setToken(session.accessToken);
+        setItems(session.items);
       } catch (failure) {
         if (!active) return;
-        if (unauthorized(failure)) {
+        if (unauthorized(failure) || failure instanceof AccountChanged) {
           setToken(undefined);
           setItems(undefined);
         } else {
@@ -107,14 +102,18 @@ export function App() {
   }
 
   async function signOut() {
+    if (!token) return;
     setBusy(true);
     setError('');
     try {
+      // Logout revokes the session of the shared cookie, so it must still be this tab's account.
+      await renewSession(token);
       await logout();
-      setToken(undefined);
-      setItems(undefined);
-    } catch {
-      setError(connectionError(fr.signOutFailed));
+      endSession('');
+    } catch (failure) {
+      if (failure instanceof AccountChanged) endSession(fr.accountChanged);
+      else if (unauthorized(failure)) endSession('');
+      else setError(connectionError(fr.signOutFailed));
     } finally {
       setBusy(false);
     }

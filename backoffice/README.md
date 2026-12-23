@@ -2,9 +2,9 @@
 
 Back-office React, TypeScript et Vite pour se connecter et consulter les équipements autorisés par le serveur. Le jeton d’accès reste en mémoire. Le renouvellement utilise le cookie de session HttpOnly et Secure.
 
-En développement, [démarrer le backend](../backend/README.md) sur le port 8080. Vite lui transmet les requêtes `/api`. Utiliser `localhost` dans le navigateur. En production, servir l’interface en HTTPS et acheminer `/api` vers le backend sous la même origine.
+En développement, [démarrer le backend](../backend/README.md) sur le port 8080. Vite lui transmet les requêtes `/api`. Utiliser `localhost` dans le navigateur. En production, servir l’interface en HTTPS et acheminer `/api` vers le backend sous la même origine. Configurer alors les en-têtes transférés de confiance décrits dans [l’API de session](../backend/session-api.md) : sans eux, le backend voit l’adresse du proxy et la limite de tentatives de connexion par adresse s’applique à tous les utilisateurs à la fois.
 
-Le client refuse les redirections et valide les réponses de session et d’équipements. Lors d’un renouvellement, il compare le compte (`sub`) du nouveau jeton d’accès à celui de la session ouverte. Si un autre compte s’est connecté dans le navigateur entre-temps, il efface la session locale et demande une nouvelle connexion. Il efface la session locale après confirmation de la déconnexion par l’API.
+Le client refuse les redirections et valide les réponses de session et d’équipements. Lors d’un renouvellement, il compare le compte (`sub`) du nouveau jeton d’accès à celui de la session ouverte. Il fait de même avant la déconnexion, qui révoque la session du cookie. Si un autre compte s’est connecté dans le navigateur entre-temps, il efface la session locale sans révoquer la session de l’autre compte et demande une nouvelle connexion. Il efface la session locale après confirmation de la déconnexion par l’API.
 
 ## Démarrage et vérifications
 

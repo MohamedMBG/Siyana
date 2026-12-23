@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { loadEquipment, login, logout, refresh, sameAccount, unauthorized } from './api';
+import {
+  AccountChanged, equipmentSession, loadEquipment, login, logout, refresh, renewSession, sameAccount,
+  unauthorized,
+} from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -86,3 +89,35 @@ test.each(['not-a-token', 'a.%%%.c', tokenFor({}), tokenFor({ sub: '' })])(
     expect(sameAccount(tokenFor({ sub: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b' }), unreadable)).toBe(false);
   },
 );
+
+const accountX = tokenFor({ sub: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b', jti: 'first' });
+const accountXRenewed = tokenFor({ sub: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b', jti: 'second' });
+const accountY = tokenFor({ sub: '8c7b6a5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d' });
+
+test('SOC01_equipment refused after another tab renewed is loaded once more with a renewed token', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(Response.json({ accessToken: accountXRenewed }))
+    .mockResolvedValueOnce(Response.json([equipment]));
+  vi.stubGlobal('fetch', fetcher);
+
+  expect(await equipmentSession(accountX)).toEqual({ accessToken: accountXRenewed, items: [equipment] });
+  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/equipment', expect.objectContaining({
+    headers: { Authorization: `Bearer ${accountXRenewed}` },
+  }));
+});
+
+test('SOC01_equipment is not loaded with a renewal for another account', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(Response.json({ accessToken: accountY }));
+  vi.stubGlobal('fetch', fetcher);
+
+  await expect(equipmentSession(accountX)).rejects.toBeInstanceOf(AccountChanged);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+test('SOC01_session check before logout refuses a cookie of another account', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ accessToken: accountY })));
+  await expect(renewSession(accountX)).rejects.toBeInstanceOf(AccountChanged);
+});
