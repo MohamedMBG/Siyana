@@ -1,5 +1,16 @@
 export const fr = {
   productName: 'Siyana',
   heading: 'Back-office de maintenance',
-  availability: 'Le parc sera disponible après intégration de la connexion et de son API.',
+  loading: 'Chargement…',
+  equipment: 'Équipements',
+  refresh: 'Actualiser',
+  signOut: 'Se déconnecter',
+  emptyEquipment: 'Aucun équipement disponible.',
+  email: 'Adresse e-mail',
+  password: 'Mot de passe',
+  signIn: 'Se connecter',
+  rejected: 'Session expirée ou identifiants invalides.',
+  unavailable: 'Service indisponible. Réessayez.',
+  signOutFailed: 'Déconnexion impossible. Réessayez.',
+  offline: 'Vous êtes hors ligne. Vérifiez votre connexion et réessayez.',
 };
