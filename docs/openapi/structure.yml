@@ -1,0 +1,45 @@
+openapi: 3.0.3
+info:
+  title: Siyana, structure des équipements
+  version: 0.1.0
+  description: >-
+    Lectures métier des sites et des lignes, limitées aux sites affectés au compte authentifié
+    (CDC, section 3 ; ADR-031). Les affectations sont relues à chaque requête : un changement
+    s’applique aux sessions déjà ouvertes. Données fictives uniquement.
+paths:
+  /api/v1/sites:
+    get:
+      operationId: listAuthorizedSites
+      summary: Lister les sites autorisés et leurs lignes
+      description: >-
+        Tout compte actif authentifié qui détient au moins un rôle lit les sites qui lui sont
+        affectés. Le rôle ADMIN n’élargit pas ce périmètre. Un compte sans site affecté reçoit une
+        liste vide ; un compte sans rôle est refusé.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sites affectés au compte, triés par code, chacun avec ses lignes triées par code.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './admin.yml#/components/schemas/Site'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          description: Le compte authentifié ne détient aucun rôle.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [ACCESS_DENIED]
+        default:
+          $ref: './auth.yml#/components/responses/Error'

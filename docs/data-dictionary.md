@@ -98,7 +98,7 @@ La migration `V6__sites_and_lines.sql` crée les tables suivantes dans le schém
 |---|---|
 | `sites` | `id` UUID, clé primaire, généré par le serveur. `code` texte de 32 caractères au plus, unique. `name` texte de 160 caractères au plus. |
 | `production_lines` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `code` texte de 32 caractères au plus, unique. `name` texte de 160 caractères au plus. Le couple `(id, site_id)` est unique pour servir de cible à la clé composite de `equipment`. |
-| `user_sites` | `user_id` UUID, clé étrangère vers `users.id`. `site_id` UUID, clé étrangère vers `sites.id` et indexée. Le couple `(user_id, site_id)` est la clé primaire : un compte est affecté à plusieurs sites, chacun une seule fois. |
+| `user_sites` | `user_id` UUID, clé étrangère vers `users.id`. `site_id` UUID, clé étrangère vers `sites.id` et indexée. Le couple `(user_id, site_id)` est la clé primaire : un compte est affecté à plusieurs sites, chacun une seule fois. Ces affectations filtrent la lecture métier `GET /api/v1/sites` (ADR-031). |
 | `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. Les colonnes se limitent au site et à la ligne ; EQ-01 ([#47](https://github.com/MohamedMBG/Siyana/issues/47)) ajoute code, nom, modèle et les autres champs de la machine. |
 
 ## 3. Tables de synchronisation

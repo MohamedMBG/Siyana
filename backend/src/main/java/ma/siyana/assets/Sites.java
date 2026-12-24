@@ -3,6 +3,7 @@ package ma.siyana.assets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -43,8 +44,17 @@ class Sites {
         }
     }
 
-    /** One query, so a line created concurrently never appears without its site. */
     List<Site> list() {
+        return query(null);
+    }
+
+    /** Only the given sites, so a business read never widens beyond the caller's sites. */
+    List<Site> list(Set<UUID> only) {
+        return only.isEmpty() ? List.of() : query(only);
+    }
+
+    /** One query, so a line created concurrently never appears without its site. */
+    private List<Site> query(Set<UUID> only) {
         var sites = new LinkedHashMap<UUID, Site>();
         var lines = new LinkedHashMap<UUID, List<Line>>();
         jdbc.sql(
@@ -53,8 +63,10 @@ class Sites {
                                l.id AS line_id, l.code AS line_code, l.name AS line_name
                         FROM siyana.sites AS s
                         LEFT JOIN siyana.production_lines AS l ON l.site_id = s.id
-                        ORDER BY s.code, l.code
-                        """)
+                        """
+                                + (only == null ? "" : "WHERE s.id IN (:only) ")
+                                + "ORDER BY s.code, l.code")
+                .param("only", only)
                 .query(row -> {
                     UUID site = row.getObject("id", UUID.class);
                     if (!sites.containsKey(site)) {

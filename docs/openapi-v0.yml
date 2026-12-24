@@ -24,6 +24,8 @@ paths:
     "$ref": "./openapi/admin.yml#/paths/~1api~1v1~1admin~1sites"
   /api/v1/admin/sites/{siteId}/lines:
     "$ref": "./openapi/admin.yml#/paths/~1api~1v1~1admin~1sites~1{siteId}~1lines"
+  /api/v1/sites:
+    "$ref": "./openapi/structure.yml#/paths/~1api~1v1~1sites"
   /api/v1/sync/bootstrap:
     get:
       operationId: "getSyncBootstrap"

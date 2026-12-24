@@ -62,8 +62,23 @@ public class Accounts {
         return roles;
     }
 
+    /** Site assignments are read on every request, like roles. */
+    public Set<UUID> sites(UUID account) {
+        return Set.copyOf(
+                jdbc.sql("SELECT site_id FROM siyana.user_sites WHERE user_id = :account")
+                        .param("account", account)
+                        .query(UUID.class)
+                        .list());
+    }
+
     public void require(UUID account, Role role) {
         if (!roles(account).contains(role)) {
+            throw new Forbidden();
+        }
+    }
+
+    public void requireAnyRole(UUID account) {
+        if (roles(account).isEmpty()) {
             throw new Forbidden();
         }
     }
