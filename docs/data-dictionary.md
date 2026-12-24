@@ -125,6 +125,8 @@ Les actions enregistrées sont les suivantes.
 
 | Action | Ressource | `details` |
 |---|---|---|
+| `ACCOUNT_CREATED` | `ACCOUNT` | `email`, adresse normalisée du compte créé ; jamais le mot de passe temporaire ni son empreinte |
+| `PASSWORD_RESET` | `ACCOUNT` | objet vide : ni mot de passe temporaire, ni empreinte |
 | `SITE_CREATED` | `SITE` | `code`, `name` |
 | `LINE_CREATED` | `LINE` | `code`, `name`, `siteId` |
 | `ROLES_ASSIGNED` | `ACCOUNT` | `roles`, rôles détenus après l’affectation |

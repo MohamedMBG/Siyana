@@ -157,7 +157,8 @@ public class Accounts {
      * Creates an enabled account without role or site. Its temporary password is returned once and
      * only its hash is stored.
      */
-    Created create(String email) {
+    @Transactional
+    Created create(UUID actor, String email) {
         String temporary = Passwords.temporary();
         UUID id = UUID.randomUUID();
         try {
@@ -173,6 +174,7 @@ public class Accounts {
         } catch (DuplicateKeyException taken) {
             throw new EmailTaken();
         }
+        audit.record(actor, "ACCOUNT_CREATED", "ACCOUNT", id, Map.of("email", email));
         return new Created(new Account(id, email, true, List.of(), List.of()), temporary);
     }
 
@@ -183,7 +185,8 @@ public class Accounts {
      * Replaces the password with a temporary one and revokes every session of the account in one
      * statement. The hash is computed before, so BCrypt holds no lock.
      */
-    String resetPassword(UUID account) {
+    @Transactional
+    String resetPassword(UUID actor, UUID account) {
         String temporary = Passwords.temporary();
         int reset =
                 jdbc.sql(
@@ -205,6 +208,7 @@ public class Accounts {
         if (reset == 0) {
             throw new NotFound();
         }
+        audit.record(actor, "PASSWORD_RESET", "ACCOUNT", account, Map.of());
         return temporary;
     }
 

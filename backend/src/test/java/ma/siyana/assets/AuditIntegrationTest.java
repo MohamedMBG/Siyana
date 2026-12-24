@@ -124,6 +124,78 @@ class AuditIntegrationTest {
     }
 
     @Test
+    void SOC05_accountCreationAndPasswordResetKeepTheirAuthorWithoutSecrets() throws Exception {
+        run((jdbc, http, api) -> {
+            UUID admin = account(jdbc, "admin@example.invalid", "ADMIN");
+            account(jdbc, "manager@example.invalid", "MAINTENANCE_MANAGER");
+            String token = login(http, api, "admin@example.invalid");
+            String managerToken = login(http, api, "manager@example.invalid");
+            String accounts = api + "admin/accounts";
+            String body = "{\"email\":\"Nouveau@Example.invalid\"}";
+
+            assertProblem(send(http, "POST", accounts, managerToken, body), 403, "ACCESS_DENIED");
+            assertProblem(send(http, "POST", accounts, null, body), 401, "SESSION_REJECTED");
+            assertProblem(
+                    send(http, "POST", accounts, token, "{\"email\":\"manager@example.invalid\"}"),
+                    409,
+                    "EMAIL_TAKEN");
+            assertProblem(
+                    send(
+                            http,
+                            "POST",
+                            accounts + "/" + UUID.randomUUID() + "/password-reset",
+                            token,
+                            null),
+                    404,
+                    "ACCOUNT_NOT_FOUND");
+            assertThat(count(jdbc)).isZero();
+
+            Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
+            var created = send(http, "POST", accounts, token, body);
+            assertThat(created.statusCode()).isEqualTo(201);
+            String accountId = JsonPath.read(created.body(), "$.id");
+            String reset = accounts + "/" + accountId + "/password-reset";
+            assertProblem(send(http, "POST", reset, managerToken, null), 403, "ACCESS_DENIED");
+            var resetResponse = send(http, "POST", reset, token, null);
+            assertThat(resetResponse.statusCode()).isEqualTo(200);
+            Instant after = Instant.now();
+
+            var events = jdbc.queryForList(EVENTS);
+            assertThat(events)
+                    .extracting(event -> event.get("action"))
+                    .containsExactly("ACCOUNT_CREATED", "PASSWORD_RESET");
+            assertThat(events)
+                    .allSatisfy(event -> {
+                        assertThat(event.get("actor_id")).isEqualTo(admin);
+                        assertThat(event.get("resource_type")).isEqualTo("ACCOUNT");
+                        assertThat(event.get("resource_id").toString()).isEqualTo(accountId);
+                        Instant occurred = ((Timestamp) event.get("occurred_at")).toInstant();
+                        assertThat(occurred).isBetween(before, after);
+                    });
+            assertThat(events)
+                    .extracting(event ->
+                            JsonPath.<Map<String, Object>>read(
+                                    event.get("details").toString(), "$"))
+                    .containsExactly(Map.of("email", "nouveau@example.invalid"), Map.of());
+            String hash =
+                    jdbc.queryForObject(
+                            "SELECT password_hash FROM siyana.users WHERE id = CAST(? AS uuid)",
+                            String.class,
+                            accountId);
+            List<String> secrets =
+                    List.of(
+                            JsonPath.read(created.body(), "$.temporaryPassword"),
+                            JsonPath.read(resetResponse.body(), "$.temporaryPassword"),
+                            hash,
+                            token);
+            assertThat(events)
+                    .extracting(event -> event.get("details").toString())
+                    .allSatisfy(details ->
+                            assertThat(details).doesNotContain(secrets.toArray(String[]::new)));
+        });
+    }
+
+    @Test
     void SOC05_refusedOrFailedChangesWriteNoEvent() throws Exception {
         run((jdbc, http, api) -> {
             UUID admin = account(jdbc, "admin@example.invalid", "ADMIN");

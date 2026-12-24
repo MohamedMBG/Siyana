@@ -50,7 +50,7 @@ public class AccountController {
     public ResponseEntity<Accounts.Created> create(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestBody(required = false) String json) {
-        administrator(auth);
+        UUID actor = administrator(auth);
         JsonNode body = JsonRequests.object(json);
         String email = SessionService.normalizedEmail(body.path("email").stringValue(null));
         if (body.size() != 1 || email == null) {
@@ -58,17 +58,17 @@ public class AccountController {
         }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(accounts.create(email));
+                .body(accounts.create(actor, email));
     }
 
     @PostMapping("/{accountId}/password-reset")
     public ResponseEntity<Reset> resetPassword(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String accountId) {
-        administrator(auth);
+        UUID actor = administrator(auth);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(new Reset(accounts.resetPassword(JsonRequests.uuid(accountId))));
+                .body(new Reset(accounts.resetPassword(actor, JsonRequests.uuid(accountId))));
     }
 
     @PutMapping("/{accountId}/roles")

@@ -650,7 +650,13 @@ components:
           description: Compte de la session qui a fait le changement.
         action:
           type: string
-          enum: [SITE_CREATED, LINE_CREATED, ROLES_ASSIGNED, SITES_ASSIGNED]
+          enum:
+            - ACCOUNT_CREATED
+            - PASSWORD_RESET
+            - ROLES_ASSIGNED
+            - SITES_ASSIGNED
+            - SITE_CREATED
+            - LINE_CREATED
         resourceType:
           type: string
           enum: [SITE, LINE, ACCOUNT]
@@ -661,7 +667,8 @@ components:
           type: object
           description: >-
             État après le changement : `code` et `name` d’un site ; `code`, `name` et `siteId`
-            d’une ligne ; `roles` ou `siteIds` d’un compte. Jamais de mot de passe, d’empreinte ni
+            d’une ligne ; `email` d’un compte créé, objet vide pour une réinitialisation du mot de
+            passe, `roles` ou `siteIds` d’un compte. Jamais de mot de passe, d’empreinte ni
             de jeton.
     AuditEventPage:
       type: object
