@@ -2,6 +2,7 @@ package ma.siyana.assets;
 
 import static ma.siyana.assets.SiteIntegrationTest.account;
 import static ma.siyana.assets.SiteIntegrationTest.assertProblem;
+import static ma.siyana.assets.SiteIntegrationTest.assign;
 import static ma.siyana.assets.SiteIntegrationTest.line;
 import static ma.siyana.assets.SiteIntegrationTest.login;
 import static ma.siyana.assets.SiteIntegrationTest.run;
@@ -14,7 +15,6 @@ import java.net.http.HttpClient;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 class SiteScopeIntegrationTest {
     @Test
@@ -84,11 +84,6 @@ class SiteScopeIntegrationTest {
             jdbc.update("UPDATE siyana.users SET enabled = false WHERE id = ?", technician);
             assertProblem(send(http, "GET", sites, technicianToken, null), 401, "SESSION_REJECTED");
         });
-    }
-
-    private static void assign(JdbcTemplate jdbc, UUID account, UUID site) {
-        jdbc.update(
-                "INSERT INTO siyana.user_sites (user_id, site_id) VALUES (?, ?)", account, site);
     }
 
     private static String list(HttpClient http, String url, String token) throws Exception {

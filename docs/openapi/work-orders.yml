@@ -1,0 +1,210 @@
+openapi: 3.0.3
+info:
+  title: Siyana, ordres de travail
+  version: 0.1.0
+  description: >-
+    Création et lecture d’un OT par le responsable maintenance, limitées aux sites affectés au
+    compte authentifié (CDC, sections 3 et 7 C, INT-03, SOC-02 ; ADR-031 et ADR-033). Les rôles et
+    les affectations sont relus à chaque requête : un changement s’applique aux sessions déjà
+    ouvertes. Le technicien reçoit ses OT affectés par la synchronisation mobile. Données fictives
+    uniquement.
+paths:
+  /api/v1/work-orders:
+    post:
+      operationId: createWorkOrder
+      summary: Créer un OT correctif ou préventif
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER ; le rôle ADMIN seul ne suffit pas. Le corps est lu
+        après le contrôle du rôle. Le serveur génère l’identifiant, reprend le site de
+        l’équipement, fixe l’état NEW (« Nouveau ») et la version 0, et enregistre l’auteur
+        d’après la session, jamais d’après le corps. Aucune DI n’est demandée : un OT préventif ou
+        correctif existe sans DI.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkOrderInput'
+      responses:
+        '201':
+          description: OT créé.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkOrder'
+        '400':
+          description: Corps illisible, clé absente, en double ou en trop, valeur invalide.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >-
+            Équipement inconnu ou rattaché à un site non affecté au compte. La réponse est
+            identique dans les deux cas, pour ne rien révéler d’un autre site. Aucun OT n’est
+            créé.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [EQUIPMENT_NOT_FOUND]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/work-orders/{workOrderId}:
+    get:
+      operationId: getWorkOrder
+      summary: Lire un OT
+      description: Réservé au rôle MAINTENANCE_MANAGER ; le rôle ADMIN seul ne suffit pas.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: workOrderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OT d’un site affecté au compte.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkOrder'
+        '400':
+          description: Identifiant d’OT invalide, signalé après le contrôle du rôle.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >-
+            OT inconnu ou rattaché à un site non affecté au compte. La réponse est identique dans
+            les deux cas, hormis le chemin de la requête repris dans `instance`.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [WORK_ORDER_NOT_FOUND]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+components:
+  responses:
+    Forbidden:
+      description: Le compte authentifié n’a pas le rôle MAINTENANCE_MANAGER.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [ACCESS_DENIED]
+  schemas:
+    Kind:
+      type: string
+      enum: [CORRECTIVE, PREVENTIVE]
+      description: Correctif ou préventif (INT-03).
+    Priority:
+      type: string
+      enum: [LOW, NORMAL, HIGH, CRITICAL]
+      description: >-
+        Basse, normale, haute ou critique (ADR-033). Une priorité critique ne déclare pas un arrêt
+        de production (CDC, section 8).
+    WorkOrderInput:
+      type: object
+      additionalProperties: false
+      required: [equipmentId, kind, priority, dueAt]
+      properties:
+        equipmentId:
+          type: string
+          format: uuid
+          description: Identifiant sous sa forme canonique.
+        kind:
+          $ref: '#/components/schemas/Kind'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        dueAt:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'
+          description: >-
+            Échéance en UTC avec le suffixe Z et au plus six décimales de seconde, pour que
+            PostgreSQL la conserve sans perte.
+    WorkOrder:
+      type: object
+      required:
+        [id, siteId, equipmentId, kind, priority, dueAt, status, version, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+          description: Site de l’équipement, repris à la création.
+        equipmentId:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/Kind'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        dueAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [NEW]
+          description: État « Nouveau » du CDC, section 8. Les autres états arrivent avec INT-05.
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+        createdBy:
+          type: string
+          format: uuid
+          description: Compte qui a créé l’OT, tiré de la session.
+        createdAt:
+          type: string
+          format: date-time
+          description: Date UTC d’enregistrement par le serveur.

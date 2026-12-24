@@ -10,6 +10,8 @@ Après une réponse de renouvellement perdue, le client peut rejouer le jeton pr
 
 `GET /api/v1/sync/bootstrap` fournit, dans un même snapshot PostgreSQL, le compte, les OT assignés, les changements de rapport visibles et la révision haute du journal dans `nextCursor`. Le mobile enregistre les données et le curseur du chargement réussi dans une même transaction SQLite. Si l’une des deux collections dépasse 500 éléments, le serveur répond `409` avec le code `SNAPSHOT_TOO_LARGE`, sans résultat partiel, et le mobile affiche l’échec du chargement. La pagination cohérente du snapshot relève de SYN-01 ([#61](https://github.com/MohamedMBG/Siyana/issues/61), R40, G3).
 
+Les lectures et les commandes de synchronisation se limitent aux OT des sites affectés au compte (SOC-02), selon la même règle que le back-office. Les affectations sont relues à chaque requête. Un OT d’un site retiré disparaît du chargement initial, du journal et de la liste des équipements, avec ses notes, et une commande qui le vise, même la reprise d’une commande acquittée, reçoit `404 WORK_ORDER_NOT_FOUND` sans créer de note ni consommer de révision. Le serveur répond donc comme pour un OT absent. Après une réaffectation, un nouveau chargement initial restitue l’OT et ses notes. [ADR-033](decisions.md#adr-033--priorité-modèle-de-lot-et-périmètre-de-site-de-la-synchronisation-52-164)
+
 ## Enregistrement et envoi d’un rapport (MOB-03, MOB-05, SYN-02)
 
 1. À la confirmation locale, le mobile crée `operationId` une seule fois et écrit le brouillon et la commande dans `pending_operations` au sein d’une même transaction SQLite. Il confirme l’enregistrement après le commit. La commande contient `deviceId`, `operationId`, `workOrderId`, `baseVersion`, `observedAt` et `narrative`.

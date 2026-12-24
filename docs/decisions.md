@@ -53,6 +53,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-030 | Identifiant de compte dans les réponses de session (#136) | proposée | 2026-12-23 |
 | ADR-031 | Rôles et administration des comptes (#161) | acceptée | 2026-12-24 |
 | ADR-032 | Développement en solo et revue des pull requests | acceptée | 2026-12-24 |
+| ADR-033 | Priorité, modèle de l’OT et périmètre de site de la synchronisation (#52, #164) | acceptée | 2026-12-24 |
 | ADR-034 | Comptes, mots de passe temporaires et premier administrateur (#45) | acceptée | 2026-12-24 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
@@ -521,6 +522,22 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : bloquer les fusions jusqu’à une revue du développeur B, ce qui arrête le projet ; demander à l’encadrant de relire chaque pull request, ce qui dépasse le point hebdomadaire prévu.
 - Conséquences : le planning suppose deux développeurs (section 14.1). Le travail du développeur B (mobile, web, analyse d’anomalies) revient au développeur A. L’effet sur la capacité et le calendrier n’est pas encore évalué : il sera présenté à l’encadrant, et aucune réduction de périmètre n’est décidée ici. La règle de dette zéro et les portes qualité restent inchangées.
 - Condition de réexamen : arrivée ou retour d’un second développeur, ou demande de l’encadrant.
+
+### ADR-033 — Priorité, modèle de l’OT et périmètre de site de la synchronisation (#52, #164)
+
+- Date : 2026-12-24
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision prise le 2026-12-24 selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests).
+- Exigences concernées : INT-03, SOC-02, NFR-SEC-01, R02, R03.
+- Contexte : INT-03 demande un OT correctif ou préventif avec une priorité et une échéance, et précise qu’un OT préventif peut exister sans DI. Le CDC exige une priorité sans en lister les niveaux : la section 8 mentionne une priorité « critique » et les maquettes, non validées, affichent « Haute ». SOC-02 interdit à un technicien d’accéder à l’OT d’un autre site, et la section 3 étend ce contrôle aux endpoints de synchronisation. La projection pilote `sync_work_order` du jalon G2 ne porte aucun site.
+- Décision :
+  1. La priorité d’un OT a exactement quatre niveaux : `LOW`, `NORMAL`, `HIGH` et `CRITICAL` (Basse, Normale, Haute, Critique). Une priorité critique ne déclare pas un arrêt de production (CDC, section 8).
+  2. La table `work_orders` (V7) porte le type `CORRECTIVE` ou `PREVENTIVE`, la priorité, l’échéance UTC, l’état `NEW` (« Nouveau »), la version, l’auteur tiré de la session et la date d’enregistrement serveur. Le site est repris de l’équipement ; la clé étrangère composite `(equipment_id, site_id)` vers `equipment (id, site_id)` garantit qu’un OT porte toujours le site de sa machine. Aucune colonne ne désigne une DI : INT-01 et INT-02 ne sont pas livrées, et un OT existe sans DI. Seul le rôle `MAINTENANCE_MANAGER` crée un OT (`POST /api/v1/work-orders`) et le lit (`GET /api/v1/work-orders/{workOrderId}`) ; le technicien reçoit ses OT affectés par la synchronisation.
+  3. Un OT ou un équipement d’un site non affecté au compte est traité comme inexistant : `404 WORK_ORDER_NOT_FOUND` ou `404 EQUIPMENT_NOT_FOUND`, avec la même réponse qu’un identifiant inconnu. La création contrôle le site et insère l’OT dans une seule instruction, qui verrouille en partage la ligne d’affectation du site : un retrait concurrent attend la fin de l’insertion, ou la fait refuser s’il est validé avant.
+  4. Chaque lecture et chaque commande de synchronisation sur `sync_work_order` exige que l’OT existe dans `work_orders` et que son site soit affecté au compte. Chaque lecture reste une seule requête, pour garder un snapshot cohérent ; la commande verrouille l’affectation comme la création. Une clé étrangère `NOT VALID` relie `sync_work_order.id` à `work_orders.id` : toute nouvelle ligne du pilote désigne un OT réel. Les lignes G2 antérieures sans OT restent en place, car leurs notes et leurs reçus les référencent, mais sortent de tout périmètre de site. La colonne `version` de `sync_work_order` reste celle des accusés de synchronisation.
+- Alternatives écartées : trois niveaux (Basse, Normale, Haute), qui ne nomment pas la priorité critique de la section 8 ; une échelle numérique, sans libellé pour l’interface ; répondre `403` hors périmètre, ce qui révélerait l’existence de l’OT ; ajouter un site à `sync_work_order`, ce qui dupliquerait celui de l’OT ; valider la clé étrangère ou supprimer les lignes G2 sans OT, ce qui ferait échouer la migration d’une base pilote existante ou effacerait ses notes et reçus.
+- Conséquences : `scripts/seed-g2-pilot.sh` crée le site, la ligne, la machine, l’OT, l’affectation et le rôle `TECHNICIAN` du technicien fictif ; relancé sur une base pilote existante, il rattache la ligne G2 à son OT. Un retrait de site masque aussitôt l’OT et ses notes. Après une réaffectation, un nouveau chargement initial les restitue ; le curseur déjà avancé ne les renvoie pas. L’événement de purge ciblé d’un retrait d’accès relève de la suite du CDC (section 9.5). Les modules `workorders` et `sync` lisent `equipment` et `user_sites` en SQL afin que le contrôle et l’accès forment une seule instruction. INT-05 élargira la contrainte d’état.
+- Condition de réexamen : fusion de la projection pilote dans `work_orders` par INT-04 et MOB-01, ou CDC validé qui fixe d’autres niveaux de priorité.
 
 ### ADR-034 — Comptes, mots de passe temporaires et premier administrateur (#45)
 

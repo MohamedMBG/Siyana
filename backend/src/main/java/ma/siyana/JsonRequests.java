@@ -1,6 +1,9 @@
 package ma.siyana;
 
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
@@ -10,6 +13,9 @@ import tools.jackson.databind.json.JsonMapper;
 public final class JsonRequests {
     private static final JsonMapper STRICT_JSON =
             JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
+    private static final Pattern UTC_INSTANT =
+            Pattern.compile(
+                    "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z");
 
     private JsonRequests() {}
 
@@ -24,6 +30,21 @@ public final class JsonRequests {
             if (id.toString().equalsIgnoreCase(text)) return id;
         } catch (IllegalArgumentException invalid) {
             throw new Invalid();
+        }
+        throw new Invalid();
+    }
+
+    /**
+     * Accepts only a UTC instant with the Z suffix and at most six fractional digits, so PostgreSQL
+     * stores it without loss.
+     */
+    public static OffsetDateTime instant(String text) {
+        if (text != null && UTC_INSTANT.matcher(text).matches()) {
+            try {
+                return OffsetDateTime.parse(text);
+            } catch (DateTimeParseException invalid) {
+                throw new Invalid();
+            }
         }
         throw new Invalid();
     }

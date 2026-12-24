@@ -101,6 +101,14 @@ La migration `V6__sites_and_lines.sql` crée les tables suivantes dans le schém
 | `user_sites` | `user_id` UUID, clé étrangère vers `users.id`. `site_id` UUID, clé étrangère vers `sites.id` et indexée. Le couple `(user_id, site_id)` est la clé primaire : un compte est affecté à plusieurs sites, chacun une seule fois. Ces affectations filtrent la lecture métier `GET /api/v1/sites` (ADR-031). |
 | `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. Les colonnes se limitent au site et à la ligne ; EQ-01 ([#47](https://github.com/MohamedMBG/Siyana/issues/47)) ajoute code, nom, modèle et les autres champs de la machine. |
 
+### Ordres de travail créés par V7 (INT-03, SOC-02)
+
+La migration `V7__work_orders.sql` ajoute à `equipment` l’unicité du couple `(id, site_id)`, cible de la clé composite de `work_orders`, et crée la table suivante dans le schéma `siyana`. Toutes les colonnes sont obligatoires ([ADR-033](decisions.md#adr-033--priorité-modèle-de-lot-et-périmètre-de-site-de-la-synchronisation-52-164)).
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `work_orders` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `equipment_id` UUID. La clé étrangère composite `(equipment_id, site_id)` vers `equipment(id, site_id)` impose que l’OT porte le site de sa machine. `kind` vaut `CORRECTIVE` ou `PREVENTIVE`. `priority` vaut `LOW`, `NORMAL`, `HIGH` ou `CRITICAL`. `due_at` est l’échéance UTC (`timestamptz`). `status` vaut `NEW` par défaut, seul état admis jusqu’à INT-05. `version` entier positif ou nul, 0 par défaut. `created_by` UUID, clé étrangère vers `users.id`, tiré de la session. `created_at` date UTC d’enregistrement par le serveur (`timestamptz`). Aucune colonne ne désigne une DI : un OT, préventif ou correctif, existe sans DI. |
+
 ### Mots de passe temporaires ajoutés par V8 (SOC-07)
 
 La migration `V8__temporary_passwords.sql` ajoute à `siyana.users` la colonne `must_change_password`, booléen obligatoire, faux par défaut : les comptes existants gardent leur mot de passe. Elle vaut vrai après la création d’un compte, une réinitialisation par l’administrateur ou la création du premier administrateur au démarrage. Tant qu’elle est vraie, les routes protégées répondent `403 PASSWORD_CHANGE_REQUIRED` ; un changement de mot de passe la remet à faux ([ADR-034](decisions.md#adr-034--comptes-mots-de-passe-temporaires-et-premier-administrateur-45)). `password_hash` ne contient que l’empreinte BCrypt : le mot de passe temporaire n’est jamais enregistré en clair.
@@ -121,6 +129,14 @@ et `acknowledged_version` la version de l’OT lors de l’accusé initial.
 respectivement la date du téléphone et la date d’enregistrement serveur.
 La migration V4 conserve la version des reçus historiques et laisse leurs
 dates à `NULL`.
+
+Depuis V7, une clé étrangère `NOT VALID` relie `sync_work_order.id` à
+`work_orders.id` : toute nouvelle ligne de la projection pilote désigne un
+OT réel. Les lignes G2 créées avant V7 sans OT restent en place, car leurs
+notes et leurs reçus les référencent, mais elles n’apparaissent dans aucune
+lecture ni commande de synchronisation. Celles-ci exigent que le site de
+l’OT soit affecté au compte (SOC-02, ADR-033). La colonne `version` de
+`sync_work_order` reste celle des accusés de synchronisation.
 
 | SQLite | Fonction |
 |---|---|

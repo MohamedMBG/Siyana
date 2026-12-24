@@ -30,6 +30,10 @@ paths:
     "$ref": "./openapi/admin.yml#/paths/~1api~1v1~1admin~1sites~1{siteId}~1lines"
   /api/v1/sites:
     "$ref": "./openapi/structure.yml#/paths/~1api~1v1~1sites"
+  /api/v1/work-orders:
+    "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders"
+  /api/v1/work-orders/{workOrderId}:
+    "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}"
   /api/v1/sync/bootstrap:
     get:
       operationId: "getSyncBootstrap"
@@ -38,7 +42,7 @@ paths:
       summary: "Charger les ordres de travail autorisés"
       responses:
         "200":
-          description: "Compte, ordres assignés, changements et curseur relevés dans le même snapshot."
+          description: "Compte, ordres assignés sur les sites affectés au compte, changements et curseur relevés dans le même snapshot."
           content:
             application/json:
               schema:
@@ -105,8 +109,9 @@ paths:
           "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
         "404":
           description: >-
-            Le code WORK_ORDER_NOT_FOUND couvre un OT inexistant ou non assigné au compte, y compris après une
-            réaffectation. Le serveur ne distingue pas ces cas pour ne pas révéler l’existence de l’OT. Le mobile
+            Le code WORK_ORDER_NOT_FOUND couvre un OT inexistant, non assigné au compte ou rattaché à un site
+            qui ne lui est pas affecté, y compris après une réaffectation ou le retrait d’un site (SOC-02), et
+            même pour la reprise d’une commande déjà acquittée. Le serveur ne distingue pas ces cas pour ne pas révéler l’existence de l’OT. Le mobile
             conserve le brouillon et suspend les commandes de cet OT.
           content:
             "application/problem+json":
@@ -197,7 +202,7 @@ paths:
       summary: "Lister les équipements accessibles"
       responses:
         "200":
-          description: "Équipements"
+          description: "Équipements des OT assignés au compte sur ses sites affectés."
           content:
             application/json:
               schema:
