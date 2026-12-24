@@ -65,7 +65,7 @@ public class Accounts {
     @Transactional
     Account assignRoles(UUID account, Set<Role> roles) {
         boolean enabled =
-                jdbc.sql("SELECT enabled FROM siyana.users WHERE id = :account FOR UPDATE")
+                jdbc.sql("SELECT enabled FROM siyana.users WHERE id = :account FOR NO KEY UPDATE")
                         .param("account", account)
                         .query(Boolean.class)
                         .optional()
@@ -90,11 +90,22 @@ public class Accounts {
                 throw new LastAdministrator();
             }
         }
-        jdbc.sql("DELETE FROM siyana.user_roles WHERE user_id = :account")
+        // Rows of kept roles stay untouched, so a concurrent last-administrator check still sees
+        // them.
+        var kept = roles.stream().map(Role::name).toList();
+        jdbc.sql(
+                        kept.isEmpty()
+                                ? "DELETE FROM siyana.user_roles WHERE user_id = :account"
+                                : "DELETE FROM siyana.user_roles WHERE user_id = :account AND role NOT IN (:kept)")
                 .param("account", account)
+                .param("kept", kept)
                 .update();
         for (Role role : roles) {
-            jdbc.sql("INSERT INTO siyana.user_roles (user_id, role) VALUES (:account, :role)")
+            jdbc.sql(
+                            """
+                            INSERT INTO siyana.user_roles (user_id, role) VALUES (:account, :role)
+                            ON CONFLICT DO NOTHING
+                            """)
                     .param("account", account)
                     .param("role", role.name())
                     .update();

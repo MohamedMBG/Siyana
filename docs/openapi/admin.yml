@@ -3,7 +3,7 @@ info:
   title: Siyana, API d’administration
   version: 0.1.0
   description: >-
-    Opérations réservées au rôle ADMIN (CDC, section 3 ; ADR-030). Le rôle est relu à chaque
+    Opérations réservées au rôle ADMIN (CDC, section 3 ; ADR-031). Le rôle est relu à chaque
     requête : un changement s’applique aux sessions déjà ouvertes. Données fictives uniquement.
 paths:
   /api/v1/admin/accounts:
@@ -22,7 +22,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/Account'
         '401':
-          $ref: '#/components/responses/Rejected'
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
         '403':
           $ref: '#/components/responses/Forbidden'
         default:
@@ -57,54 +57,65 @@ paths:
               schema:
                 $ref: '#/components/schemas/Account'
         '400':
-          description: Identifiant de compte, corps ou rôle invalide. Le code est INVALID_REQUEST.
+          description: Identifiant de compte, corps ou rôle invalide.
           content:
             application/problem+json:
               schema:
-                $ref: './auth.yml#/components/schemas/Problem'
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
         '401':
-          $ref: '#/components/responses/Rejected'
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: Compte inconnu. Le code est ACCOUNT_NOT_FOUND.
+          description: Compte inconnu.
           content:
             application/problem+json:
               schema:
-                $ref: './auth.yml#/components/schemas/Problem'
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [ACCOUNT_NOT_FOUND]
         '409':
-          description: Le compte est le dernier administrateur actif. Le code est LAST_ADMINISTRATOR.
+          description: Le compte est le dernier administrateur actif.
           content:
             application/problem+json:
               schema:
-                $ref: './auth.yml#/components/schemas/Problem'
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [LAST_ADMINISTRATOR]
         default:
           $ref: './auth.yml#/components/responses/Error'
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
   responses:
-    Rejected:
-      description: Session absente, expirée ou révoquée, ou compte désactivé. Le code est SESSION_REJECTED.
-      headers:
-        WWW-Authenticate:
-          required: true
-          schema:
-            type: string
-          example: 'Bearer realm="siyana"'
-      content:
-        application/problem+json:
-          schema:
-            $ref: './auth.yml#/components/schemas/Problem'
     Forbidden:
-      description: Le compte authentifié n’a pas le rôle ADMIN. Le code est ACCESS_DENIED.
+      description: Le compte authentifié n’a pas le rôle ADMIN.
       content:
         application/problem+json:
           schema:
-            $ref: './auth.yml#/components/schemas/Problem'
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [ACCESS_DENIED]
   schemas:
     Role:
       type: string

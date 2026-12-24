@@ -18,11 +18,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/api/v1/admin/accounts")
 public class AccountController {
+    private static final JsonMapper STRICT_JSON =
+            JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private final SessionService sessions;
     private final Accounts accounts;
     private final MessageSource messages;
@@ -48,9 +53,10 @@ public class AccountController {
     public Accounts.Account assignRoles(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String accountId,
-            @RequestBody JsonNode body) {
+            @RequestBody String json) {
         administrator(auth);
         UUID account = uuid(accountId);
+        JsonNode body = parse(json);
         JsonNode names = body.path("roles");
         if (!body.isObject() || body.size() != 1 || !names.isArray()) {
             throw new InvalidRequest();
@@ -95,6 +101,15 @@ public class AccountController {
 
     private ProblemDetail problem(HttpStatus status, String code) {
         return ProblemResponses.problem(messages, status, code);
+    }
+
+    // Parsed after the role check, so an unauthorised caller learns nothing from body errors.
+    private static JsonNode parse(String json) {
+        try {
+            return STRICT_JSON.readTree(json);
+        } catch (JacksonException invalid) {
+            throw new InvalidRequest();
+        }
     }
 
     private static Role role(String name) {

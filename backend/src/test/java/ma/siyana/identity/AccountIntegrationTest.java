@@ -1,6 +1,7 @@
 package ma.siyana.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
@@ -10,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
@@ -17,10 +19,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import javax.sql.DataSource;
 import ma.siyana.SiyanaBackendApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -85,6 +87,13 @@ class AccountIntegrationTest {
             String accounts = api + "admin/accounts";
 
             assertThat(send(http, "GET", accounts, null, null).statusCode()).isEqualTo(401);
+            // Body errors are only reported to administrators.
+            assertThat(send(http, "PUT", roles(accounts, technician), null, "{").statusCode())
+                    .isEqualTo(401);
+            assertProblem(
+                    send(http, "PUT", roles(accounts, technician), managerToken, "{"),
+                    403,
+                    "ACCESS_DENIED");
             for (String token : List.of(managerToken, technicianToken)) {
                 assertProblem(send(http, "GET", accounts, token, null), 403, "ACCESS_DENIED");
                 assertProblem(
@@ -132,7 +141,9 @@ class AccountIntegrationTest {
                             "{\"roles\":[null]}",
                             "{\"roles\":\"ADMIN\"}",
                             "{\"roles\":[],\"enabled\":true}",
+                            "{\"roles\":[\"ADMIN\"],\"roles\":[]}",
                             "[]",
+                            "",
                             "{")) {
                 assertProblem(
                         send(http, "PUT", roles(accounts, technician), adminToken, invalid),
@@ -190,35 +201,42 @@ class AccountIntegrationTest {
                     .isEqualTo(200);
             assertProblem(send(http, "GET", accounts, adminToken, null), 403, "ACCESS_DENIED");
 
-            // Two administrators removing each other at the same time leave one administrator.
+            // A removal that waits on a concurrent one re-checks the remaining administrators.
+            // Here the test holds the administrator rows, removes the manager's role and commits
+            // while the request removing the second administrator is blocked on those rows.
             UUID second = account(jdbc, "second@example.invalid", "ADMIN");
-            String secondToken = login(http, api, "second@example.invalid");
-            var start = new CountDownLatch(1);
-            try (var pool = Executors.newFixedThreadPool(2)) {
-                var first =
+            var dataSource = context.getBean(DataSource.class);
+            try (var pool = Executors.newSingleThreadExecutor();
+                    var connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try (var lock =
+                        connection.prepareStatement(
+                                "SELECT user_id FROM siyana.user_roles WHERE role = 'ADMIN' FOR UPDATE")) {
+                    lock.executeQuery().close();
+                }
+                var removal =
                         CompletableFuture.supplyAsync(
-                                () ->
-                                        awaitAndSend(
-                                                start, http, roles(accounts, second), managerToken),
+                                () -> sendUnchecked(http, roles(accounts, second), managerToken),
                                 pool);
-                var other =
-                        CompletableFuture.supplyAsync(
-                                () ->
-                                        awaitAndSend(
-                                                start, http, roles(accounts, manager), secondToken),
-                                pool);
-                start.countDown();
-                // The loser is refused either by the last-administrator rule or, once the winner
-                // has committed, because it is no longer an administrator.
-                var statuses =
-                        List.of(
-                                first.get(30, TimeUnit.SECONDS).statusCode(),
-                                other.get(30, TimeUnit.SECONDS).statusCode());
-                assertThat(statuses).containsOnlyOnce(200);
-                assertThat(statuses)
-                        .filteredOn(status -> status != 200)
-                        .allMatch(status -> status == 403 || status == 409);
+                await().atMost(Duration.ofSeconds(30))
+                        .until(() ->
+                                jdbc.queryForObject(
+                                                """
+                                                SELECT count(*) FROM pg_stat_activity
+                                                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                                                """,
+                                                Integer.class)
+                                        > 0);
+                try (var delete =
+                        connection.prepareStatement(
+                                "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = 'ADMIN'")) {
+                    delete.setObject(1, manager);
+                    delete.executeUpdate();
+                }
+                connection.commit();
+                assertProblem(removal.get(30, TimeUnit.SECONDS), 409, "LAST_ADMINISTRATOR");
             }
+            assertThat(roles(jdbc, second)).containsExactly("ADMIN");
             assertThat(
                             jdbc.queryForObject(
                                     """
@@ -271,10 +289,8 @@ class AccountIntegrationTest {
         return JsonPath.read(response.body(), "$.accessToken");
     }
 
-    private static HttpResponse<String> awaitAndSend(
-            CountDownLatch start, HttpClient http, String url, String token) {
+    private static HttpResponse<String> sendUnchecked(HttpClient http, String url, String token) {
         try {
-            start.await();
             return send(http, "PUT", url, token, "{\"roles\":[]}");
         } catch (Exception failure) {
             throw new IllegalStateException(failure);
