@@ -23,8 +23,8 @@ Les décisions de versions et la mise en place des modules conditionnent leurs v
   - Capture « En attente de confirmation » avant le rejeu, puis capture « Synchronisé ».
   - Deux corps de commande identiques et leurs deux reçus HTTP 200 identiques. Un changement du journal pour le même UUID.
   - Trois relevés SQL montrant une seule note, une seule révision publiée, une version d’OT inchangée et les dates `observedAt` et `receivedAt` préservées au rejeu.
-- **Intégration.** Joindre les exécutions réussies de la CI du backend, du web, du mobile et des conventions sur le SHA retenu.
-- **Conception.** Faire relire le dossier v1 et le protocole v0. [ADR-021](../adr-021-sync-clock.md) documente le verrou du journal. [ADR-027](../decisions.md#adr-027--notes-textuelles-additives-au-jalon-g2-155) documente l’option 3 implémentée. [#155](https://github.com/MohamedMBG/Siyana/issues/155) reste ouvert.
+- **Intégration.** SHA retenu : `main` à `9dc351b`. La CI ne s’exécute que sur les pull requests ; la tête `52c2099` de [#156](https://github.com/MohamedMBG/Siyana/pull/156) a exactement la même arborescence que `9dc351b`. Ses exécutions ont réussi le 24 décembre 2026 : [backend et compose](https://github.com/MohamedMBG/Siyana/actions/runs/51576206747), [web](https://github.com/MohamedMBG/Siyana/actions/runs/51576206925), [mobile](https://github.com/MohamedMBG/Siyana/actions/runs/51576206786), [conventions](https://github.com/MohamedMBG/Siyana/actions/runs/51576206773) et [analyse des secrets](https://github.com/MohamedMBG/Siyana/actions/runs/51576206750).
+- **Conception.** Faire relire le dossier v1 et le protocole v0. [ADR-021](../adr-021-sync-clock.md) documente le verrou du journal. [ADR-027](../decisions.md#adr-027--notes-textuelles-additives-au-jalon-g2-155) documente l’option 3, implémentée et acceptée par les développeurs A et B le 15 décembre 2026, hors GitHub ([#155](https://github.com/MohamedMBG/Siyana/issues/155)).
 
 Le suivi démarre en planification. Les heures consommées, la réserve et les résultats de recette seront consignés au fil du sprint.
 

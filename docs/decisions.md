@@ -40,13 +40,14 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-017 | PME fictive et dispenses de terrain (#133) | acceptée | 2026-12-08 |
 | ADR-018 | Versions du socle backend (#9) | remplacée par ADR-029 | 2026-12-12 |
 | ADR-019 | Portes qualité du backend en CI (#139) | proposée | 2026-12-12 |
+| ADR-020 | Stockage local Android G2 (#143) | proposée | 2026-12-18 |
 | [ADR-021](adr-021-sync-clock.md) | Révisions du journal de synchronisation G2 | proposée | 2026-12-14 |
 | ADR-022 | Vérification des mots de passe et signature des JWT (#145) | proposée | 2026-12-14 |
 | ADR-023 | Limitation des tentatives de connexion par adresse du client (#145) | proposée | 2026-12-15 |
 | ADR-024 | Point de santé Actuator pour Compose (#139) | proposée | 2026-12-15 |
 | ADR-025 | Rotation des jetons de renouvellement et fenêtre de rejeu (#145) | proposée | 2026-12-17 |
 | ADR-026 | Stockage des jetons de session Android (#149) | proposée | 2026-12-18 |
-| ADR-027 | Notes textuelles additives au jalon G2 (#155) | proposée, option 3 implémentée | 2026-12-19 |
+| ADR-027 | Notes textuelles additives au jalon G2 (#155) | acceptée | 2026-12-19 |
 | ADR-028 | Socle et vérifications du back-office web (#146) | proposée | 2026-12-20 |
 | ADR-029 | Correctif Spring Boot 4.1.4 pour l’avis Tomcat GHSA-hjgg-fgrg-v37h | proposée | 2026-12-22 |
 
@@ -60,7 +61,7 @@ L’équipe a confirmé deux décisions de l’encadrant pour [#3](https://githu
 
 | Décision | Qui répond | Échéance |
 |---|---|---|
-| D-04 Chiffrement de la base locale | Développeur B, ADR du sprint 2 | G2 |
+| D-04 Chiffrement de la base locale | Développeur B, proposée dans ADR-020 | G2 |
 | D-06 Politique de l'établissement sur l'usage d'outils génératifs | Encadrant | G1 |
 | D-07 Licence du code et visibilité du dépôt | Développeurs A et B | G1 |
 | D-08 Langue de l'interface (français par défaut) | Encadrant | G1 |
@@ -338,11 +339,11 @@ Une transaction enregistre le brouillon et sa commande. Le test de rollback
 provoque l’échec de l’insertion dans la file et vérifie que le brouillon
 n’est pas enregistré.
 
-Cette tranche n’envoie aucune commande : l’opération lit le brouillon courant
-et une modification conserve son UUID. Le contenu et la version attendue
-doivent être figés au premier envoi, comme le décrit le dictionnaire de
-données. La tranche d’envoi (SYN-02, côté mobile) ajoute cette copie à
-`pending_operations` avant de rendre un premier envoi possible.
+La tranche de #147 n’envoyait aucune commande : l’opération lit le brouillon
+courant et une modification conserve son UUID. Depuis la tranche d’envoi
+([#152](https://github.com/MohamedMBG/Siyana/pull/152)), le premier envoi
+fait passer la commande à l’état `frozen` dans `pending_operations`, comme
+le décrit le [dictionnaire de données](data-dictionary.md).
 
 Les contrôles intégrés utilisent les délégués français du SDK Flutter. Le
 catalogue du rapport fournit les libellés de l’écran et les messages d’état.
@@ -353,8 +354,9 @@ relève du stockage sécurisé Android lors de l’intégration de la session.
 Android 11. À partir d’Android 12, il ne couvre que la sauvegarde dans le
 cloud : les règles `data_extraction_rules.xml` excluent aussi les bases
 SQLite du transfert d’appareil à appareil, afin que les brouillons et UUID
-en attente d’un compte ne soient pas copiés sur un autre téléphone. Cette
-exclusion est vérifiée sur appareil avec la recette R04 (#138).
+en attente d’un compte ne soient pas copiés sur un autre téléphone. Les
+recettes R04 des 20 et 24 décembre 2026 n’ont pas vérifié cette exclusion
+sur appareil.
 Avant un pilote réel, vérifier l’exigence de chiffrement de la PME et les
 règles d’isolation locale et de verrouillage du téléphone.
 Réexaminer le choix de `sqflite` si le pilote exige un chiffrement
@@ -445,7 +447,8 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 ### ADR-027 — Notes textuelles additives au jalon G2 (#155)
 
 - Date : 2026-12-19
-- Statut : proposée. L’option 3 est implémentée sur `main` depuis [#151](https://github.com/MohamedMBG/Siyana/pull/151) et intégrée au pilote Android par [#152](https://github.com/MohamedMBG/Siyana/pull/152). Le ticket #155 reste ouvert et ne contient pas de validation écrite.
+- Statut : acceptée. Les développeurs A et B ont confirmé l’option 3 le 2026-12-15, hors GitHub ; aucune approbation n’est enregistrée sur GitHub. L’option 3 est implémentée sur `main` depuis [#151](https://github.com/MohamedMBG/Siyana/pull/151) et intégrée au pilote Android par [#152](https://github.com/MohamedMBG/Siyana/pull/152).
+- Décideurs : développeurs A et B.
 - Exigences concernées : SYN-02, MOB-05, INT-06, R05, R07.
 - Contexte : le rapport G2 contient du texte libre. Entre sa saisie hors ligne et sa réception, une autre intervention peut modifier la version de l’OT.
 - Décision : appliquer l’option 3 de [#155](https://github.com/MohamedMBG/Siyana/issues/155). Le serveur ajoute une note valide et autorisée avec un nouvel `operationId`, y compris sur une version de base ancienne. L’ajout laisse la version de l’OT inchangée. Les modifications structurées du rapport INT-06 restent soumises au contrôle de version prévu au CDC §9.7.

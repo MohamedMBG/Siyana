@@ -2,7 +2,7 @@
 
 Version de travail soumise à relecture. [CDC v1.0](https://github.com/MohamedMBG/Siyana/blob/cdc-v1.0/docs/cdc.md) · [journal du sprint](sprints/sprint-02.md) · [API v0](openapi-v0.yml) · [protocole de synchronisation v0](sync-protocol.md) · [jalon G2](https://github.com/MohamedMBG/Siyana/issues/8)
 
-Le dossier reste en brouillon tant que la décision de l’équipe sur les notes G2 n’est pas publiée dans le registre des décisions. [Question #155](https://github.com/MohamedMBG/Siyana/issues/155)
+La décision de l’équipe sur les notes G2 est publiée dans [ADR-027](decisions.md#adr-027--notes-textuelles-additives-au-jalon-g2-155). [Question #155](https://github.com/MohamedMBG/Siyana/issues/155)
 
 ## Architecture et frontières
 
