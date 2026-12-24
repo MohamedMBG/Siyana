@@ -172,7 +172,7 @@ class WorkOrderIntegrationTest {
             UUID casablanca = site(jdbc, "CAS");
             UUID rabat = site(jdbc, "RAB");
             UUID casablancaMachine = equipment(jdbc, casablanca, line(jdbc, casablanca, "CAS-L1"));
-            equipment(jdbc, rabat, line(jdbc, rabat, "RAB-L1"));
+            UUID rabatMachine = equipment(jdbc, rabat, line(jdbc, rabat, "RAB-L1"));
             UUID casablancaManager =
                     account(jdbc, "cas.manager@example.invalid", "MAINTENANCE_MANAGER");
             UUID rabatManager = account(jdbc, "rab.manager@example.invalid", "MAINTENANCE_MANAGER");
@@ -241,6 +241,18 @@ class WorkOrderIntegrationTest {
                     404,
                     "EQUIPMENT_NOT_FOUND");
             assertThat(count(jdbc)).isEqualTo(1);
+
+            // The refusals come from the site scope: the same manager creates on a machine of their
+            // site.
+            var ownMachine =
+                    send(
+                            http,
+                            "POST",
+                            orders,
+                            rabatToken,
+                            body(rabatMachine, "CORRECTIVE", "LOW", "2027-01-10T06:30:00Z"));
+            assertThat(ownMachine.statusCode()).isEqualTo(201);
+            assertThat(count(jdbc)).isEqualTo(2);
         });
     }
 
