@@ -2,7 +2,6 @@ package ma.siyana.sync;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import ma.siyana.ProblemResponses;
 import ma.siyana.identity.SessionService;
 import org.springframework.context.MessageSource;
@@ -23,8 +22,6 @@ import tools.jackson.databind.JsonNode;
 
 @RestController
 public class SyncController {
-    private static final Pattern BEARER =
-            Pattern.compile("Bearer +(\\S+)", Pattern.CASE_INSENSITIVE);
     private final SessionService sessions;
     private final SyncService sync;
 
@@ -133,10 +130,6 @@ public class SyncController {
     }
 
     private UUID account(String header) {
-        if (header != null) {
-            var bearer = BEARER.matcher(header);
-            if (bearer.matches()) return sessions.authenticate(bearer.group(1));
-        }
-        throw new SessionService.Rejected();
+        return sessions.authorize(header);
     }
 }

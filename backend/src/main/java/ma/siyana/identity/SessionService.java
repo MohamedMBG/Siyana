@@ -23,6 +23,8 @@ public class SessionService {
     private static final String EMAIL_ATOM = "[\\p{L}\\p{M}\\p{N}!#$%&'*+/=?^_`{|}~+-]+";
     private static final String DOMAIN_LABEL =
             "[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?";
+    private static final Pattern BEARER =
+            Pattern.compile("Bearer +(\\S+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern EMAIL =
             Pattern.compile(
                     EMAIL_ATOM
@@ -188,6 +190,15 @@ public class SessionService {
                 """,
                 tokenHash,
                 client);
+    }
+
+    /** Resolves the account of an {@code Authorization: Bearer} header value. */
+    public UUID authorize(String authorization) {
+        if (authorization != null) {
+            var bearer = BEARER.matcher(authorization);
+            if (bearer.matches()) return authenticate(bearer.group(1));
+        }
+        throw new Rejected();
     }
 
     public UUID authenticate(String accessToken) {
