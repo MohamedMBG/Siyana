@@ -78,24 +78,36 @@ void main() {
     expect(find.text(timestamp).hitTestable(), findsOneWidget);
   });
 
-  testWidgets('MOB03_stored_sync_date_is_not_up_to_date_until_a_sync_runs', (
+  testWidgets('MOB03_sign_in_syncs_and_shows_the_tour_up_to_date', (
     tester,
   ) async {
     const strings = ReportLocalizations();
     await _signIn(tester, storedSync: DateTime.utc(2026, 12, 20, 8, 12));
-    final tourSynced = find.text(strings.ordersSynced);
-    final syncCompleted = find.text(strings.syncCompleted);
-    final upToDate = find.text(strings.syncUpToDate);
-    expect(tourSynced, findsNothing);
-    await _tap(tester, find.text('Synchro'));
-    expect(syncCompleted, findsNothing);
-    expect(upToDate, findsNothing);
+    expect(find.text(strings.ordersSynced).hitTestable(), findsOneWidget);
 
-    await _tap(tester, find.text(strings.sync));
-    expect(syncCompleted.hitTestable(), findsOneWidget);
-    expect(upToDate.hitTestable(), findsOneWidget);
-    await _tap(tester, find.text('Tournée'));
-    expect(tourSynced.hitTestable(), findsOneWidget);
+    await _tap(tester, find.text('Synchro'));
+    expect(find.text(strings.syncCompleted).hitTestable(), findsOneWidget);
+    expect(find.text(strings.syncUpToDate).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('MOB03_stored_sync_date_is_not_up_to_date_after_a_failed_sync', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    await _signIn(
+      tester,
+      storedSync: DateTime.utc(2026, 12, 20, 8, 12),
+      changesUnavailable: true,
+    );
+    expect(find.text(strings.ordersSynced), findsNothing);
+
+    await _tap(tester, find.text('Synchro'));
+    expect(find.text(strings.syncCompleted), findsNothing);
+    expect(find.text(strings.syncUpToDate), findsNothing);
+    expect(
+      find.text('Synchronisation suspendue. Brouillons conservés.'),
+      findsOneWidget,
+    );
   });
 
   for (final failure in _ReadFailure.values) {
@@ -222,12 +234,13 @@ void main() {
       }
 
       final sync = Completer<void>();
+      final before = api.requests;
       api.bootstrapGate = sync.future;
       api.unavailable = true;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
-      expect(api.requests, 2);
+      expect(api.requests, before + 1);
 
       if (exit == 'Android Back') {
         await tester.binding.handlePopRoute();
@@ -338,6 +351,7 @@ Future<_Api> _signIn(
   DateTime? cachedSync,
   DateTime? storedSync,
   bool bootstrapUnavailable = false,
+  bool changesUnavailable = false,
   bool failSave = false,
   _ReadFailure? readFailure,
   bool storeUnavailable = false,
@@ -360,7 +374,8 @@ Future<_Api> _signIn(
   });
 
   final api = _Api(orders)
-    ..unavailable = cachedSync != null || bootstrapUnavailable;
+    ..unavailable = cachedSync != null || bootstrapUnavailable
+    ..changesUnavailable = changesUnavailable;
   final index = _Index(
     _Store(
       orders,
@@ -420,6 +435,7 @@ class _Api extends Fake implements PilotApi {
 
   final List<PilotWorkOrder> orders;
   bool unavailable = false;
+  bool changesUnavailable = false;
   int requests = 0;
   int failedRequests = 0;
   Future<void>? bootstrapGate;
@@ -431,7 +447,7 @@ class _Api extends Fake implements PilotApi {
   }) async {
     requests++;
     if (bootstrapGate case final gate?) await gate;
-    if (unavailable) {
+    if (unavailable || (changesUnavailable && path == '/api/v1/sync/changes')) {
       failedRequests++;
       throw const PilotFailure(503);
     }

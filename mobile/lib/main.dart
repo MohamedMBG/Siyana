@@ -638,7 +638,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       session = loggedIn;
       message = '';
     });
-    await openAccount(allowCache: false);
+    if (await openAccount(allowCache: false)) syncAfterAction = true;
   });
 
   Future<void> signOut() => action(() async {
