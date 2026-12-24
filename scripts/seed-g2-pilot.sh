@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Load one fictional account and work order into the dedicated local pilot database.
+# Load one fictional technician, site, machine and work order into the dedicated local pilot database.
 set -euo pipefail
 
 : "${G2_PILOT_PASSWORD:?Set a disposable pilot password, never a real account password}"
@@ -16,6 +16,35 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 INSERT INTO siyana.users (id, email, password_hash)
 VALUES ('23000000-0000-4000-8000-000000000001', 'technicien.g2@example.invalid',
         crypt(:'fixture_password', gen_salt('bf', 10)))
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO siyana.user_roles (user_id, role)
+VALUES ('23000000-0000-4000-8000-000000000001', 'TECHNICIAN')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO siyana.sites (id, code, name)
+VALUES ('23000000-0000-4000-8000-000000000004', 'G2', 'Site fictif G2')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO siyana.production_lines (id, site_id, code, name)
+VALUES ('23000000-0000-4000-8000-000000000005', '23000000-0000-4000-8000-000000000004',
+        'G2-L1', 'Ligne fictive G2')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO siyana.equipment (id, site_id, line_id)
+VALUES ('23000000-0000-4000-8000-000000000003', '23000000-0000-4000-8000-000000000004',
+        '23000000-0000-4000-8000-000000000005')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO siyana.user_sites (user_id, site_id)
+VALUES ('23000000-0000-4000-8000-000000000001', '23000000-0000-4000-8000-000000000004')
+ON CONFLICT DO NOTHING;
+
+-- The pilot has no manager account, so the fictional technician is recorded as the author.
+INSERT INTO siyana.work_orders (id, site_id, equipment_id, kind, priority, due_at, created_by, created_at)
+VALUES ('23000000-0000-4000-8000-000000000002', '23000000-0000-4000-8000-000000000004',
+        '23000000-0000-4000-8000-000000000003', 'CORRECTIVE', 'NORMAL',
+        now() + interval '7 days', '23000000-0000-4000-8000-000000000001', now())
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO siyana.sync_work_order (id, account_id, equipment_id, equipment_name)
