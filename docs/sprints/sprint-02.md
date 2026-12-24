@@ -81,14 +81,17 @@ Galaxy Z Fold4 (SM-F936B), Android 16 (API 36). Backend et sources de l’APK
 passé 8 tests sur PostgreSQL 17.12. SHA-256 de l’APK debug compilé avec les
 paramètres de R05
 `59b2a5a0ef23c0503dfa6fd3e6c478243829e8ffc391c21ba1e264fc6a9c717e`.
+Ce fichier a été installé par `adb install` ; l’empreinte n’a pas été relue
+sur l’appareil.
 L’ancienne installation a été désinstallée avant l’essai et la base de
 recette était neuve. Comptes, OT et notes fictifs.
 
 - **R05 · accusé perdu et rejeu.** Note enregistrée hors ligne à
-  13:40:03 UTC. Avant l’envoi : OT en version 0, journal à 0, aucune note.
+  13:40:03 UTC à l’heure du poste. L’horloge du téléphone avançait d’environ
+  une seconde sur celle du poste. Avant l’envoi : OT en version 0, journal à 0, aucune note.
   L’opération `89e3b4d3-506c-42a4-aed2-98f65a337b64` était « En attente de
-  confirmation » à 13:40:26 UTC, avec une note à la révision 1 et un OT en
-  version 0 en base. Après « Réessayer la synchronisation », le téléphone
+  confirmation » à 13:40:26 UTC, avec une note à la révision 1, un journal à 1 et
+  un OT en version 0 en base. Après « Réessayer la synchronisation », le téléphone
   affichait « Synchronisé ». Les deux POST avaient le même corps et ont rendu
   le même accusé HTTP 200 (révision 1, version 0). Le bootstrap précédant le
   second POST contenait un seul changement pour cette opération. Les lectures
