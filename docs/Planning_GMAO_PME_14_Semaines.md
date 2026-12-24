@@ -41,7 +41,7 @@ Le produit doit permettre à une PME de connaître ses équipements, organiser s
 | Langue et monnaie | Interface française, coûts en MAD |
 | Dates | S1 à S24 ; les dates réelles seront fixées sur le calendrier officiel |
 | Cadence | 12 créneaux de 2 semaines et 7 portes de validation (section 14) |
-| Qualité | Dette technique zéro, 100 % de conformité au CDC, PR relue par l'autre développeur |
+| Qualité | Dette technique zéro, 100 % de conformité au CDC, PR relue par l'autre développeur ; en travail solo depuis le 24 décembre 2026, relue par son auteur avec tests automatisés et CI verte ([ADR-032](decisions.md#adr-032--développement-en-solo-et-revue-des-pull-requests)) |
 | Agents IA | Autorisés sous les règles d'AGENTS.md ; le développeur auteur reste responsable de chaque ligne et la revue humaine n'est jamais réduite |
 
 Les tests et la documentation font partie des heures engagées. Les 609 h de production estimées couvrent les exigences du backlog. La disponibilité réelle et les dépendances sont vérifiées avant chaque engagement.
@@ -730,7 +730,7 @@ Les 1 152 h engagées sur 24 semaines incluent les cérémonies et les revues. L
 ### 14.2 Règles de sprint
 
 - **Prêt avant engagé.** Un ticket n'entre dans un sprint que s'il respecte la définition de « prêt » (AGENTS.md §6) : identifiants du CDC, critères testables, dépendances connues, 12 h au plus, relecteur désigné.
-- **Un sprint = un incrément intégré.** Terminé signifie fusionné sur `main`, vérifié par l'autre développeur et démontrable depuis une copie propre du dépôt. Un ticket partiellement terminé ne compte pas dans la vélocité.
+- **Un sprint = un incrément intégré.** Terminé signifie fusionné sur `main`, vérifié par l'autre développeur (par l'auteur en travail solo, ADR-032) et démontrable depuis une copie propre du dépôt. Un ticket partiellement terminé ne compte pas dans la vélocité.
 - **Pas de prototype jetable.** La preuve du sprint 2 est la première tranche du code livrable : elle est fusionnée avec ses tests et étendue ensuite, elle n'est pas réécrite.
 - **Réserve.** Elle absorbe les défauts et les dépassements d'estimation des tickets engagés. Si elle n'est pas consommée, elle sert à la robustesse, aux tests et à la documentation, jamais à de nouvelles fonctions ni aux éléments P2.
 - **Report.** Un ticket non terminé retourne au backlog, est réestimé et replanifié explicitement. Deux sprints consécutifs avec plus de 15 % des heures engagées reportées déclenchent une revue de périmètre avec l'encadrant.
@@ -843,7 +843,7 @@ Le chemin critique est : **CDC et modèle → première tranche de synchronisati
 
 ### 14.6 Organisation du travail
 
-Tableau Kanban : **À préciser → Prêt → En cours → En revue → À valider → Terminé**. Chaque développeur a un ticket principal en cours. Un ticket trop large pour être démontré en deux ou trois jours est découpé par comportement observable. Les branches sont courtes, les PR petites et relues par l'autre développeur ; l'intégration sur `main` est fréquente.
+Tableau Kanban : **À préciser → Prêt → En cours → En revue → À valider → Terminé**. Chaque développeur a un ticket principal en cours. Un ticket trop large pour être démontré en deux ou trois jours est découpé par comportement observable. Les branches sont courtes, les PR petites et relues par l'autre développeur, ou par leur auteur en travail solo (ADR-032) ; l'intégration sur `main` est fréquente.
 
 La répartition 50/50 porte sur l'effort estimé, pas sur le nombre de commits ni de lignes. La mesure de vélocité se fait en heures de tickets terminés.
 
@@ -929,7 +929,7 @@ Les portes qualité (format, analyse statique, tests, couverture plancher, archi
 
 ### Définition de « terminé » pour un ticket
 
-La définition fait foi dans AGENTS.md §6. En résumé : critère de recette satisfait, tests automatisés traçables, portes qualité vertes, contrat API, migrations et documents à jour, PR relue par l'autre développeur et démonstration fonctionnelle sur la version intégrée. Pour un changement mobile, l'effet sur les données locales et la reprise est testé ; pour un calcul, le jeu de référence et le résultat attendu sont conservés.
+La définition fait foi dans AGENTS.md §6. En résumé : critère de recette satisfait, tests automatisés traçables, portes qualité vertes, contrat API, migrations et documents à jour, PR relue par l'autre développeur (par l'auteur en travail solo, ADR-032) et démonstration fonctionnelle sur la version intégrée. Pour un changement mobile, l'effet sur les données locales et la reprise est testé ; pour un calcul, le jeu de référence et le résultat attendu sont conservés.
 
 ## 16. Sécurité, livraison et exploitation
 
@@ -987,7 +987,7 @@ Le planning exprime une charge en heures, pas une facture. Les licences et servi
 | Écart au CDC (fonction en trop ou exigence oubliée) | Version non conforme, recette refusée | Identifiants traçables dans les PR et les tests, revue de conformité, tickets `cdc-question` et `cdc-change`, procès-verbal par identifiant en G6 | A + B |
 | Dette technique accumulée sous la pression du calendrier | Instabilité et réécriture tardive | Dette zéro (AGENTS.md §3), portes qualité bloquantes, réduction du périmètre plutôt que de la qualité, aucun défaut bloquant à la clôture d'un sprint | A + B |
 | Code produit avec l'aide d'agents IA non compris ou non vérifié | Défauts cachés, perte de maîtrise | Le développeur auteur explique chaque ligne, relecture humaine obligatoire, tests traçables, contrôle automatique des conventions | A + B |
-| Relecteur indisponible (équipe de deux) | PR bloquées, intégration tardive | Délai de revue d'un jour ouvré, PR petites, signalement au point quotidien, exception limitée aux blocages de démonstration avec revue sous 24 h | A + B |
+| Relecteur indisponible (équipe de deux) | PR bloquées, intégration tardive | Délai de revue d'un jour ouvré, PR petites, signalement au point quotidien, exception limitée aux blocages de démonstration avec revue sous 24 h ; depuis le 24 décembre 2026, travail solo avec revue de l'auteur, tests automatisés et CI verte (ADR-032), effet sur la capacité à présenter à l'encadrant | A + B |
 | Règles de l'établissement sur l'usage d'outils d'IA ou sur les données personnelles non connues | Remise en cause du rapport ou du jeu de données | Décision D-06 à obtenir de l'encadrant avant la porte G1 ; D-09 tranchée par ADR-007 (données fictives) | A |
 | Démo sans réseau ou serveur indisponible | Soutenance interrompue | Version locale Docker, APK préparé, données figées et vidéo de secours | B |
 | Sauvegarde inutilisable | Perte d'historique et pièces jointes | Restauration réelle base + fichiers avant livraison | A |
