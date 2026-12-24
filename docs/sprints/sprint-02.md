@@ -24,9 +24,24 @@ Les décisions de versions et la mise en place des modules conditionnent leurs v
   - Deux corps de commande identiques et leurs deux reçus HTTP 200 identiques. Un changement du journal pour le même UUID.
   - Trois relevés SQL montrant une seule note, une seule révision publiée, une version d’OT inchangée et les dates `observedAt` et `receivedAt` préservées au rejeu.
 - **Intégration.** SHA retenu : `main` à `9dc351b`. La CI ne s’exécute que sur les pull requests ; la tête `52c2099` de [#156](https://github.com/MohamedMBG/Siyana/pull/156) a exactement la même arborescence que `9dc351b`. Ses exécutions ont réussi le 24 décembre 2026 : [backend et compose](https://github.com/MohamedMBG/Siyana/actions/runs/51576206747), [web](https://github.com/MohamedMBG/Siyana/actions/runs/51576206925), [mobile](https://github.com/MohamedMBG/Siyana/actions/runs/51576206786), [conventions](https://github.com/MohamedMBG/Siyana/actions/runs/51576206773) et [analyse des secrets](https://github.com/MohamedMBG/Siyana/actions/runs/51576206750).
-- **Conception.** Faire relire le dossier v1 et le protocole v0. [ADR-021](../adr-021-sync-clock.md) documente le verrou du journal. [ADR-027](../decisions.md#adr-027--notes-textuelles-additives-au-jalon-g2-155) documente l’option 3, acceptée par les développeurs A et B le 15 décembre 2026 hors GitHub ([#155](https://github.com/MohamedMBG/Siyana/issues/155)), puis implémentée par [#151](https://github.com/MohamedMBG/Siyana/pull/151).
+- **Conception.** Dossier v1 et protocole v0 relus et acceptés le 24 décembre 2026 ([relevé](#relecture-de-la-conception-du-24-décembre-2026)). [ADR-021](../adr-021-sync-clock.md) documente le verrou du journal. [ADR-027](../decisions.md#adr-027--notes-textuelles-additives-au-jalon-g2-155) documente l’option 3, acceptée par les développeurs A et B le 15 décembre 2026 hors GitHub ([#155](https://github.com/MohamedMBG/Siyana/issues/155)), puis implémentée par [#151](https://github.com/MohamedMBG/Siyana/pull/151).
 
 Le suivi démarre en planification. Les heures consommées, la réserve et les résultats de recette seront consignés au fil du sprint.
+
+## Relecture de la conception du 24 décembre 2026
+
+Le [dossier de conception v1](../design-v1.md), le [protocole v0](../sync-protocol.md) et le [contrat OpenAPI v0](../openapi-v0.yml) ont été confrontés au code de `main` à `538356f` : service et contrôleur de synchronisation, session et rôles du backend, cycle de synchronisation et stockage SQLite du client Flutter, configuration Compose.
+
+- Contrat conforme : verrou `sync_clock` pris avant le contrôle des droits et la recherche du reçu, comparaison du contenu et de l’appareil au rejeu, ajout des notes sans changement de version, bornes du curseur et de la page, limite de 500 éléments du chargement initial, codes d’erreur, PostgreSQL non publié par Compose.
+- Constat 1 : le protocole ne disait pas que chaque cycle du mobile commence par un nouveau chargement initial. Le texte est complété.
+- Constat 2 : après un `404`, le protocole annonçait la suspension des envois de l’OT. Le mobile envoie chaque note et chacune reçoit son propre refus. Le texte décrit désormais ce comportement, sans effet sur les données grâce aux notes additives d’ADR-027.
+- Constat 3 : les deux documents et le contrat OpenAPI se présentaient encore comme soumis à relecture. Leurs mentions de statut sont mises à jour.
+
+Aucun défaut de contrat n’a été relevé. Décision : Mohamed BAGHDAD (développeur A) accepte les deux documents le 24 décembre 2026, après correction des trois constats, selon le travail en solo d’[ADR-032](../decisions.md#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune relecture du développeur B n’est enregistrée.
+
+## Clôture de G2
+
+Les cinq critères de la porte G2 sont satisfaits le 24 décembre 2026 ([#8](https://github.com/MohamedMBG/Siyana/issues/8)). Les heures consommées, la réserve utilisée, la revue de sprint et la rétrospective ne sont pas consignées dans ce journal ; seuls les développeurs peuvent les fournir. Les exigences parentes encore ouvertes gardent leurs scénarios de recette pour les portes suivantes.
 
 ## Vérifications automatisées de la synchronisation
 

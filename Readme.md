@@ -288,14 +288,14 @@ Le [planning du projet](docs/Planning_GMAO_PME_14_Semaines.md) détaille les spr
 
 ## Contribution
 
-Les règles détaillées (conformité au CDC, dette technique zéro, conventions de commit, revue croisée, usage des agents IA) sont dans [AGENTS.md](AGENTS.md) et s'appliquent à tous les contributeurs. Sur chaque poste, activer les contrôles de commit avec `git config core.hooksPath .githooks`.
+Les règles détaillées (conformité au CDC, dette technique zéro, conventions de commit, revue, usage des agents IA) sont dans [AGENTS.md](AGENTS.md) et s'appliquent à tous les contributeurs. Sur chaque poste, activer les contrôles de commit avec `git config core.hooksPath .githooks`.
 
 Pour proposer une évolution :
 
 1. Décrire le besoin et son critère d'acceptation dans un ticket rattaché à un identifiant du CDC.
 2. Créer une branche dédiée et limiter la modification à ce besoin.
 3. Ajouter les tests et mettre à jour la documentation concernée, sans laisser de dette connue.
-4. Ouvrir une pull request relue et approuvée par l'autre développeur avant intégration.
+4. Ouvrir une pull request et la faire relire avant intégration. Depuis le 24 décembre 2026, le projet est développé en solo : l'auteur relit tout le diff, les tests automatisés et les six vérifications CI requises doivent réussir ([ADR-032](docs/decisions.md#adr-032--développement-en-solo-et-revue-des-pull-requests)).
 
 Toute modification du protocole de synchronisation doit préciser son effet sur les opérations en attente et les données locales existantes. Ne jamais versionner de secrets, de données personnelles réelles ou de documents industriels confidentiels.
 
