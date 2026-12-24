@@ -2,7 +2,7 @@ openapi: "3.0.3"
 info:
   title: "Siyana, API pilote G2"
   version: "0.2.0"
-  description: "Contrat de travail v0, à relire avant validation du jalon G2. Portée limitée au pilote et aux données fictives. Voir design-v1.md et sync-protocol.md."
+  description: "Contrat v0, relu avec le dossier de conception et accepté le 24 décembre 2026 (ADR-032). Portée limitée au pilote et aux données fictives. Voir design-v1.md et sync-protocol.md."
 servers:
   -
     url: "/"
