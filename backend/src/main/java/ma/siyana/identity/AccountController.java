@@ -10,7 +10,6 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,7 +46,7 @@ public class AccountController {
     public Accounts.Account assignRoles(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String accountId,
-            @RequestBody String json) {
+            @RequestBody(required = false) String json) {
         administrator(auth);
         UUID account = JsonRequests.uuid(accountId);
         JsonNode body = JsonRequests.object(json);
@@ -66,7 +65,7 @@ public class AccountController {
     public Accounts.Account assignSites(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String accountId,
-            @RequestBody String json) {
+            @RequestBody(required = false) String json) {
         administrator(auth);
         UUID account = JsonRequests.uuid(accountId);
         JsonNode body = JsonRequests.object(json);
@@ -83,11 +82,6 @@ public class AccountController {
             sites.add(JsonRequests.uuid(text));
         }
         return accounts.assignSites(account, sites);
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ProblemDetail invalidRequest() {
-        return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
     }
 
     @ExceptionHandler(Accounts.NotFound.class)

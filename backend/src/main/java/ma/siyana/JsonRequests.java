@@ -30,6 +30,9 @@ public final class JsonRequests {
 
     /** Parses a JSON object and refuses duplicate keys. */
     public static JsonNode object(String json) {
+        if (json == null) {
+            throw new Invalid();
+        }
         JsonNode body;
         try {
             body = STRICT_JSON.readTree(json);

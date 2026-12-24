@@ -11,7 +11,6 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -55,7 +54,7 @@ public class SiteController {
     @ResponseStatus(HttpStatus.CREATED)
     public Sites.Site createSite(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
-            @RequestBody String json) {
+            @RequestBody(required = false) String json) {
         administrator(auth);
         Input input = input(json);
         return sites.create(input.code(), input.name());
@@ -66,16 +65,11 @@ public class SiteController {
     public Sites.CreatedLine createLine(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String siteId,
-            @RequestBody String json) {
+            @RequestBody(required = false) String json) {
         administrator(auth);
         UUID site = JsonRequests.uuid(siteId);
         Input input = input(json);
         return sites.createLine(site, input.code(), input.name());
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ProblemDetail invalidRequest() {
-        return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
     }
 
     @ExceptionHandler(Sites.NotFound.class)
