@@ -1,6 +1,10 @@
 # Back-office React
 
-Socle React, TypeScript et Vite pour le back-office Siyana. Le projet affiche une page de démarrage en français, sans données fictives ni connexion au serveur. Authentification et parc relèvent des tickets suivants du sprint.
+Back-office React, TypeScript et Vite pour se connecter et consulter les équipements autorisés par le serveur. Le jeton d’accès reste en mémoire. Le renouvellement utilise le cookie de session HttpOnly et Secure.
+
+En développement, [démarrer le backend](../backend/README.md) sur le port 8080. Vite lui transmet les requêtes `/api`. Utiliser `localhost` dans le navigateur. En production, servir l’interface en HTTPS et acheminer `/api` vers le backend sous la même origine. Configurer alors les en-têtes transférés de confiance décrits dans [l’API de session](../backend/session-api.md) : sans eux, le backend voit l’adresse du proxy et la limite de tentatives de connexion par adresse s’applique à tous les utilisateurs à la fois.
+
+Le client refuse les redirections et valide les réponses de session et d’équipements. Lors d’un renouvellement, il compare l’identifiant de compte (`accountId`) de la session renouvelée à celui de la session ouverte. Il fait de même avant la déconnexion, qui révoque la session du cookie. Les onglets exécutent leurs requêtes de session une à la fois grâce à l’API Web Locks du navigateur : une connexion dans un autre onglet ne peut pas s’intercaler entre cette vérification et la déconnexion, ni un renouvellement entre le renouvellement d’un onglet et le rechargement de sa liste. Chaque requête vers l’API échoue après 15 secondes sans réponse complète, ce qui libère le verrou pour les autres onglets. Si un autre compte s’est connecté dans le navigateur entre-temps, il efface la session locale sans révoquer la session de l’autre compte et demande une nouvelle connexion. La déconnexion ferme la session du navigateur : les autres onglets ouverts sur le même compte affichent l’écran de connexion à leur prochain échange avec l’API. Il efface la session locale après confirmation de la déconnexion par l’API.
 
 ## Démarrage et vérifications
 
@@ -20,6 +24,24 @@ npm run lint
 npm test
 npm run build
 npm run preview
+```
+
+## Contrat OpenAPI
+
+Après une modification des opérations de session ou de lecture des équipements dans le [contrat OpenAPI](../docs/openapi-v0.yml), régénérer `src/shared/openapi.ts` depuis la racine du dépôt avec le JDK 21 et les dépendances Maven du backend.
+
+Sous Linux et macOS :
+
+```sh
+./backend/mvnw --batch-mode --no-transfer-progress --file backend/pom.xml dependency:build-classpath -Dmdep.outputFile=target/web-openapi.classpath
+java --class-path "$(cat backend/target/web-openapi.classpath)" backoffice/tools/WebOpenApi.java
+```
+
+Sous Windows avec PowerShell :
+
+```powershell
+.\backend\mvnw.cmd --batch-mode --no-transfer-progress --file backend/pom.xml dependency:build-classpath "-Dmdep.outputFile=target/web-openapi.classpath"
+java --class-path (Get-Content -Raw backend/target/web-openapi.classpath).Trim() backoffice/tools/WebOpenApi.java
 ```
 
 Placer le routage et la configuration dans `src/app/`, les pages et composants métier dans `src/features/` et les services partagés dans `src/shared/`.

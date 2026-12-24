@@ -2,6 +2,7 @@ package ma.siyana.identity;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
+import java.util.UUID;
 import ma.siyana.ProblemResponses;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
@@ -37,20 +38,23 @@ public class SessionController {
 
     record Refresh(String refreshToken) {}
 
-    record Access(String accessToken) {}
+    record Access(String accessToken, UUID accountId) {}
 
     @PostMapping("/login")
     public ResponseEntity<Object> login(
             @RequestHeader(CLIENT) String client,
+            @CookieValue(name = COOKIE, required = false) String cookie,
             @RequestBody Login login,
             HttpServletRequest request) {
+        boolean web = isWeb(client);
         return response(
-                isWeb(client),
+                web,
                 sessions.login(
                         text(login.email()),
                         text(login.password()),
                         client,
-                        request.getRemoteAddr()));
+                        request.getRemoteAddr(),
+                        web ? cookie : null));
     }
 
     @PostMapping("/refresh")
@@ -131,7 +135,7 @@ public class SessionController {
         if (web) {
             return response.header(
                             HttpHeaders.SET_COOKIE, cookie(tokens.refreshToken(), null).toString())
-                    .body(new Access(tokens.accessToken()));
+                    .body(new Access(tokens.accessToken(), tokens.accountId()));
         }
         return response.body(tokens);
     }

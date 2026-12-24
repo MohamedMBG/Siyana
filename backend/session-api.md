@@ -27,6 +27,13 @@ cookie scoped to the auth route. Serve web and API on the same origin over HTTPS
 untrusted origins CORS permission. The required custom header prevents ordinary cross-origin
 form submissions. Mobile must keep its refresh token in OS-backed secure storage, and never log it.
 
+Login and refresh responses carry `accountId`, the UUID of the session account. It never changes
+across renewals of a session. The refresh cookie is shared by every browser tab and may belong to
+another account after a sign-in in another tab, so web compares `accountId` before it uses a renewed
+access token or calls logout (ADR-030). A successful web login revokes the session of the refresh
+cookie it replaces, so a session overwritten by another sign-in does not stay valid without a
+holder. A refused login revokes nothing.
+
 Rejected credentials and sessions return HTTP 401 with the Problem Detail code `SESSION_REJECTED`.
 Login requires an email and a non-blank password of at most 72 UTF-8 bytes, both JSON strings.
 The server trims and lowercases the email before checking its format and looking up the account.

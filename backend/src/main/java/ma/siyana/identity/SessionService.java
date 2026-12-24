@@ -51,7 +51,7 @@ public class SessionService {
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    record Tokens(String accessToken, String refreshToken) {}
+    record Tokens(String accessToken, String refreshToken, UUID accountId) {}
 
     record Account(UUID id, String passwordHash, boolean enabled) {}
 
@@ -65,7 +65,8 @@ public class SessionService {
         private static final long serialVersionUID = 1L;
     }
 
-    public Tokens login(String email, String password, String client, String address) {
+    public Tokens login(
+            String email, String password, String client, String address, String replaced) {
         String normalized =
                 email == null || email.length() > 254 ? "" : email.strip().toLowerCase(Locale.ROOT);
         if (normalized.length() > 254
@@ -99,14 +100,15 @@ public class SessionService {
         if (!matches || account == null || !account.enabled()) {
             throw new Rejected();
         }
-        Tokens tokens = transactions.execute(status -> openSession(account.id(), client, bucket));
+        Tokens tokens =
+                transactions.execute(status -> openSession(account.id(), client, bucket, replaced));
         if (tokens == null) {
             throw new Rejected();
         }
         return tokens;
     }
 
-    private Tokens openSession(UUID user, String client, String bucket) {
+    private Tokens openSession(UUID user, String client, String bucket, String replaced) {
         UUID session = UUID.randomUUID();
         int opened =
                 jdbc.update(
@@ -120,6 +122,10 @@ public class SessionService {
                         user);
         if (opened == 0) {
             return null;
+        }
+        // The new cookie overwrites the replaced one, whose session would stay valid but unheld.
+        if (wellFormed(replaced)) {
+            revoke(hash(replaced), client);
         }
         attempts.clearAccount(bucket);
         return issue(session, user, null);
@@ -170,13 +176,17 @@ public class SessionService {
     }
 
     public void logout(String refreshToken, String client) {
+        revoke(checkedHash(refreshToken), client);
+    }
+
+    private void revoke(String tokenHash, String client) {
         jdbc.update(
                 """
                 UPDATE siyana.refresh_sessions SET revoked = true
                 WHERE id = (SELECT session_id FROM siyana.session_refresh_tokens WHERE token_hash = ?)
                 AND client = ? AND NOT revoked AND refresh_until > now()
                 """,
-                checkedHash(refreshToken),
+                tokenHash,
                 client);
     }
 
@@ -201,7 +211,7 @@ public class SessionService {
     }
 
     private Tokens issue(UUID session, UUID user, String presented) {
-        Tokens tokens = new Tokens(accessTokens.issue(user), token());
+        Tokens tokens = new Tokens(accessTokens.issue(user), token(), user);
         jdbc.update(
                 """
                 INSERT INTO siyana.session_refresh_tokens
@@ -220,8 +230,12 @@ public class SessionService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    private static boolean wellFormed(String token) {
+        return token != null && token.length() == 43;
+    }
+
     private static String checkedHash(String value) {
-        if (value == null || value.length() != 43) {
+        if (!wellFormed(value)) {
             throw new Rejected();
         }
         return hash(value);

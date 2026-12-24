@@ -7,8 +7,12 @@ paths:
     post:
       operationId: login
       summary: Ouvrir une session
+      description: >-
+        Pour le client web, une connexion réussie révoque la session du cookie de renouvellement
+        qu’elle remplace. Une connexion refusée ne révoque rien.
       parameters:
         - $ref: '#/components/parameters/Client'
+        - $ref: '#/components/parameters/RefreshCookie'
       requestBody:
         required: true
         content:
@@ -79,7 +83,7 @@ components:
     RefreshCookie:
       name: __Secure-siyana-refresh
       in: cookie
-      description: Le navigateur transmet ce cookie lors du renouvellement et de la déconnexion.
+      description: Le navigateur transmet ce cookie lors de la connexion, du renouvellement et de la déconnexion.
       schema:
         type: string
   requestBodies:
@@ -185,11 +189,17 @@ components:
           writeOnly: true
     Tokens:
       type: object
-      required: [accessToken]
+      required: [accessToken, accountId]
       properties:
         accessToken:
           type: string
           format: jwt
+        accountId:
+          type: string
+          format: uuid
+          description: >-
+            Identifiant du compte de la session. Il ne change pas lors d’un renouvellement : un
+            client qui reçoit un autre identifiant traite la session comme celle d’un autre compte.
         refreshToken:
           type: string
           description: Fourni obligatoirement au client mobile. Le navigateur le reçoit par cookie.
