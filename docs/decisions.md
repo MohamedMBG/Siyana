@@ -52,6 +52,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-029 | Correctif Spring Boot 4.1.4 pour l’avis Tomcat GHSA-hjgg-fgrg-v37h | proposée | 2026-12-22 |
 | ADR-030 | Identifiant de compte dans les réponses de session (#136) | proposée | 2026-12-23 |
 | ADR-031 | Rôles et administration des comptes (#161) | proposée | 2026-12-24 |
+| ADR-035 | Trace d’audit métier (#44) | acceptée | 2026-12-24 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -506,3 +507,15 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : porter les rôles dans le JWT, ce qui retarderait un retrait jusqu’à l’expiration du jeton ; limiter l’administrateur à ses sites, ce qui l’empêcherait de créer un site ; une matrice de permissions configurable, non demandée par le CDC.
 - Conséquences : chaque requête protégée lit les rôles du compte. Des retraits concurrents du rôle `ADMIN` sont sérialisés par un verrou sur les lignes des administrateurs. Une affectation ne réécrit pas les rôles conservés. Une future désactivation de compte devra prendre le même verrou, car un compte désactivé ne compte pas comme administrateur. La création des comptes et du premier administrateur relève de SOC-07 (#45).
 - Condition de réexamen : plusieurs PME par déploiement, ou mesure NFR-PERF-01 montrant que la lecture des rôles dépasse l’objectif de latence.
+
+### ADR-035 — Trace d’audit métier (#44)
+
+- Date : 2026-12-24
+- Statut : acceptée
+- Décideurs : Mohamed BAGHDAD (développeur A), décision du 2026-12-24.
+- Exigences concernées : SOC-05, SOC-03, R37.
+- Contexte : SOC-05 demande qu’une affectation, une clôture ou une correction de stock garde son auteur et sa date, et la section 11 du CDC demande l’audit des actions sensibles. À G3, R37 vérifie la création des comptes, des sites et des lignes et les affectations (ADR-015) ; la correction de stock (G4) et la clôture (G5) viendront avec STK-06 et INT-07.
+- Décision : la table `audit_events` conserve, pour chaque changement, l’auteur, l’action, le type et l’identifiant de la ressource, la date du serveur et un résumé JSON de l’état obtenu. Le service exporté `AuditTrail` du module `identity` écrit l’événement dans la transaction du changement : il refuse d’être appelé hors transaction, un changement annulé ne laisse aucun événement et un changement validé a toujours le sien. L’auteur est le compte de la session, jamais une valeur du corps. La date vient de l’horloge de l’application, en UTC et à la microseconde. Le résumé ne contient ni mot de passe, ni empreinte, ni jeton. Des déclencheurs refusent la modification, la suppression et la troncature des événements. Sont enregistrées la création d’un site et d’une ligne et l’affectation des rôles et des sites d’un compte ; la création d’un compte et la réinitialisation de son mot de passe s’y ajoutent avec SOC-07 (#45). `GET /api/v1/admin/audit-events` renvoie les événements du plus récent au plus ancien, par pages de 1 à 100 (50 par défaut), avec un curseur `before` égal à l’identifiant du dernier événement lu. Elle est réservée au rôle `ADMIN`, car ces événements portent tous sur l’administration (ADR-031). Les futurs événements métier (affectation d’un OT, clôture, correction de stock) seront lus par leurs propres ressources métier, dans le périmètre de sites du lecteur, et non par cette route d’administration.
+- Alternatives écartées : des déclencheurs qui copient chaque modification de ligne, qui ne connaissent pas l’auteur de la session et enregistrent des colonnes plutôt que l’action métier ; un journal dans les logs applicatifs, qui n’est ni transactionnel avec le changement ni interrogeable, et dont la conservation dépend de l’exploitation.
+- Conséquences : chaque nouvelle opération auditée appelle `AuditTrail` dans sa transaction et documente son action dans le dictionnaire de données. Une correction se trace par un nouvel événement. Le curseur `before` sert la consultation : contrairement au journal de synchronisation (ADR-021), il ne garantit pas qu’une lecture page par page voie un événement validé après une transaction plus récente. La table grandit sans purge ; aucune durée de conservation n’est fixée à ce jour.
+- Condition de réexamen : une durée de conservation ou une purge demandée par le CDC, ou une mesure NFR-PERF-01 montrant que l’écriture de l’événement dépasse l’objectif de latence.

@@ -55,9 +55,9 @@ public class SiteController {
     public Sites.Site createSite(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestBody(required = false) String json) {
-        administrator(auth);
+        UUID actor = administrator(auth);
         Input input = input(json);
-        return sites.create(input.code(), input.name());
+        return sites.create(actor, input.code(), input.name());
     }
 
     @PostMapping("/{siteId}/lines")
@@ -66,10 +66,10 @@ public class SiteController {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String siteId,
             @RequestBody(required = false) String json) {
-        administrator(auth);
+        UUID actor = administrator(auth);
         UUID site = JsonRequests.uuid(siteId);
         Input input = input(json);
-        return sites.createLine(site, input.code(), input.name());
+        return sites.createLine(actor, site, input.code(), input.name());
     }
 
     @ExceptionHandler(Sites.NotFound.class)
@@ -87,8 +87,10 @@ public class SiteController {
         return problem(HttpStatus.CONFLICT, "LINE_CODE_TAKEN");
     }
 
-    private void administrator(String auth) {
-        accounts.require(sessions.authorize(auth), Role.ADMIN);
+    private UUID administrator(String auth) {
+        UUID actor = sessions.authorize(auth);
+        accounts.require(actor, Role.ADMIN);
+        return actor;
     }
 
     private ProblemDetail problem(HttpStatus status, String code) {

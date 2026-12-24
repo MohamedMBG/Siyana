@@ -3,6 +3,7 @@ package ma.siyana.identity;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -13,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class Accounts {
     private final JdbcClient jdbc;
+    private final AuditTrail audit;
 
-    Accounts(JdbcClient jdbc) {
+    Accounts(JdbcClient jdbc, AuditTrail audit) {
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
     public static final class Forbidden extends RuntimeException {
@@ -89,7 +92,7 @@ public class Accounts {
     }
 
     @Transactional
-    Account assignRoles(UUID account, Set<Role> roles) {
+    Account assignRoles(UUID actor, UUID account, Set<Role> roles) {
         boolean enabled =
                 jdbc.sql("SELECT enabled FROM siyana.users WHERE id = :account FOR NO KEY UPDATE")
                         .param("account", account)
@@ -136,11 +139,14 @@ public class Accounts {
                     .param("role", role.name())
                     .update();
         }
-        return accounts(account).getFirst();
+        Account assigned = accounts(account).getFirst();
+        audit.record(
+                actor, "ROLES_ASSIGNED", "ACCOUNT", account, Map.of("roles", assigned.roles()));
+        return assigned;
     }
 
     @Transactional
-    Account assignSites(UUID account, Set<UUID> sites) {
+    Account assignSites(UUID actor, UUID account, Set<UUID> sites) {
         jdbc.sql("SELECT id FROM siyana.users WHERE id = :account FOR NO KEY UPDATE")
                 .param("account", account)
                 .query(UUID.class)
@@ -162,7 +168,10 @@ public class Accounts {
                 throw new UnknownSite();
             }
         }
-        return accounts(account).getFirst();
+        Account assigned = accounts(account).getFirst();
+        audit.record(
+                actor, "SITES_ASSIGNED", "ACCOUNT", account, Map.of("siteIds", assigned.siteIds()));
+        return assigned;
     }
 
     private List<Account> accounts(UUID only) {

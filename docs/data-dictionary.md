@@ -101,6 +101,23 @@ La migration `V6__sites_and_lines.sql` crée les tables suivantes dans le schém
 | `user_sites` | `user_id` UUID, clé étrangère vers `users.id`. `site_id` UUID, clé étrangère vers `sites.id` et indexée. Le couple `(user_id, site_id)` est la clé primaire : un compte est affecté à plusieurs sites, chacun une seule fois. Ces affectations filtrent la lecture métier `GET /api/v1/sites` (ADR-031). |
 | `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. Les colonnes se limitent au site et à la ligne ; EQ-01 ([#47](https://github.com/MohamedMBG/Siyana/issues/47)) ajoute code, nom, modèle et les autres champs de la machine. |
 
+### Trace d’audit créée par V9 (SOC-05)
+
+La migration `V9__audit_events.sql` crée la table suivante dans le schéma `siyana` ([ADR-035](decisions.md#adr-035--trace-daudit-métier-44)). Toutes les colonnes sont obligatoires. Un événement est écrit dans la transaction du changement qu’il décrit : un changement annulé ne laisse aucun événement.
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `audit_events` | `id` entier 64 bits généré par la base, clé primaire ; il donne l’ordre d’enregistrement et sert de curseur de lecture, du plus récent au plus ancien. `occurred_at` est la date du serveur en UTC (`timestamptz`), tirée de l’horloge de l’application et tronquée à la microseconde, jamais celle du client. `actor_id` UUID, clé étrangère vers `users.id` : le compte de la session, jamais une valeur du corps de la requête. `action` et `resource_type` sont des textes non vides de 64 caractères au plus. `resource_id` est l’UUID de la ressource. L’index `(resource_type, resource_id, id)` sert la lecture par ressource. `details` est un objet JSON (`jsonb`) qui résume l’état après le changement, sans mot de passe, empreinte ni jeton. Des déclencheurs refusent `UPDATE`, `DELETE` et `TRUNCATE` : la trace est en ajout seul. |
+
+Les actions enregistrées sont les suivantes.
+
+| Action | Ressource | `details` |
+|---|---|---|
+| `SITE_CREATED` | `SITE` | `code`, `name` |
+| `LINE_CREATED` | `LINE` | `code`, `name`, `siteId` |
+| `ROLES_ASSIGNED` | `ACCOUNT` | `roles`, rôles détenus après l’affectation |
+| `SITES_ASSIGNED` | `ACCOUNT` | `siteIds`, sites affectés après l’affectation, triés par identifiant |
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |

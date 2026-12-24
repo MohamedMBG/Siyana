@@ -47,7 +47,7 @@ public class AccountController {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String accountId,
             @RequestBody(required = false) String json) {
-        administrator(auth);
+        UUID actor = administrator(auth);
         UUID account = JsonRequests.uuid(accountId);
         JsonNode body = JsonRequests.object(json);
         JsonNode names = body.path("roles");
@@ -58,7 +58,7 @@ public class AccountController {
         for (JsonNode name : names) {
             roles.add(role(name.stringValue(null)));
         }
-        return accounts.assignRoles(account, roles);
+        return accounts.assignRoles(actor, account, roles);
     }
 
     @PutMapping("/{accountId}/sites")
@@ -66,7 +66,7 @@ public class AccountController {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String accountId,
             @RequestBody(required = false) String json) {
-        administrator(auth);
+        UUID actor = administrator(auth);
         UUID account = JsonRequests.uuid(accountId);
         JsonNode body = JsonRequests.object(json);
         JsonNode ids = body.path("siteIds");
@@ -81,7 +81,7 @@ public class AccountController {
             }
             sites.add(JsonRequests.uuid(text));
         }
-        return accounts.assignSites(account, sites);
+        return accounts.assignSites(actor, account, sites);
     }
 
     @ExceptionHandler(Accounts.NotFound.class)
@@ -99,8 +99,10 @@ public class AccountController {
         return problem(HttpStatus.CONFLICT, "LAST_ADMINISTRATOR");
     }
 
-    private void administrator(String auth) {
-        accounts.require(sessions.authorize(auth), Role.ADMIN);
+    private UUID administrator(String auth) {
+        UUID actor = sessions.authorize(auth);
+        accounts.require(actor, Role.ADMIN);
+        return actor;
     }
 
     private ProblemDetail problem(HttpStatus status, String code) {
