@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -21,7 +22,7 @@ public class ProblemResponses {
         this.messages = messages;
     }
 
-    @ExceptionHandler(JsonRequests.Invalid.class)
+    @ExceptionHandler({JsonRequests.Invalid.class, HttpMessageNotReadableException.class})
     public ProblemDetail invalidRequest() {
         return problem(messages, HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
     }

@@ -1,14 +1,14 @@
 CREATE TABLE siyana.sites (
     id uuid PRIMARY KEY,
-    code varchar(32) NOT NULL UNIQUE,
-    name varchar(160) NOT NULL
+    code varchar(32) NOT NULL UNIQUE CHECK (code <> '' AND code = btrim(code)),
+    name varchar(160) NOT NULL CHECK (name <> '' AND name = btrim(name))
 );
 
 CREATE TABLE siyana.production_lines (
     id uuid PRIMARY KEY,
     site_id uuid NOT NULL REFERENCES siyana.sites (id),
-    code varchar(32) NOT NULL UNIQUE,
-    name varchar(160) NOT NULL,
+    code varchar(32) NOT NULL UNIQUE CHECK (code <> '' AND code = btrim(code)),
+    name varchar(160) NOT NULL CHECK (name <> '' AND name = btrim(name)),
     UNIQUE (id, site_id)
 );
 

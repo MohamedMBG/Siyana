@@ -45,6 +45,20 @@ class SiteIntegrationTest {
                     .isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM siyana.equipment", Integer.class))
                     .isEqualTo(1);
+            // Codes and names are stored trimmed and non-blank whatever the write path.
+            for (String[] invalid :
+                    List.of(
+                            new String[] {"", "Site"},
+                            new String[] {" X", "Site"},
+                            new String[] {"X", " "})) {
+                assertThatThrownBy(() ->
+                                jdbc.update(
+                                        "INSERT INTO siyana.sites (id, code, name) VALUES (?, ?, ?)",
+                                        UUID.randomUUID(),
+                                        invalid[0],
+                                        invalid[1]))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+            }
         });
     }
 
@@ -101,8 +115,11 @@ class SiteIntegrationTest {
             // Body errors are only reported to administrators.
             for (String url : List.of(sites, rabatLines, technicianSites)) {
                 String method = url.equals(technicianSites) ? "PUT" : "POST";
-                assertProblem(send(http, method, url, null, "{"), 401, "SESSION_REJECTED");
-                assertProblem(send(http, method, url, managerToken, "{"), 403, "ACCESS_DENIED");
+                for (String body : List.of("{", "")) {
+                    assertProblem(send(http, method, url, null, body), 401, "SESSION_REJECTED");
+                    assertProblem(
+                            send(http, method, url, managerToken, body), 403, "ACCESS_DENIED");
+                }
             }
             assertThat(count(jdbc, "sites")).isEqualTo(1);
             assertThat(count(jdbc, "production_lines")).isZero();

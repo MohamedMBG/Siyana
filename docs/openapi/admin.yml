@@ -377,8 +377,9 @@ components:
       additionalProperties: false
       required: [code, name]
       description: >-
-        Les espaces de début et de fin sont retirés. Les caractères de contrôle sont refusés. Les
-        longueurs comptent les caractères Unicode.
+        Les espaces et caractères de contrôle de début et de fin sont retirés avant les contrôles ;
+        les longueurs s’appliquent à la valeur ainsi obtenue et comptent les caractères Unicode. Un
+        caractère de contrôle restant à l’intérieur de la valeur est refusé.
       properties:
         code:
           type: string
