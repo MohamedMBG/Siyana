@@ -31,6 +31,10 @@ Arrêter la base de test avec `docker stop siyana-soc04-postgres`. Recréer le c
 
 Pour démarrer le backend hors test, configurer `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` et `SPRING_DATASOURCE_PASSWORD` pour la base cible, ainsi que `SIYANA_AUTH_SIGNING_KEY` (clé Base64 d’au moins 32 octets aléatoires, voir [l’API de session](session-api.md)), puis exécuter `java -jar target/siyana-backend-0.0.1-SNAPSHOT.jar`. Flyway applique les migrations au démarrage. Hibernate est configuré en mode `validate`.
 
+### Premier administrateur
+
+Une installation vide n’a aucun compte. Pour créer le premier administrateur (SOC-07, [ADR-034](../docs/decisions.md#adr-034--comptes-mots-de-passe-temporaires-et-premier-administrateur-45)), renseigner `SIYANA_BOOTSTRAP_ADMIN_EMAIL` et `SIYANA_BOOTSTRAP_ADMIN_PASSWORD` avant le démarrage. Si la table des comptes est vide, le backend crée un compte actif avec le rôle `ADMIN` et ce mot de passe, marqué temporaire : il doit être changé à la première connexion. Dès qu’un compte existe, les deux variables sont ignorées ; les retirer de la configuration une fois le compte créé. Le mot de passe compte de 12 à 72 caractères et au plus 72 octets en UTF-8, et ne contient pas la séquence `${`, que Spring interpréterait comme une référence de propriété. Une adresse ou un mot de passe invalide, ou une seule des deux variables renseignée, empêche le démarrage ; le message nomme la variable sans afficher sa valeur. Le mot de passe est un secret : le fournir par le gestionnaire de secrets ou le fichier `.env` privé, jamais dans le dépôt. Les comptes suivants sont créés par l’administrateur (`POST /api/v1/admin/accounts`).
+
 [Retour au dépôt Siyana](../Readme.md)
 
 ## Démarrage de démonstration avec Compose
@@ -47,5 +51,7 @@ curl http://127.0.0.1:8080/actuator/health
 docker compose exec db psql -U siyana -d siyana -c "SELECT version, success FROM public.flyway_schema_history"
 docker compose down
 ```
+
+Pour créer le premier administrateur de la base de démonstration, ajouter au fichier `.env` privé `SIYANA_BOOTSTRAP_ADMIN_EMAIL` (adresse fictive) et `SIYANA_BOOTSTRAP_ADMIN_PASSWORD` (par exemple `openssl rand -base64 24`) avant `docker compose up` ; Compose les transmet vides par défaut. Voir [Premier administrateur](#premier-administrateur).
 
 Le point de santé doit indiquer `UP` et la migration initiale doit réussir. PostgreSQL reste sur le réseau interne Compose ; l'API est accessible uniquement sur la boucle locale. Si le port 8080 est occupé, définir `SIYANA_HTTP_PORT` avant le démarrage. PostgreSQL enregistre le mot de passe au premier démarrage du volume : conserver le même fichier `.env` tant que le volume existe. Les données survivent à `docker compose down` ; utiliser `docker compose down --volumes` uniquement pour effacer volontairement la base de démonstration du projet.

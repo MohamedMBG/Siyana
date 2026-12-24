@@ -14,8 +14,12 @@ paths:
     "$ref": "./openapi/auth.yml#/paths/~1api~1v1~1auth~1refresh"
   /api/v1/auth/logout:
     "$ref": "./openapi/auth.yml#/paths/~1api~1v1~1auth~1logout"
+  /api/v1/auth/password:
+    "$ref": "./openapi/auth.yml#/paths/~1api~1v1~1auth~1password"
   /api/v1/admin/accounts:
     "$ref": "./openapi/admin.yml#/paths/~1api~1v1~1admin~1accounts"
+  /api/v1/admin/accounts/{accountId}/password-reset:
+    "$ref": "./openapi/admin.yml#/paths/~1api~1v1~1admin~1accounts~1{accountId}~1password-reset"
   /api/v1/admin/accounts/{accountId}/roles:
     "$ref": "./openapi/admin.yml#/paths/~1api~1v1~1admin~1accounts~1{accountId}~1roles"
   /api/v1/admin/accounts/{accountId}/sites:
@@ -41,6 +45,8 @@ paths:
                 "$ref": "#/components/schemas/Bootstrap"
         "401":
           "$ref": "#/components/responses/SessionRejected"
+        "403":
+          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
         "409":
           description: "Le code SNAPSHOT_TOO_LARGE indique qu’une collection dépasse 500 résultats. Aucun résultat partiel. La pagination du snapshot relève de SYN-01 (G3)."
           content:
@@ -95,6 +101,8 @@ paths:
                           - "INVALID_OPERATION"
         "401":
           "$ref": "#/components/responses/SessionRejected"
+        "403":
+          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
         "404":
           description: >-
             Le code WORK_ORDER_NOT_FOUND couvre un OT inexistant ou non assigné au compte, y compris après une
@@ -179,6 +187,8 @@ paths:
                           - "INVALID_CURSOR_OR_LIMIT"
         "401":
           "$ref": "#/components/responses/SessionRejected"
+        "403":
+          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
   /api/v1/equipment:
     get:
       operationId: "listEquipment"
@@ -196,6 +206,8 @@ paths:
                   "$ref": "#/components/schemas/Equipment"
         "401":
           "$ref": "#/components/responses/SessionRejected"
+        "403":
+          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
 components:
   securitySchemes:
     bearerAuth:

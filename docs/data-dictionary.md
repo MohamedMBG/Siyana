@@ -101,6 +101,10 @@ La migration `V6__sites_and_lines.sql` crée les tables suivantes dans le schém
 | `user_sites` | `user_id` UUID, clé étrangère vers `users.id`. `site_id` UUID, clé étrangère vers `sites.id` et indexée. Le couple `(user_id, site_id)` est la clé primaire : un compte est affecté à plusieurs sites, chacun une seule fois. Ces affectations filtrent la lecture métier `GET /api/v1/sites` (ADR-031). |
 | `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. Les colonnes se limitent au site et à la ligne ; EQ-01 ([#47](https://github.com/MohamedMBG/Siyana/issues/47)) ajoute code, nom, modèle et les autres champs de la machine. |
 
+### Mots de passe temporaires ajoutés par V8 (SOC-07)
+
+La migration `V8__temporary_passwords.sql` ajoute à `siyana.users` la colonne `must_change_password`, booléen obligatoire, faux par défaut : les comptes existants gardent leur mot de passe. Elle vaut vrai après la création d’un compte, une réinitialisation par l’administrateur ou la création du premier administrateur au démarrage. Tant qu’elle est vraie, les routes protégées répondent `403 PASSWORD_CHANGE_REQUIRED` ; un changement de mot de passe la remet à faux ([ADR-034](decisions.md#adr-034--comptes-mots-de-passe-temporaires-et-premier-administrateur-45)). `password_hash` ne contient que l’empreinte BCrypt : le mot de passe temporaire n’est jamais enregistré en clair.
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |

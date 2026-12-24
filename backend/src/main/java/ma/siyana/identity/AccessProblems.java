@@ -37,4 +37,9 @@ public class AccessProblems {
     public ProblemDetail forbidden() {
         return ProblemResponses.problem(messages, HttpStatus.FORBIDDEN, "ACCESS_DENIED");
     }
+
+    @ExceptionHandler(SessionService.PasswordChangeRequired.class)
+    public ProblemDetail passwordChangeRequired() {
+        return ProblemResponses.problem(messages, HttpStatus.FORBIDDEN, "PASSWORD_CHANGE_REQUIRED");
+    }
 }
