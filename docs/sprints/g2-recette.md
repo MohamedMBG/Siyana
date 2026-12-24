@@ -161,8 +161,8 @@ SQL
 
 ### R04 — reprise locale et mise à jour
 
-La reprise après fermeture forcée sur Android physique a réussi selon le
-résultat communiqué par l’équipe. Pour la rejouer indépendamment de R05,
+La reprise après fermeture forcée sur Android physique a réussi le
+24 décembre 2026 ([relevé](sprint-02.md#recette-sur-android-physique-du-24-décembre-2026)). Pour la rejouer indépendamment de R05,
 partir d’un compte déjà ouvert avec un OT en cache et sans note transmise.
 Arrêter l’API avec `Ctrl+C`, passer le téléphone en mode avion, enregistrer
 une note fictive, puis forcer l’arrêt avec
