@@ -12,9 +12,9 @@ paths:
       operationId: listAuthorizedSites
       summary: Lister les sites autorisés et leurs lignes
       description: >-
-        Tout compte actif authentifié peut lire les sites qui lui sont affectés, quel que soit son
-        rôle. Le rôle ADMIN n’élargit pas ce périmètre. Un compte sans site affecté reçoit une
-        liste vide.
+        Tout compte actif authentifié qui détient au moins un rôle lit les sites qui lui sont
+        affectés. Le rôle ADMIN n’élargit pas ce périmètre. Un compte sans site affecté reçoit une
+        liste vide ; un compte sans rôle est refusé.
       security:
         - bearerAuth: []
       responses:
@@ -28,5 +28,18 @@ paths:
                   $ref: './admin.yml#/components/schemas/Site'
         '401':
           $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          description: Le compte authentifié ne détient aucun rôle.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [ACCESS_DENIED]
         default:
           $ref: './auth.yml#/components/responses/Error'

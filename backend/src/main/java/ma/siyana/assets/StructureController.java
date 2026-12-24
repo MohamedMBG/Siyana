@@ -1,6 +1,7 @@
 package ma.siyana.assets;
 
 import java.util.List;
+import java.util.UUID;
 import ma.siyana.identity.Accounts;
 import ma.siyana.identity.SessionService;
 import org.springframework.http.HttpHeaders;
@@ -21,10 +22,15 @@ public class StructureController {
         this.sites = sites;
     }
 
-    // Every role reads the structure (CDC, section 3); ADMIN does not widen the sites (ADR-031).
+    // Every role reads the structure (CDC, section 3), an account without a role reads nothing,
+    // and ADMIN does not widen the sites (ADR-031).
     @GetMapping("/api/v1/sites")
     public List<Sites.Site> list(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-        return sites.list(accounts.sites(sessions.authorize(auth)));
+        UUID account = sessions.authorize(auth);
+        if (accounts.roles(account).isEmpty()) {
+            throw new Accounts.Forbidden();
+        }
+        return sites.list(accounts.sites(account));
     }
 }

@@ -57,11 +57,8 @@ class SiteScopeIntegrationTest {
             // ADMIN administers every site but grants no business read (ADR-031).
             assertThat(JsonPath.<List<Object>>read(list(http, sites, adminToken), "$")).isEmpty();
 
-            String rolelessView = list(http, sites, rolelessToken);
-            assertThat(JsonPath.<List<String>>read(rolelessView, "$[*].code"))
-                    .containsExactly("RAB");
-            assertThat(JsonPath.<List<String>>read(rolelessView, "$[0].lines[*].code"))
-                    .containsExactly("RAB-L1");
+            // Rights come from roles: an assigned site alone grants no read.
+            assertProblem(send(http, "GET", sites, rolelessToken, null), 403, "ACCESS_DENIED");
 
             var unauthenticated = send(http, "GET", sites, null, null);
             assertProblem(unauthenticated, 401, "SESSION_REJECTED");
@@ -81,8 +78,8 @@ class SiteScopeIntegrationTest {
             assertThat(JsonPath.<List<String>>read(list(http, sites, technicianToken), "$[*].code"))
                     .containsExactly("RAB");
 
-            jdbc.update("UPDATE siyana.users SET enabled = false WHERE id = ?", roleless);
-            assertProblem(send(http, "GET", sites, rolelessToken, null), 401, "SESSION_REJECTED");
+            jdbc.update("UPDATE siyana.users SET enabled = false WHERE id = ?", technician);
+            assertProblem(send(http, "GET", sites, technicianToken, null), 401, "SESSION_REJECTED");
         });
     }
 

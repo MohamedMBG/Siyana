@@ -17,6 +17,7 @@ class ModuleArchitectureTest {
     private static final Set<String> MODULE_EXPORTS =
             Set.of(
                     "ma.siyana.identity.Accounts",
+                    "ma.siyana.identity.Accounts$Forbidden",
                     "ma.siyana.identity.Role",
                     "ma.siyana.identity.SessionService",
                     "ma.siyana.identity.SessionService$Rejected");
