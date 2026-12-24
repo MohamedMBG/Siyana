@@ -3,6 +3,7 @@ package ma.siyana.identity;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.util.UUID;
+import ma.siyana.JsonRequests;
 import ma.siyana.ProblemResponses;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
@@ -38,7 +39,7 @@ public class SessionController {
 
     record Refresh(String refreshToken) {}
 
-    record Access(String accessToken, UUID accountId) {}
+    record Access(String accessToken, UUID accountId, boolean passwordChangeRequired) {}
 
     @PostMapping("/login")
     public ResponseEntity<Object> login(
@@ -85,6 +86,23 @@ public class SessionController {
         return response.build();
     }
 
+    /** Forced or voluntary change; the body is parsed after the session check. */
+    @PostMapping("/password")
+    public ResponseEntity<Void> changePassword(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @RequestBody(required = false) String json,
+            HttpServletRequest request) {
+        var caller = sessions.caller(auth);
+        JsonNode body = JsonRequests.object(json);
+        String current = body.path("currentPassword").stringValue(null);
+        String next = body.path("newPassword").stringValue(null);
+        if (body.size() != 2 || current == null || next == null) {
+            throw new JsonRequests.Invalid();
+        }
+        sessions.changePassword(caller, current, next, request.getRemoteAddr());
+        return ResponseEntity.noContent().build();
+    }
+
     @ExceptionHandler(SessionService.Rejected.class)
     public ProblemDetail rejected() {
         return problem(HttpStatus.UNAUTHORIZED, "SESSION_REJECTED");
@@ -106,6 +124,16 @@ public class SessionController {
                         HttpHeaders.RETRY_AFTER,
                         Integer.toString(LoginAttemptLimits.WINDOW_SECONDS))
                 .body(problem(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_THROTTLED"));
+    }
+
+    @ExceptionHandler(SessionService.CurrentPasswordInvalid.class)
+    public ProblemDetail currentPasswordInvalid() {
+        return problem(HttpStatus.BAD_REQUEST, "CURRENT_PASSWORD_INVALID");
+    }
+
+    @ExceptionHandler(SessionService.PasswordPolicy.class)
+    public ProblemDetail passwordPolicy() {
+        return problem(HttpStatus.BAD_REQUEST, "PASSWORD_POLICY");
     }
 
     private ProblemDetail problem(HttpStatus status, String code) {
@@ -135,7 +163,11 @@ public class SessionController {
         if (web) {
             return response.header(
                             HttpHeaders.SET_COOKIE, cookie(tokens.refreshToken(), null).toString())
-                    .body(new Access(tokens.accessToken(), tokens.accountId()));
+                    .body(
+                            new Access(
+                                    tokens.accessToken(),
+                                    tokens.accountId(),
+                                    tokens.passwordChangeRequired()));
         }
         return response.body(tokens);
     }

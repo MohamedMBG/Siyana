@@ -109,6 +109,10 @@ La migration `V7__work_orders.sql` ajoute à `equipment` l’unicité du couple 
 |---|---|
 | `work_orders` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `equipment_id` UUID. La clé étrangère composite `(equipment_id, site_id)` vers `equipment(id, site_id)` impose que l’OT porte le site de sa machine. `kind` vaut `CORRECTIVE` ou `PREVENTIVE`. `priority` vaut `LOW`, `NORMAL`, `HIGH` ou `CRITICAL`. `due_at` est l’échéance UTC (`timestamptz`). `status` vaut `NEW` par défaut, seul état admis jusqu’à INT-05. `version` entier positif ou nul, 0 par défaut. `created_by` UUID, clé étrangère vers `users.id`, tiré de la session. `created_at` date UTC d’enregistrement par le serveur (`timestamptz`). Aucune colonne ne désigne une DI : un OT, préventif ou correctif, existe sans DI. |
 
+### Mots de passe temporaires ajoutés par V8 (SOC-07)
+
+La migration `V8__temporary_passwords.sql` ajoute à `siyana.users` la colonne `must_change_password`, booléen obligatoire, faux par défaut : les comptes existants gardent leur mot de passe. Elle vaut vrai après la création d’un compte, une réinitialisation par l’administrateur ou la création du premier administrateur au démarrage. Tant qu’elle est vraie, les routes protégées répondent `403 PASSWORD_CHANGE_REQUIRED` ; un changement de mot de passe la remet à faux ([ADR-034](decisions.md#adr-034--comptes-mots-de-passe-temporaires-et-premier-administrateur-45)). `password_hash` ne contient que l’empreinte BCrypt : le mot de passe temporaire n’est jamais enregistré en clair.
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |

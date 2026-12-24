@@ -71,6 +71,52 @@ paths:
           $ref: '#/components/responses/Rejected'
         default:
           $ref: '#/components/responses/Error'
+  /api/v1/auth/password:
+    post:
+      operationId: changePassword
+      summary: Changer son mot de passe
+      description: >-
+        Sert au changement obligatoire d’un mot de passe temporaire comme au changement volontaire
+        (SOC-07, ADR-034). La session est contrôlée avant la lecture du corps. Les tentatives
+        partagent les limites de la connexion pour ce compte et cette adresse du client ; un
+        changement réussi remet à zéro le compteur du compte. En cas de succès, le mot de passe
+        n’est plus temporaire et toutes les autres sessions du compte sont révoquées ; la session
+        appelante reste valide.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '204':
+          description: Mot de passe changé.
+        '400':
+          description: >-
+            INVALID_REQUEST pour un corps illisible, un champ absent, en trop ou qui n’est pas une
+            chaîne, ou un mot de passe actuel vide ou de plus de 72 octets. PASSWORD_POLICY pour un
+            nouveau mot de passe hors politique ou identique au mot de passe actuel.
+            CURRENT_PASSWORD_INVALID pour un mot de passe actuel incorrect. Les deux premiers cas ne
+            consomment pas de tentative.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST, PASSWORD_POLICY, CURRENT_PASSWORD_INVALID]
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Throttled'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   parameters:
     Client:
@@ -146,6 +192,22 @@ components:
                   code:
                     type: string
                     enum: [SESSION_REJECTED]
+    PasswordChangeRequired:
+      description: >-
+        Le mot de passe du compte est temporaire (SOC-07) : toute route protégée est refusée avec le
+        code PASSWORD_CHANGE_REQUIRED tant qu’il n’a pas été changé par POST /api/v1/auth/password.
+        Le renouvellement et la déconnexion restent possibles.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [PASSWORD_CHANGE_REQUIRED]
     Throttled:
       description: Limite de tentatives atteinte.
       headers:
@@ -187,9 +249,28 @@ components:
         refreshToken:
           type: string
           writeOnly: true
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+          description: Mot de passe actuel, temporaire ou non. Non vide et au plus 72 octets en UTF-8.
+        newPassword:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 72
+          description: >-
+            Non vide, de 12 à 72 caractères et au plus 72 octets en UTF-8, différent du mot de passe
+            actuel (ADR-034).
     Tokens:
       type: object
-      required: [accessToken, accountId]
+      required: [accessToken, accountId, passwordChangeRequired]
       properties:
         accessToken:
           type: string
@@ -203,6 +284,11 @@ components:
         refreshToken:
           type: string
           description: Fourni obligatoirement au client mobile. Le navigateur le reçoit par cookie.
+        passwordChangeRequired:
+          type: boolean
+          description: >-
+            Vrai si le mot de passe du compte est temporaire. Le client propose alors le changement
+            du mot de passe : les routes protégées répondent 403 PASSWORD_CHANGE_REQUIRED jusque-là.
     Problem:
       type: object
       required: [code]

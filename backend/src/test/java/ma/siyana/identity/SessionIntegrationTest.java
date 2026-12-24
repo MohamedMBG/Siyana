@@ -81,6 +81,7 @@ class SessionIntegrationTest {
             assertThat(web.statusCode()).isEqualTo(200);
             assertThat(web.body()).doesNotContain("refreshToken");
             assertThat(JsonPath.<String>read(web.body(), "$.accountId")).isEqualTo(user.toString());
+            assertThat(JsonPath.<Boolean>read(web.body(), "$.passwordChangeRequired")).isFalse();
             String cookie = refreshCookie(web);
             assertRejected(post(client, endpoint + "refresh", "mobile", "", cookie));
             assertRejected(post(client, endpoint + "refresh", "web", ""));
@@ -132,6 +133,7 @@ class SessionIntegrationTest {
             String refresh = JsonPath.read(login.body(), "$.refreshToken");
             assertThat(JsonPath.<String>read(login.body(), "$.accountId"))
                     .isEqualTo(user.toString());
+            assertThat(JsonPath.<Boolean>read(login.body(), "$.passwordChangeRequired")).isFalse();
             assertThat(service.authenticate(access)).isEqualTo(user);
             var lost = post(client, endpoint + "refresh", "mobile", tokenBody(refresh));
             assertThat(lost.statusCode()).isEqualTo(200);

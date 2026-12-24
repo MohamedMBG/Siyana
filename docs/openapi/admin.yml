@@ -4,7 +4,9 @@ info:
   version: 0.1.0
   description: >-
     Opérations réservées au rôle ADMIN (CDC, section 3 ; ADR-031). Le rôle est relu à chaque
-    requête : un changement s’applique aux sessions déjà ouvertes. Données fictives uniquement.
+    requête : un changement s’applique aux sessions déjà ouvertes. Les mots de passe temporaires
+    sont générés par le serveur, renvoyés une seule fois et jamais journalisés (SOC-07, ADR-034).
+    Données fictives uniquement.
 paths:
   /api/v1/admin/accounts:
     get:
@@ -25,6 +27,126 @@ paths:
           $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
         '403':
           $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+    post:
+      operationId: createAccount
+      summary: Créer un compte avec un mot de passe temporaire
+      description: >-
+        Le compte est actif, sans rôle ni site : ils s’attribuent ensuite par les routes PUT. Le
+        serveur génère l’identifiant et un mot de passe temporaire, à changer à la première
+        connexion. Seule son empreinte BCrypt est conservée.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountInput'
+      responses:
+        '201':
+          description: Compte créé. Le mot de passe temporaire n’est renvoyé qu’ici.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedAccount'
+        '400':
+          description: Corps ou adresse électronique invalide.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Adresse électronique déjà utilisée par un autre compte.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [EMAIL_TAKEN]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/admin/accounts/{accountId}/password-reset:
+    post:
+      operationId: resetAccountPassword
+      summary: Réinitialiser le mot de passe d’un compte
+      description: >-
+        Remplace le mot de passe par un mot de passe temporaire généré par le serveur, à changer à la
+        prochaine connexion, et révoque toutes les sessions du compte dans la même transaction. Aucun
+        corps n’est attendu.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Mot de passe réinitialisé. Le mot de passe temporaire n’est renvoyé qu’ici.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemporaryPassword'
+        '400':
+          description: Identifiant de compte invalide.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Compte inconnu.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [ACCOUNT_NOT_FOUND]
         default:
           $ref: './auth.yml#/components/responses/Error'
   /api/v1/admin/accounts/{accountId}/roles:
@@ -311,7 +433,10 @@ paths:
 components:
   responses:
     Forbidden:
-      description: Le compte authentifié n’a pas le rôle ADMIN.
+      description: >-
+        ACCESS_DENIED si le compte authentifié n’a pas le rôle ADMIN. PASSWORD_CHANGE_REQUIRED si
+        son mot de passe est temporaire et n’a pas encore été changé (voir
+        ./auth.yml#/components/responses/PasswordChangeRequired).
       content:
         application/problem+json:
           schema:
@@ -322,7 +447,7 @@ components:
                 properties:
                   code:
                     type: string
-                    enum: [ACCESS_DENIED]
+                    enum: [ACCESS_DENIED, PASSWORD_CHANGE_REQUIRED]
   schemas:
     Role:
       type: string
@@ -362,6 +487,34 @@ components:
           items:
             type: string
             format: uuid
+    AccountInput:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: >-
+            Mêmes règles que la connexion : les espaces aux extrémités sont retirés et l’adresse est
+            enregistrée en minuscules.
+    TemporaryPassword:
+      type: object
+      required: [temporaryPassword]
+      properties:
+        temporaryPassword:
+          type: string
+          format: password
+          minLength: 20
+          maxLength: 20
+          description: >-
+            20 caractères URL-safe aléatoires, à transmettre à l’utilisateur ; le serveur n’en garde
+            que l’empreinte et ne peut plus le relire.
+    CreatedAccount:
+      allOf:
+        - $ref: '#/components/schemas/Account'
+        - $ref: '#/components/schemas/TemporaryPassword'
     SiteIds:
       type: object
       additionalProperties: false
