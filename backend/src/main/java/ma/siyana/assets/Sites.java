@@ -8,7 +8,6 @@ import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class Sites {
@@ -50,7 +49,6 @@ class Sites {
     }
 
     /** Only the given sites, so a business read never widens beyond the caller's sites. */
-    @Transactional(readOnly = true)
     List<Site> list(Set<UUID> only) {
         return only.isEmpty() ? List.of() : query(only);
     }

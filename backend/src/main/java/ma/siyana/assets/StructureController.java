@@ -28,9 +28,7 @@ public class StructureController {
     public List<Sites.Site> list(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
         UUID account = sessions.authorize(auth);
-        if (accounts.roles(account).isEmpty()) {
-            throw new Accounts.Forbidden();
-        }
+        accounts.requireAnyRole(account);
         return sites.list(accounts.sites(account));
     }
 }

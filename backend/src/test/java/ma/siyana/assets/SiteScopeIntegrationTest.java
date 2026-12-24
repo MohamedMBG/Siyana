@@ -27,7 +27,7 @@ class SiteScopeIntegrationTest {
             line(jdbc, casablanca, "CAS-L1");
             line(jdbc, rabat, "RAB-L1");
             line(jdbc, tangier, "TNG-L1");
-            account(jdbc, "admin@example.invalid", "ADMIN");
+            UUID admin = account(jdbc, "admin@example.invalid", "ADMIN");
             UUID technician = account(jdbc, "technician@example.invalid", "TECHNICIAN");
             UUID manager = account(jdbc, "manager@example.invalid", "MAINTENANCE_MANAGER");
             UUID roleless = account(jdbc, "roleless@example.invalid");
@@ -56,6 +56,9 @@ class SiteScopeIntegrationTest {
 
             // ADMIN administers every site but grants no business read (ADR-031).
             assertThat(JsonPath.<List<Object>>read(list(http, sites, adminToken), "$")).isEmpty();
+            assign(jdbc, admin, tangier);
+            assertThat(JsonPath.<List<String>>read(list(http, sites, adminToken), "$[*].code"))
+                    .containsExactly("TNG");
 
             // Rights come from roles: an assigned site alone grants no read.
             assertProblem(send(http, "GET", sites, rolelessToken, null), 403, "ACCESS_DENIED");

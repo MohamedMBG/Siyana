@@ -77,6 +77,12 @@ public class Accounts {
         }
     }
 
+    public void requireAnyRole(UUID account) {
+        if (roles(account).isEmpty()) {
+            throw new Forbidden();
+        }
+    }
+
     @Transactional(readOnly = true)
     List<Account> list() {
         return accounts(null);
