@@ -132,6 +132,10 @@ de ce compte, une transaction importe uniquement ses brouillons, commandes,
 OT, changements et curseur, ainsi que l’UUID de l’appareil. Le marqueur
 `imported` empêche de réimporter une commande déjà acquittée. Le fichier
 d’origine reste conservé dans le stockage privé pour les comptes non migrés.
+Dans le fichier du compte, la clé `last_sync:<compte>` de `pilot_meta`
+conserve en UTC la date de la dernière synchronisation terminée. Elle est
+écrite avec la dernière page appliquée. Une tentative interrompue conserve
+la date précédente. Un cache antérieur sans cette clé reste lisible.
 
 ## 4. Contraintes communes
 

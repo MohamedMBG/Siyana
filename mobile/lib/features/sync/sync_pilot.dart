@@ -2,10 +2,11 @@ import '../reports/report_store.dart';
 import 'pilot_api.dart';
 
 class SyncPilot {
-  const SyncPilot(this.store, this.api);
+  const SyncPilot(this.store, this.api, {this.clock = DateTime.now});
 
   final ReportStore store;
   final PilotApi api;
+  final DateTime Function() clock;
 
   static Future<ReportStore> bootstrap(
     PilotIndex index,
@@ -76,10 +77,10 @@ class SyncPilot {
         await store.markOperation(account, id, 'blocked');
       }
     }
-    await _pull(account);
+    await _pull(account, completesSync: true);
   }
 
-  Future<void> _pull(String account) async {
+  Future<void> _pull(String account, {bool completesSync = false}) async {
     var cursor = await store.cursor(account);
     while (true) {
       final page = await api.get(
@@ -94,7 +95,12 @@ class SyncPilot {
         throw const FormatException('Curseur de synchronisation invalide');
       }
       final changes = (page['changes'] as List).cast<Map<String, dynamic>>();
-      await store.applyPage(account, next, changes);
+      await store.applyPage(
+        account,
+        next,
+        changes,
+        syncedAt: completesSync && !hasMore ? clock() : null,
+      );
       if (!hasMore) return;
       cursor = next;
     }

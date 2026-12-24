@@ -12,6 +12,12 @@ par compte et importe les données de l’ancien pilote lors de la première
 ouverture. Le [dictionnaire](../docs/data-dictionary.md) décrit la migration
 SQLite v4 et les états de la file.
 
+Dans « Tournée », ouvrir un OT affecté pour rédiger ou relire son rapport.
+La confirmation locale apparaît après l’enregistrement dans SQLite.
+« Synchro » affiche l’état de chaque envoi et permet de réessayer après une
+erreur. « Compte » donne accès à la déconnexion et signale les rapports
+non synchronisés qui resteront sur l’appareil.
+
 ## Vérifications
 
 Avec Flutter 3.47.9, Dart fourni par Flutter, JDK 21 et un SDK Android

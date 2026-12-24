@@ -25,7 +25,7 @@
 
 | Exigence | Priorité | Sprint | Scénarios (porte) | Test automatisé | Résultat |
 |---|---|---|---|---|---|
-| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | `SessionIntegrationTest` (connexion, renouvellement, identifiant de compte stable dans les réponses de session, révocation de la session remplacée par une connexion web, réponse de renouvellement perdue, renouvellements concurrents, session échue, déconnexion idempotente et compte désactivé côté API) · [Session Android, reprise de la déconnexion et conservation de la file SQLite](../mobile/test/auth_client_test.dart) · [Session web par cookie, chargement des équipements, contrôle des réponses et confirmation de la déconnexion](../backoffice/src/shared/api.test.ts), [messages de connexion limitée et de saisie refusée](../backoffice/src/app/App.test.tsx), [nouvel essai après un renouvellement concurrent, refus d’un renouvellement pour un autre compte, déconnexion limitée au compte de l’onglet, requêtes de session des onglets exécutées une à la fois, délai de 15 secondes par requête](../backoffice/src/shared/api.test.ts) | Scénarios G5 non exécutés |
+| SOC-01 | P0 | 2 | R11 (G5), R31 (G5) | `SessionIntegrationTest` (connexion, renouvellement, identifiant de compte stable dans les réponses de session, révocation de la session remplacée par une connexion web, réponse de renouvellement perdue, renouvellements concurrents, session échue, déconnexion idempotente et compte désactivé côté API) · [Session Android, reprise de la déconnexion et conservation de la file SQLite](../mobile/test/auth_client_test.dart) · [Retour au formulaire après refus de session](../mobile/test/access_ui_test.dart) · [Confirmation de la déconnexion](../mobile/test/session_ui_test.dart) · [Avertissement à la déconnexion lorsque la file n’a pu être lue](../mobile/test/pilot_screen_test.dart) · [Session web par cookie, chargement des équipements, contrôle des réponses et confirmation de la déconnexion](../backoffice/src/shared/api.test.ts), [messages de connexion limitée et de saisie refusée](../backoffice/src/app/App.test.tsx), [nouvel essai après un renouvellement concurrent, refus d’un renouvellement pour un autre compte, déconnexion limitée au compte de l’onglet, requêtes de session des onglets exécutées une à la fois, délai de 15 secondes par requête](../backoffice/src/shared/api.test.ts) | Scénarios G5 non exécutés |
 | SOC-02 | P0 | 3 | R03 (G3), R32 (G5) | À écrire | Non exécuté |
 | SOC-03 | P0 | 3 | R37 (G3, G4, G5) | À écrire | Non exécuté |
 | SOC-04 | P0 | 2 | R39 (G6) | `SOC04_appliesInitialMigrationOnEmptyPostgreSqlAndRestarts`, `SOC01_SOC04_NFRSEC02_enforceSessionLifecycleAndLoginLimits` (requête de connexion invalide, type de contenu refusé, méthode refusée et erreur interne : réponses structurées avec code stable, sans identifiants ni trace dans le corps). | Démarrage et redémarrage vérifiés en local le 12 décembre 2026. R39 à exécuter à G6. |
@@ -58,11 +58,11 @@
 | STK-06 | P0 | 4 | R36 (G4) | À écrire | Non exécuté |
 | MOB-01 | P0 | 3 | R02 (G3) | À écrire | Non exécuté |
 | MOB-02 | P0 | 3 | R26 (G3) | À écrire | Non exécuté |
-| MOB-03 | P0 | 2 | [R04](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 (tranche), G5) | [Restitution exacte du texte, migration, reprise après retour à l’ancien APK, isolation, limite de saisie et rollback SQLite](../mobile/test/widget_test.dart) · [Confirmation, reprise, changement de compte et refus d’un rapport vide dans le formulaire](../mobile/test/report_screen_test.dart) | Reprise locale R04 (tranche G2) réussie sur Android physique selon l’équipe. Relevé à joindre à [#138](https://github.com/MohamedMBG/Siyana/issues/138). La [mise à jour sans désinstallation](../mobile/README.md#mise-à-jour-de-lapk-de-démonstration-r04) reste à vérifier sur appareil. |
+| MOB-03 | P0 | 2 | [R04](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 (tranche), G5) | [Restitution exacte du texte, migration, reprise après retour à l’ancien APK, isolation, limite de saisie et rollback SQLite](../mobile/test/widget_test.dart) · [Confirmation, reprise, changement de compte et refus d’un rapport vide dans le formulaire](../mobile/test/report_screen_test.dart) · [Distinction entre confirmation locale et réception serveur](../mobile/test/report_ui_test.dart) · [Synchronisation lancée après la connexion et tournée non signalée à jour après un échec](../mobile/test/pilot_screen_test.dart) | Reprise locale R04 (tranche G2) réussie sur Android physique selon l’équipe. Relevé à joindre à [#138](https://github.com/MohamedMBG/Siyana/issues/138). La [mise à jour sans désinstallation](../mobile/README.md#mise-à-jour-de-lapk-de-démonstration-r04) reste à vérifier sur appareil. |
 | MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | À écrire | Non exécuté |
-| MOB-05 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R12 (G5) | [Reprise après perte de l’accusé, migration du pilote v2 et cache hors ligne](../mobile/test/sync_pilot_test.dart) | R05 sur Android physique à exécuter. |
+| MOB-05 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R12 (G5) | [Reprise après perte de l’accusé, migration du pilote v2 et date de dernière synchronisation conservée hors ligne par compte](../mobile/test/sync_pilot_test.dart) · [Signaux d’attente, de blocage et de réception dans la file](../mobile/test/session_ui_test.dart) · [Date de la tournée en cache après un échec d’actualisation](../mobile/test/work_orders_ui_test.dart) | R05 sur Android physique à exécuter. |
 | MOB-06 | P0 | 5 | R07 (G5) | À écrire | Non exécuté |
-| MOB-07 | P0 | 5 | R18 (G5) | À écrire | Non exécuté |
+| MOB-07 | P0 | 5 | R18 (G5) | [Date de synchronisation isolée par compte](../mobile/test/sync_pilot_test.dart) | R18 complet à exécuter en G5 |
 | PIL-01 | P1 | 6 | R16 (G6) | À écrire | Non exécuté |
 | PIL-02 | P1 | 6 | R17 (G6) | À écrire | Non exécuté |
 | PIL-03 | P1 | 6 | R38 (G6) | À écrire | Non exécuté |
@@ -82,14 +82,35 @@
 | NFR-SEC-01 | P0 | 5 | R32 (G5) | À écrire | Non exécuté |
 | NFR-SEC-02 | P0 | 3 | R11 (G5) | `AccessTokensTest` et `SessionIntegrationTest` (signature, émetteur, destinataire, dates, clé de signature obligatoire et limitation des tentatives par adresse du client) | Scénario G5 non exécuté |
 | NFR-SEC-03 | P0 | 2 | R39 (G6) | Analyse des secrets et des dépendances backend, mobile et web en CI. Le test [`NFRSEC03_rejects_affected_dependency`](../.github/workflows/backend.yml) vérifie que le scanner signale les avis synthétiques Maven et Pub et renvoie le code 1. [Le job `web`](../.github/workflows/web.yml) exécute `npm audit --audit-level=info`. | R39 à exécuter à G6. |
-| NFR-PERF-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
+| NFR-PERF-01 | P1 | 6 | R41 (G6) | [Historique de 1 000 rapports rendu progressivement au défilement](../mobile/test/pilot_screen_test.dart) | Mesures R41 sur appareil à effectuer en G6 |
 | NFR-OPS-01 | P0 | 6 | R39 (G6) | [Le job `compose`](../.github/workflows/backend.yml) vérifie l'état de santé `UP` et la migration V1 depuis un volume neuf. Le test `NFROPS01_exposesOnlyHealthStatusOverHttp` limite l'exposition HTTP d'Actuator à l'état de santé (ADR-024). Données de démonstration à livrer. | Le 21 décembre 2026, l'API a répondu `UP` et Flyway a appliqué V1 à V4 sur un volume PostgreSQL 17.12 neuf. R39 à exécuter à G6. |
 | NFR-OPS-02 | P0 | 6 | R22 (G6) | À écrire | Non exécuté |
-| NFR-UX-01 | P1 | 6 | R41 (G6) | À écrire | Non exécuté |
+| NFR-UX-01 | P1 | 6 | R41 (G6) | [Commandes accessibles selon la largeur, la taille du texte et le clavier, y compris avec 60 pixels logiques disponibles](../mobile/test/responsive_a11y_test.dart) · [Relance accessible au-dessus de l’historique](../mobile/test/session_ui_test.dart) · [Défilement au clavier, sortie du rapport pendant la synchronisation, erreur de lecture après connexion et échec d’ouverture de la base locale au redémarrage hors ligne](../mobile/test/pilot_screen_test.dart) | R41 complet à exécuter en G6 |
 | NFR-DATA-01 | P0 | 6 | R39 (G6) | À écrire | Non exécuté |
 | NFR-QUAL-01 | P0 | 2 | R39 (G6) | Format, avertissements et analyse statique du backend contrôlés par `clean verify`. `NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes` vérifie les frontières entre modules. [Le job `mobile`](../.github/workflows/mobile.yml) exige 80 % de couverture des lignes du stockage de la file d’attente. [Le job `web`](../.github/workflows/web.yml) vérifie l’installation verrouillée, les types, le lint, le test `NFRQUAL01 renders the French back-office shell` et la compilation de production. Le job `compose` vérifie le démarrage sous Docker ([#139](https://github.com/MohamedMBG/Siyana/issues/139)). | Premières portes vérifiées en local le 12 décembre 2026. R39 à exécuter à G6. |
 
 ## 4. Compléments, prérequis et reprises de recette
+
+### R04, R31 et R41 — parcours mobile
+
+Pour R04, après une synchronisation complète, relancer sans réseau et
+vérifier que « Synchro » affiche encore sa date. Pour R41, vérifier que le
+champ actif reste accessible en paysage avec le clavier ouvert, que la
+relance est accessible au-dessus de l’historique, que la touche Page
+suivante ne défile que dans l’onglet actif et que le retour d’un rapport
+conserve le filtre et la position dans la tournée. Rétablir le réseau
+pendant l’affichage d’une confirmation de rapport et vérifier que le bouton
+de retour, le retour système et l’accès aux envois restent utilisables
+pendant la synchronisation. Simuler un échec de lecture du cache local après
+une connexion réussie. Vérifier que « Tournée » signale l’erreur et propose
+une relance. Avec 1 000 rapports acquittés, vérifier que la relance est visible
+à l’ouverture de « Synchro » et que le dernier rapport apparaît au défilement.
+
+Pour R31, rouvrir une session sur un appareil avec un brouillon en attente
+et faire échouer le premier téléchargement. Vérifier que « Compte » et la
+confirmation de déconnexion indiquent que l’état des envois est inconnu.
+Après une nouvelle connexion et un téléchargement réussi, vérifier que le
+brouillon est toujours disponible.
 
 ### R05 — réponse perdue après validation serveur
 
