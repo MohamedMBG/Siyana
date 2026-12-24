@@ -26,7 +26,7 @@ class SiteIntegrationTest {
     private static final String PASSWORD = UUID.randomUUID().toString();
     private static final String PASSWORD_HASH = new BCryptPasswordEncoder().encode(PASSWORD);
 
-    private interface Scenario {
+    interface Scenario {
         void run(JdbcTemplate jdbc, HttpClient http, String api) throws Exception;
     }
 
@@ -286,7 +286,7 @@ class SiteIntegrationTest {
         });
     }
 
-    private static void run(Scenario scenario) throws Exception {
+    static void run(Scenario scenario) throws Exception {
         String base = "jdbc:postgresql://127.0.0.1:54329/";
         String database = "site_test_" + UUID.randomUUID().toString().replace("-", "");
         var server =
@@ -317,13 +317,13 @@ class SiteIntegrationTest {
         }
     }
 
-    private static UUID site(JdbcTemplate jdbc, String code) {
+    static UUID site(JdbcTemplate jdbc, String code) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO siyana.sites (id, code, name) VALUES (?, ?, ?)", id, code, code);
         return id;
     }
 
-    private static UUID line(JdbcTemplate jdbc, UUID site, String code) {
+    static UUID line(JdbcTemplate jdbc, UUID site, String code) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO siyana.production_lines (id, site_id, code, name) VALUES (?, ?, ?, ?)",
@@ -338,7 +338,7 @@ class SiteIntegrationTest {
         return jdbc.queryForObject("SELECT count(*) FROM siyana." + table, Integer.class);
     }
 
-    private static UUID account(JdbcTemplate jdbc, String email, String... roles) {
+    static UUID account(JdbcTemplate jdbc, String email, String... roles) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO siyana.users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -351,7 +351,7 @@ class SiteIntegrationTest {
         return id;
     }
 
-    private static String login(HttpClient http, String api, String email) throws Exception {
+    static String login(HttpClient http, String api, String email) throws Exception {
         var response =
                 http.send(
                         HttpRequest.newBuilder(URI.create(api + "auth/login"))
@@ -367,7 +367,7 @@ class SiteIntegrationTest {
         return JsonPath.read(response.body(), "$.accessToken");
     }
 
-    private static HttpResponse<String> send(
+    static HttpResponse<String> send(
             HttpClient http, String method, String url, String token, String json)
             throws Exception {
         var request = HttpRequest.newBuilder(URI.create(url));
@@ -387,7 +387,7 @@ class SiteIntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
     }
 
-    private static void assertProblem(HttpResponse<String> response, int status, String code) {
+    static void assertProblem(HttpResponse<String> response, int status, String code) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(JsonPath.<String>read(response.body(), "$.code")).isEqualTo(code);
     }

@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -330,7 +331,7 @@ class AccountIntegrationTest {
                                         .getPatternValues()
                                         .iterator()
                                         .next()
-                                        .startsWith("/api/v1/admin/"))
+                                        .matches("/api/v1/(admin/.+|sites)"))
                         .collect(
                                 Collectors.groupingBy(
                                         entry ->
@@ -348,12 +349,15 @@ class AccountIntegrationTest {
                                                                                         Locale
                                                                                                 .ROOT)),
                                                 Collectors.toSet())));
-        try (var reader = Files.newBufferedReader(Path.of("..", "docs", "openapi", "admin.yml"))) {
-            Map<?, ?> contract = new Yaml().load(reader);
-            Map<?, ?> paths = (Map<?, ?>) contract.get("paths");
-            assertThat(paths.keySet()).isEqualTo(routes.keySet());
-            routes.forEach((path, methods) ->
-                    assertThat(((Map<?, ?>) paths.get(path)).keySet()).isEqualTo(methods));
+        var paths = new HashMap<Object, Object>();
+        for (String file : List.of("admin.yml", "structure.yml")) {
+            try (var reader = Files.newBufferedReader(Path.of("..", "docs", "openapi", file))) {
+                Map<?, ?> contract = new Yaml().load(reader);
+                paths.putAll((Map<?, ?>) contract.get("paths"));
+            }
         }
+        assertThat(paths.keySet()).isEqualTo(routes.keySet());
+        routes.forEach((path, methods) ->
+                assertThat(((Map<?, ?>) paths.get(path)).keySet()).isEqualTo(methods));
     }
 }
