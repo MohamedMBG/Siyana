@@ -3,18 +3,23 @@ package ma.siyana.assets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import ma.siyana.identity.AuditTrail;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class Sites {
     private final JdbcClient jdbc;
+    private final AuditTrail audit;
 
-    Sites(JdbcClient jdbc) {
+    Sites(JdbcClient jdbc, AuditTrail audit) {
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
     static final class NotFound extends RuntimeException {
@@ -94,7 +99,8 @@ class Sites {
                 .toList();
     }
 
-    Site create(String code, String name) {
+    @Transactional
+    Site create(UUID actor, String code, String name) {
         UUID id = UUID.randomUUID();
         try {
             jdbc.sql("INSERT INTO siyana.sites (id, code, name) VALUES (:id, :code, :name)")
@@ -105,10 +111,12 @@ class Sites {
         } catch (DuplicateKeyException taken) {
             throw new SiteCodeTaken();
         }
+        audit.record(actor, "SITE_CREATED", "SITE", id, Map.of("code", code, "name", name));
         return new Site(id, code, name, List.of());
     }
 
-    CreatedLine createLine(UUID site, String code, String name) {
+    @Transactional
+    CreatedLine createLine(UUID actor, UUID site, String code, String name) {
         UUID id = UUID.randomUUID();
         int created;
         try {
@@ -130,6 +138,12 @@ class Sites {
         if (created == 0) {
             throw new NotFound();
         }
+        audit.record(
+                actor,
+                "LINE_CREATED",
+                "LINE",
+                id,
+                Map.of("code", code, "name", name, "siteId", site));
         return new CreatedLine(id, code, name, site);
     }
 }

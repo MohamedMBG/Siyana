@@ -284,6 +284,60 @@ paths:
                         enum: [ACCOUNT_NOT_FOUND, SITE_NOT_FOUND]
         default:
           $ref: './auth.yml#/components/responses/Error'
+  /api/v1/admin/audit-events:
+    get:
+      operationId: listAuditEvents
+      summary: Lire la trace d’audit de l’administration
+      description: >-
+        Événements les plus récents en premier (SOC-05, ADR-035). Les paramètres ne sont
+        contrôlés qu’après le rôle ADMIN. Pour lire la page suivante, reprendre `nextBefore` dans
+        `before`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Nombre maximal d’événements, 50 par défaut.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: before
+          in: query
+          required: false
+          description: Ne renvoyer que les événements d’identifiant strictement inférieur.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: Page d’événements, du plus récent au plus ancien.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+        '400':
+          description: Paramètre `limit` ou `before` invalide ou hors limites.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
   /api/v1/admin/sites:
     get:
       operationId: listSites
@@ -578,3 +632,54 @@ components:
           description: Lignes du site, triées par code.
           items:
             $ref: '#/components/schemas/Line'
+    AuditEvent:
+      type: object
+      required: [id, occurredAt, actorId, action, resourceType, resourceId, details]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Identifiant croissant dans l’ordre d’enregistrement.
+        occurredAt:
+          type: string
+          format: date-time
+          description: Date du serveur en UTC, à la microseconde, jamais celle du client.
+        actorId:
+          type: string
+          format: uuid
+          description: Compte de la session qui a fait le changement.
+        action:
+          type: string
+          enum:
+            - ACCOUNT_CREATED
+            - PASSWORD_RESET
+            - ROLES_ASSIGNED
+            - SITES_ASSIGNED
+            - SITE_CREATED
+            - LINE_CREATED
+        resourceType:
+          type: string
+          enum: [SITE, LINE, ACCOUNT]
+        resourceId:
+          type: string
+          format: uuid
+        details:
+          type: object
+          description: >-
+            État après le changement : `code` et `name` d’un site ; `code`, `name` et `siteId`
+            d’une ligne ; `email` d’un compte créé, objet vide pour une réinitialisation du mot de
+            passe, `roles` ou `siteIds` d’un compte. Jamais de mot de passe, d’empreinte ni
+            de jeton.
+    AuditEventPage:
+      type: object
+      required: [items, nextBefore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        nextBefore:
+          type: integer
+          format: int64
+          nullable: true
+          description: Valeur de `before` pour la page suivante, nulle s’il n’y a plus d’événement.

@@ -113,6 +113,25 @@ La migration `V7__work_orders.sql` ajoute à `equipment` l’unicité du couple 
 
 La migration `V8__temporary_passwords.sql` ajoute à `siyana.users` la colonne `must_change_password`, booléen obligatoire, faux par défaut : les comptes existants gardent leur mot de passe. Elle vaut vrai après la création d’un compte, une réinitialisation par l’administrateur ou la création du premier administrateur au démarrage. Tant qu’elle est vraie, les routes protégées répondent `403 PASSWORD_CHANGE_REQUIRED` ; un changement de mot de passe la remet à faux ([ADR-034](decisions.md#adr-034--comptes-mots-de-passe-temporaires-et-premier-administrateur-45)). `password_hash` ne contient que l’empreinte BCrypt : le mot de passe temporaire n’est jamais enregistré en clair.
 
+### Trace d’audit créée par V9 (SOC-05)
+
+La migration `V9__audit_events.sql` crée la table suivante dans le schéma `siyana` ([ADR-035](decisions.md#adr-035--trace-daudit-métier-44)). Toutes les colonnes sont obligatoires. Un événement est écrit dans la transaction du changement qu’il décrit : un changement annulé ne laisse aucun événement.
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `audit_events` | `id` entier 64 bits généré par la base, clé primaire ; il donne l’ordre d’enregistrement et sert de curseur de lecture, du plus récent au plus ancien. `occurred_at` est la date du serveur en UTC (`timestamptz`), tirée de l’horloge de l’application et tronquée à la microseconde, jamais celle du client. `actor_id` UUID, clé étrangère vers `users.id` : le compte de la session, jamais une valeur du corps de la requête. `action` et `resource_type` sont des textes non vides de 64 caractères au plus. `resource_id` est l’UUID de la ressource. L’index `(resource_type, resource_id, id)` sert la lecture par ressource. `details` est un objet JSON (`jsonb`) qui résume l’état après le changement, sans mot de passe, empreinte ni jeton. Des déclencheurs refusent `UPDATE`, `DELETE` et `TRUNCATE` : la trace est en ajout seul. |
+
+Les actions enregistrées sont les suivantes.
+
+| Action | Ressource | `details` |
+|---|---|---|
+| `ACCOUNT_CREATED` | `ACCOUNT` | `email`, adresse normalisée du compte créé ; jamais le mot de passe temporaire ni son empreinte |
+| `PASSWORD_RESET` | `ACCOUNT` | objet vide : ni mot de passe temporaire, ni empreinte |
+| `SITE_CREATED` | `SITE` | `code`, `name` |
+| `LINE_CREATED` | `LINE` | `code`, `name`, `siteId` |
+| `ROLES_ASSIGNED` | `ACCOUNT` | `roles`, rôles détenus après l’affectation |
+| `SITES_ASSIGNED` | `ACCOUNT` | `siteIds`, sites affectés après l’affectation, triés par identifiant |
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |
