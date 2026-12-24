@@ -3,12 +3,11 @@ package ma.siyana.sync;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.regex.Pattern;
+import ma.siyana.JsonRequests;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -18,9 +17,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SyncService {
-    private static final Pattern OBSERVED_AT =
-            Pattern.compile(
-                    "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z");
     private final JdbcClient jdbc;
     private final Clock clock;
 
@@ -184,15 +180,11 @@ public class SyncService {
     private static OffsetDateTime parseObservedAt(String value) {
         // A missing date is allowed only when replaying a receipt from the old pilot.
         if (value == null) return null;
-        if (OBSERVED_AT.matcher(value).matches()) {
-            try {
-                return OffsetDateTime.parse(value);
-            } catch (DateTimeParseException invalid) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST, "INVALID_OPERATION", invalid);
-            }
+        try {
+            return JsonRequests.instant(value);
+        } catch (JsonRequests.Invalid invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION", invalid);
         }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
