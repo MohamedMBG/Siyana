@@ -325,7 +325,12 @@ class AccountIntegrationTest {
     private static void verifyOpenApi(RequestMappingHandlerMapping mappings) throws Exception {
         Map<String, Set<String>> routes =
                 mappings.getHandlerMethods().entrySet().stream()
-                        .filter(entry -> entry.getValue().getBeanType() == AccountController.class)
+                        .filter(entry ->
+                                entry.getKey()
+                                        .getPatternValues()
+                                        .iterator()
+                                        .next()
+                                        .startsWith("/api/v1/admin/"))
                         .collect(
                                 Collectors.groupingBy(
                                         entry ->

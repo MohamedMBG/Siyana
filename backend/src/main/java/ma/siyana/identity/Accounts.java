@@ -5,6 +5,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,14 +30,24 @@ public class Accounts {
         private static final long serialVersionUID = 1L;
     }
 
-    record Account(UUID id, String email, boolean enabled, List<Role> roles) {
+    static final class UnknownSite extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    record Account(UUID id, String email, boolean enabled, List<Role> roles, List<UUID> siteIds) {
         Account {
             roles = List.copyOf(roles);
+            siteIds = List.copyOf(siteIds);
         }
 
         @Override
         public List<Role> roles() {
             return List.copyOf(roles);
+        }
+
+        @Override
+        public List<UUID> siteIds() {
+            return List.copyOf(siteIds);
         }
     }
 
@@ -113,10 +124,38 @@ public class Accounts {
         return accounts(account).getFirst();
     }
 
+    @Transactional
+    Account assignSites(UUID account, Set<UUID> sites) {
+        jdbc.sql("SELECT id FROM siyana.users WHERE id = :account FOR NO KEY UPDATE")
+                .param("account", account)
+                .query(UUID.class)
+                .optional()
+                .orElseThrow(NotFound::new);
+        jdbc.sql("DELETE FROM siyana.user_sites WHERE user_id = :account")
+                .param("account", account)
+                .update();
+        for (UUID site : sites) {
+            try {
+                jdbc.sql(
+                                "INSERT INTO siyana.user_sites (user_id, site_id) VALUES (:account, :site)")
+                        .param("account", account)
+                        .param("site", site)
+                        .update();
+            } catch (DataIntegrityViolationException unknown) {
+                // The foreign key to the sites table is the only constraint a distinct site can
+                // break.
+                throw new UnknownSite();
+            }
+        }
+        return accounts(account).getFirst();
+    }
+
     private List<Account> accounts(UUID only) {
         return jdbc.sql(
                         """
-                        SELECT u.id, u.email, u.enabled, string_agg(r.role, ',') AS roles
+                        SELECT u.id, u.email, u.enabled, string_agg(r.role, ',') AS roles,
+                               (SELECT string_agg(CAST(s.site_id AS text), ',' ORDER BY s.site_id)
+                                FROM siyana.user_sites AS s WHERE s.user_id = u.id) AS sites
                         FROM siyana.users AS u
                         LEFT JOIN siyana.user_roles AS r ON r.user_id = u.id
                         WHERE CAST(:only AS uuid) IS NULL OR u.id = :only
@@ -129,11 +168,17 @@ public class Accounts {
                     if (held != null) {
                         Arrays.stream(held.split(",")).map(Role::valueOf).forEach(roles::add);
                     }
+                    String sites = row.getString("sites");
                     return new Account(
                             row.getObject("id", UUID.class),
                             row.getString("email"),
                             row.getBoolean("enabled"),
-                            List.copyOf(roles));
+                            List.copyOf(roles),
+                            sites == null
+                                    ? List.of()
+                                    : Arrays.stream(sites.split(","))
+                                            .map(UUID::fromString)
+                                            .toList());
                 })
                 .list();
     }

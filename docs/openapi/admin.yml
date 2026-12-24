@@ -9,7 +9,7 @@ paths:
   /api/v1/admin/accounts:
     get:
       operationId: listAccounts
-      summary: Lister les comptes et leurs rôles
+      summary: Lister les comptes, leurs rôles et leurs sites
       security:
         - bearerAuth: []
       responses:
@@ -101,6 +101,213 @@ paths:
                         enum: [LAST_ADMINISTRATOR]
         default:
           $ref: './auth.yml#/components/responses/Error'
+  /api/v1/admin/accounts/{accountId}/sites:
+    put:
+      operationId: replaceAccountSites
+      summary: Remplacer les sites d’un compte
+      description: >-
+        Une liste vide retire tous les sites. Les doublons sont ignorés. Si un site est inconnu,
+        la requête entière est refusée et les sites du compte restent inchangés.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteIds'
+      responses:
+        '200':
+          description: Compte avec ses nouveaux sites.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          description: Identifiant de compte, corps ou identifiant de site invalide.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Compte ou site inconnu.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [ACCOUNT_NOT_FOUND, SITE_NOT_FOUND]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/admin/sites:
+    get:
+      operationId: listSites
+      summary: Lister les sites et leurs lignes
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sites triés par code, chacun avec ses lignes triées par code.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Site'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+    post:
+      operationId: createSite
+      summary: Créer un site
+      description: Le serveur génère l’identifiant. Le code est unique pour toute la PME.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteInput'
+      responses:
+        '201':
+          description: Site créé, sans ligne.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Site'
+        '400':
+          description: Corps, code ou nom invalide.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Code de site déjà utilisé.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [SITE_CODE_TAKEN]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/admin/sites/{siteId}/lines:
+    post:
+      operationId: createLine
+      summary: Créer une ligne de production dans un site
+      description: >-
+        Le serveur génère l’identifiant. Le code est unique pour toute la PME, et non seulement
+        dans le site.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteInput'
+      responses:
+        '201':
+          description: Ligne créée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedLine'
+        '400':
+          description: Identifiant de site, corps, code ou nom invalide.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Site inconnu.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [SITE_NOT_FOUND]
+        '409':
+          description: Code de ligne déjà utilisé.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [LINE_CODE_TAKEN]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
 components:
   responses:
     Forbidden:
@@ -134,7 +341,7 @@ components:
             $ref: '#/components/schemas/Role'
     Account:
       type: object
-      required: [id, email, enabled, roles]
+      required: [id, email, enabled, roles, siteIds]
       properties:
         id:
           type: string
@@ -149,3 +356,71 @@ components:
           description: Rôles détenus, dans l’ordre de l’énumération Role.
           items:
             $ref: '#/components/schemas/Role'
+        siteIds:
+          type: array
+          description: Sites affectés au compte, triés par identifiant.
+          items:
+            type: string
+            format: uuid
+    SiteIds:
+      type: object
+      additionalProperties: false
+      required: [siteIds]
+      properties:
+        siteIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    SiteInput:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      description: >-
+        Les espaces de début et de fin sont retirés. Les caractères de contrôle sont refusés. Les
+        longueurs comptent les caractères Unicode.
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+    Line:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+    CreatedLine:
+      allOf:
+        - $ref: '#/components/schemas/Line'
+        - type: object
+          required: [siteId]
+          properties:
+            siteId:
+              type: string
+              format: uuid
+    Site:
+      type: object
+      required: [id, code, name, lines]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        lines:
+          type: array
+          description: Lignes du site, triées par code.
+          items:
+            $ref: '#/components/schemas/Line'

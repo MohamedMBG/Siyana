@@ -1,6 +1,7 @@
 package ma.siyana.identity;
 
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import ma.siyana.ProblemResponses;
@@ -68,6 +69,29 @@ public class AccountController {
         return accounts.assignRoles(account, roles);
     }
 
+    @PutMapping("/{accountId}/sites")
+    public Accounts.Account assignSites(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable String accountId,
+            @RequestBody String json) {
+        administrator(auth);
+        UUID account = uuid(accountId);
+        JsonNode body = parse(json);
+        JsonNode ids = body.path("siteIds");
+        if (!body.isObject() || body.size() != 1 || !ids.isArray()) {
+            throw new InvalidRequest();
+        }
+        var sites = new HashSet<UUID>();
+        for (JsonNode id : ids) {
+            String text = id.stringValue(null);
+            if (text == null) {
+                throw new InvalidRequest();
+            }
+            sites.add(uuid(text));
+        }
+        return accounts.assignSites(account, sites);
+    }
+
     @ExceptionHandler(SessionService.Rejected.class)
     public ResponseEntity<ProblemDetail> unauthorized() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -88,6 +112,11 @@ public class AccountController {
     @ExceptionHandler(Accounts.NotFound.class)
     public ProblemDetail notFound() {
         return problem(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND");
+    }
+
+    @ExceptionHandler(Accounts.UnknownSite.class)
+    public ProblemDetail unknownSite() {
+        return problem(HttpStatus.NOT_FOUND, "SITE_NOT_FOUND");
     }
 
     @ExceptionHandler(Accounts.LastAdministrator.class)
