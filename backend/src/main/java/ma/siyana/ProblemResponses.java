@@ -21,6 +21,11 @@ public class ProblemResponses {
         this.messages = messages;
     }
 
+    @ExceptionHandler(JsonRequests.Invalid.class)
+    public ProblemDetail invalidRequest() {
+        return problem(messages, HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> unhandled(Exception exception) {
         if (exception instanceof ErrorResponse error) {
