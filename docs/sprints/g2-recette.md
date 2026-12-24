@@ -80,6 +80,11 @@ adb reverse tcp:58080 tcp:58080
 adb install "$APK"
 ```
 
+Écrans de référence avec des données fictives :
+[tournée assignée](../images/pilote-g2-tournee.png) et
+[rapport synchronisé](../images/pilote-g2-synchronisation.png). Ils ne
+constituent pas une preuve R04 ou R05.
+
 ### R05 — perte du premier accusé
 
 1. Ouvrir l’application, se connecter au compte fictif et sélectionner
