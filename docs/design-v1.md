@@ -25,6 +25,6 @@ Le verrou de ligne `sync_clock` doit rester détenu jusqu’au commit pour donne
 ## Limites et validation
 
 - Inclus : session, première liste d’équipements, rapport textuel, reprise locale et première tranche du journal. Exclus de ce contrat : pièces jointes, purge à distance, résolution complète des conflits, signalement d’une date de téléphone incohérente et resynchronisation après rétention.
-- La reprise locale de la tranche G2 (R04) a réussi sur Android physique selon le résultat communiqué par l’équipe. [Suivi de la preuve R04](https://github.com/MohamedMBG/Siyana/issues/138)
-- R05 reste à exécuter sur Android physique. Simuler un accusé perdu puis rejouer la commande à l’identique. Vérifier le même accusé, une note, une entrée de journal, les dates initiales et une version d’OT inchangée. [Recette sur Android](sync-protocol.md#preuves-sur-android-réel-à-g2)
+- La reprise locale de la tranche G2 (R04) a réussi sur Android physique le 24 décembre 2026 ([relevé](sprints/sprint-02.md#recette-sur-android-physique-du-24-décembre-2026)). [Suivi de la preuve R04](https://github.com/MohamedMBG/Siyana/issues/138)
+- R05 a réussi sur Android physique le 24 décembre 2026 ([relevé](sprints/sprint-02.md#recette-sur-android-physique-du-24-décembre-2026)). Simuler un accusé perdu puis rejouer la commande à l’identique. Vérifier le même accusé, une note, une entrée de journal, les dates initiales et une version d’OT inchangée. [Recette sur Android](sync-protocol.md#preuves-sur-android-réel-à-g2)
 - Joindre les exécutions CI backend, web, mobile et conventions ; consigner les écarts et la relecture humaine dans le journal G2. Ce document ne constitue ni preuve d’exécution, ni approbation du jalon.
