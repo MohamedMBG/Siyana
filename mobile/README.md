@@ -36,7 +36,10 @@ réseau conserve le texte, la version et l’UUID en attente. Le pilote signale
 les rapports non transmis avant la déconnexion. Un accusé incomplet laisse
 la commande figée pour une reprise à l’identique.
 
-## Recette physique (preuves encore attendues)
+## Recette physique
+
+R04 et R05 ont réussi sur Android physique au jalon G2. Les relevés figurent
+dans le [journal du sprint 2](../docs/sprints/sprint-02.md#recette-sur-android-physique-du-24-décembre-2026).
 
 Utiliser un backend isolé, un compte et un ordre affecté fictifs. Avec une
 liaison Android USB autorisée, `adb reverse tcp:58080 tcp:58080` permet de

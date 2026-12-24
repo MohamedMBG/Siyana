@@ -16,9 +16,9 @@ Les décisions de versions et la mise en place des modules conditionnent leurs v
 
 ## Preuves attendues à G2
 
-- **R04 · reprise locale.** Réussite sur Android physique rapportée par l’équipe. Joindre le relevé dans [#138](https://github.com/MohamedMBG/Siyana/issues/138).
+- **R04 · reprise locale.** Réussie sur Android physique le 24 décembre 2026 avec `main` à `9dc351b`. Le relevé figure ci-dessous et dans [#138](https://github.com/MohamedMBG/Siyana/issues/138).
 - **R04 · mise à jour en place.** Réussie sur Android physique le 20 décembre 2026. Le relevé figure ci-dessous.
-- **R05 · accusé perdu et rejeu.** Réussi sur Android physique le 20 décembre 2026. La [recette G2](g2-recette.md#r05--perte-du-premier-accusé) décrit les preuves à conserver.
+- **R05 · accusé perdu et rejeu.** Réussi sur Android physique le 20 décembre 2026, puis rejoué avec succès le 24 décembre 2026 avec `main` à `9dc351b`. La [recette G2](g2-recette.md#r05--perte-du-premier-accusé) décrit les preuves à conserver.
   - SHA complet du backend et de la source de l’APK, SHA-256 de l’APK installé, modèle du téléphone, version Android et heures UTC de l’essai.
   - Capture « En attente de confirmation » avant le rejeu, puis capture « Synchronisé ».
   - Deux corps de commande identiques et leurs deux reçus HTTP 200 identiques. Un changement du journal pour le même UUID.
@@ -71,3 +71,42 @@ pour R04 et R05.
   à la révision 1 et une version d’OT restée à 0. Les dates
   `observedAt` (`19:15:18.277297Z`) et `receivedAt`
   (`19:15:27.519572Z`) sont restées identiques au rejeu.
+
+### Recette sur Android physique du 24 décembre 2026
+
+Rejeu de R04 et R05 après l’intégration de l’interface du pilote
+([#156](https://github.com/MohamedMBG/Siyana/pull/156)). Appareil Samsung
+Galaxy Z Fold4 (SM-F936B), Android 16 (API 36). Backend et sources de l’APK
+`9dc351b2ae034e01dd40dc71938b9e46f04209da`. Le `clean verify` du backend a
+passé 8 tests sur PostgreSQL 17.12. SHA-256 de l’APK debug compilé avec les
+paramètres de R05
+`59b2a5a0ef23c0503dfa6fd3e6c478243829e8ffc391c21ba1e264fc6a9c717e`.
+Ce fichier a été installé par `adb install` ; l’empreinte n’a pas été relue
+sur l’appareil.
+L’ancienne installation a été désinstallée avant l’essai et la base de
+recette était neuve. Comptes, OT et notes fictifs.
+
+- **R05 · accusé perdu et rejeu.** Note enregistrée hors ligne à
+  13:40:03 UTC à l’heure du poste. L’horloge du téléphone avançait d’environ
+  une seconde sur celle du poste. Avant l’envoi : OT en version 0, journal à 0, aucune note.
+  L’opération `89e3b4d3-506c-42a4-aed2-98f65a337b64` était « En attente de
+  confirmation » à 13:40:26 UTC, avec une note à la révision 1, un journal à 1 et
+  un OT en version 0 en base. Après « Réessayer la synchronisation », le téléphone
+  affichait « Synchronisé ». Les deux POST avaient le même corps et ont rendu
+  le même accusé HTTP 200 (révision 1, version 0). Le bootstrap précédant le
+  second POST contenait un seul changement pour cette opération. Les lectures
+  SQL après le rejeu étaient identiques à celles d’avant le rejeu, avec
+  `observedAt` (`13:40:04.357564Z`) et `receivedAt` (`13:40:21.460203Z`)
+  inchangés. [En attente de confirmation](../images/recette-g2-r05-attente.png)
+  · [Synchronisé](../images/recette-g2-r05-synchronise.png)
+- **R04 · reprise locale.** Un second OT fictif sans note transmise a été
+  téléchargé, puis l’API a été arrêtée et le téléphone passé en mode avion.
+  La note enregistrée hors ligne à 13:42:19 UTC est restée « Brouillon local »,
+  avec son texte exact et modifiable, après un arrêt forcé et une relance
+  hors ligne. Une modification enregistrée hors ligne a été retrouvée après un
+  second arrêt forcé. Le serveur n’a reçu aucune note pour cet OT.
+  [Tournée après relance](../images/recette-g2-r04-tournee.png)
+  · [Brouillon modifié après relance](../images/recette-g2-r04-brouillon.png)
+
+La mise à jour en place de R04 n’a pas été rejouée ; le relevé du
+20 décembre 2026 s’applique.
