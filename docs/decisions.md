@@ -339,7 +339,7 @@ Une transaction enregistre le brouillon et sa commande. Le test de rollback
 provoque l’échec de l’insertion dans la file et vérifie que le brouillon
 n’est pas enregistré.
 
-La tranche de #147 n’envoyait aucune commande : l’opération lit le brouillon
+La tranche de [#147](https://github.com/MohamedMBG/Siyana/pull/147) n’envoyait aucune commande : l’opération lit le brouillon
 courant et une modification conserve son UUID. Depuis la tranche d’envoi
 ([#152](https://github.com/MohamedMBG/Siyana/pull/152)), le premier envoi
 fait passer la commande à l’état `frozen` dans `pending_operations`, comme
@@ -447,8 +447,8 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 ### ADR-027 — Notes textuelles additives au jalon G2 (#155)
 
 - Date : 2026-12-19
-- Statut : acceptée. Les développeurs A et B ont confirmé l’option 3 le 2026-12-15, hors GitHub ; aucune approbation n’est enregistrée sur GitHub. L’option 3 est implémentée sur `main` depuis [#151](https://github.com/MohamedMBG/Siyana/pull/151) et intégrée au pilote Android par [#152](https://github.com/MohamedMBG/Siyana/pull/152).
-- Décideurs : développeurs A et B.
+- Statut : acceptée
+- Décideurs : développeurs A et B, accord donné hors GitHub le 2026-12-15 ; aucune approbation n’est enregistrée sur GitHub. L’option 3 est implémentée sur `main` depuis [#151](https://github.com/MohamedMBG/Siyana/pull/151) et intégrée au pilote Android par [#152](https://github.com/MohamedMBG/Siyana/pull/152).
 - Exigences concernées : SYN-02, MOB-05, INT-06, R05, R07.
 - Contexte : le rapport G2 contient du texte libre. Entre sa saisie hors ligne et sa réception, une autre intervention peut modifier la version de l’OT.
 - Décision : appliquer l’option 3 de [#155](https://github.com/MohamedMBG/Siyana/issues/155). Le serveur ajoute une note valide et autorisée avec un nouvel `operationId`, y compris sur une version de base ancienne. L’ajout laisse la version de l’OT inchangée. Les modifications structurées du rapport INT-06 restent soumises au contrôle de version prévu au CDC §9.7.
