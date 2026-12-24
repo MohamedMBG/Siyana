@@ -8,8 +8,6 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -70,20 +68,6 @@ public class SyncController {
     public List<SyncService.Equipment> equipment(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
         return sync.equipment(account(auth));
-    }
-
-    @ExceptionHandler(SessionService.Rejected.class)
-    public ResponseEntity<ProblemDetail> unauthorized() {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"siyana\"")
-                .body(
-                        ProblemResponses.problem(
-                                messages, HttpStatus.UNAUTHORIZED, "SESSION_REJECTED"));
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ProblemDetail invalidRequest() {
-        return ProblemResponses.problem(messages, HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
     }
 
     @ExceptionHandler(ResponseStatusException.class)

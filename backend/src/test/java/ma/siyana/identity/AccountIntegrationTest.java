@@ -88,12 +88,14 @@ class AccountIntegrationTest {
 
             assertThat(send(http, "GET", accounts, null, null).statusCode()).isEqualTo(401);
             // Body errors are only reported to administrators.
-            assertThat(send(http, "PUT", roles(accounts, technician), null, "{").statusCode())
-                    .isEqualTo(401);
-            assertProblem(
-                    send(http, "PUT", roles(accounts, technician), managerToken, "{"),
-                    403,
-                    "ACCESS_DENIED");
+            for (String body : List.of("{", "")) {
+                assertThat(send(http, "PUT", roles(accounts, technician), null, body).statusCode())
+                        .isEqualTo(401);
+                assertProblem(
+                        send(http, "PUT", roles(accounts, technician), managerToken, body),
+                        403,
+                        "ACCESS_DENIED");
+            }
             for (String token : List.of(managerToken, technicianToken)) {
                 assertProblem(send(http, "GET", accounts, token, null), 403, "ACCESS_DENIED");
                 assertProblem(
@@ -325,7 +327,12 @@ class AccountIntegrationTest {
     private static void verifyOpenApi(RequestMappingHandlerMapping mappings) throws Exception {
         Map<String, Set<String>> routes =
                 mappings.getHandlerMethods().entrySet().stream()
-                        .filter(entry -> entry.getValue().getBeanType() == AccountController.class)
+                        .filter(entry ->
+                                entry.getKey()
+                                        .getPatternValues()
+                                        .iterator()
+                                        .next()
+                                        .startsWith("/api/v1/admin/"))
                         .collect(
                                 Collectors.groupingBy(
                                         entry ->

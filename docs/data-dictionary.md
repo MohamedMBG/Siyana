@@ -90,6 +90,17 @@ La migration `V5__account_roles.sql` crée les tables suivantes dans le schéma 
 | `roles` | `code` texte de 32 caractères au plus, clé primaire. La migration insère les six rôles du CDC : `ADMIN`, `MAINTENANCE_MANAGER`, `TECHNICIAN`, `OPERATOR`, `STOREKEEPER` et `MANAGEMENT`. |
 | `user_roles` | `user_id` UUID, clé étrangère vers `users.id`. `role`, clé étrangère vers `roles.code` et indexée. Le couple `(user_id, role)` est la clé primaire : un compte cumule plusieurs rôles, chacun une seule fois. |
 
+### Sites et lignes créés par V6 (SOC-03)
+
+La migration `V6__sites_and_lines.sql` crée les tables suivantes dans le schéma `siyana`. Toutes les colonnes sont obligatoires. Les codes sont uniques pour toute la PME : deux sites, ou deux lignes, même de sites différents, ne partagent pas un code.
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `sites` | `id` UUID, clé primaire, généré par le serveur. `code` texte de 32 caractères au plus, unique. `name` texte de 160 caractères au plus. |
+| `production_lines` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `code` texte de 32 caractères au plus, unique. `name` texte de 160 caractères au plus. Le couple `(id, site_id)` est unique pour servir de cible à la clé composite de `equipment`. |
+| `user_sites` | `user_id` UUID, clé étrangère vers `users.id`. `site_id` UUID, clé étrangère vers `sites.id` et indexée. Le couple `(user_id, site_id)` est la clé primaire : un compte est affecté à plusieurs sites, chacun une seule fois. |
+| `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. Les colonnes se limitent au site et à la ligne ; EQ-01 ([#47](https://github.com/MohamedMBG/Siyana/issues/47)) ajoute code, nom, modèle et les autres champs de la machine. |
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |
