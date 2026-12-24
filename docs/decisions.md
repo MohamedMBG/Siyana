@@ -51,7 +51,8 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-028 | Socle et vérifications du back-office web (#146) | proposée | 2026-12-20 |
 | ADR-029 | Correctif Spring Boot 4.1.4 pour l’avis Tomcat GHSA-hjgg-fgrg-v37h | proposée | 2026-12-22 |
 | ADR-030 | Identifiant de compte dans les réponses de session (#136) | proposée | 2026-12-23 |
-| ADR-031 | Rôles et administration des comptes (#161) | proposée | 2026-12-24 |
+| ADR-031 | Rôles et administration des comptes (#161) | acceptée | 2026-12-24 |
+| ADR-032 | Développement en solo et revue des pull requests | acceptée | 2026-12-24 |
 | ADR-034 | Comptes, mots de passe temporaires et premier administrateur (#45) | acceptée | 2026-12-24 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
@@ -499,14 +500,27 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 ### ADR-031 — Rôles et administration des comptes (#161)
 
 - Date : 2026-12-24
-- Statut : proposée
-- Décideurs : développeurs A et B, accord à donner lors de la revue de la PR de #161.
+- Statut : acceptée
+- Décideurs : Mohamed BAGHDAD (développeur A), décision du 2026-12-24 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée. La décision est mise en œuvre par [#165](https://github.com/MohamedMBG/Siyana/pull/165), [#166](https://github.com/MohamedMBG/Siyana/pull/166) et [#167](https://github.com/MohamedMBG/Siyana/pull/167).
 - Exigences concernées : SOC-02, SOC-03, NFR-SEC-01, R03, R32.
 - Contexte : la section 3 du CDC définit six fonctions cumulables, réserve la gestion des comptes, des rôles et des sites à l’administrateur, précise que le rôle administrateur technique n’accorde pas les droits métier et limite les droits aux sites autorisés.
 - Décision : la table `roles` contient six codes fixes : `ADMIN`, `MAINTENANCE_MANAGER`, `TECHNICIAN`, `OPERATOR`, `STOREKEEPER` et `MANAGEMENT`. `user_roles` les cumule. Le serveur relit les rôles en base à chaque requête protégée : un retrait s’applique aux sessions déjà ouvertes. Les opérations d’administration des comptes, des rôles, des sites et des lignes portent sur tout le déploiement, qui sert une seule PME (planning, section 8) ; un site nouveau n’a pas encore de périmètre. Un appelant sans le rôle `ADMIN` reçoit `403 ACCESS_DENIED`. `ADMIN` n’accorde aucun droit métier : les lectures et actions métier sont filtrées par les sites affectés au compte, et un objet métier hors périmètre est traité comme introuvable. La lecture de la structure des sites et des lignes (`GET /api/v1/sites`) demande au moins un rôle, `ADMIN` compris au titre de la configuration des fiches (CDC, section 3) ; elle reste limitée aux sites affectés, et un compte sans rôle reçoit `403 ACCESS_DENIED`, même s’il a un site affecté. Le dernier administrateur actif ne peut pas perdre le rôle `ADMIN` (`409 LAST_ADMINISTRATOR`).
 - Alternatives écartées : porter les rôles dans le JWT, ce qui retarderait un retrait jusqu’à l’expiration du jeton ; limiter l’administrateur à ses sites, ce qui l’empêcherait de créer un site ; une matrice de permissions configurable, non demandée par le CDC.
 - Conséquences : chaque requête protégée lit les rôles du compte. Des retraits concurrents du rôle `ADMIN` sont sérialisés par un verrou sur les lignes des administrateurs. Une affectation ne réécrit pas les rôles conservés. Une future désactivation de compte devra prendre le même verrou, car un compte désactivé ne compte pas comme administrateur. La création des comptes et du premier administrateur relève de SOC-07 (#45).
 - Condition de réexamen : plusieurs PME par déploiement, ou mesure NFR-PERF-01 montrant que la lecture des rôles dépasse l’objectif de latence.
+
+### ADR-032 — Développement en solo et revue des pull requests
+
+- Date : 2026-12-24
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2026-12-24.
+- Exigences concernées : NFR-QUAL-01, porte G2 ([#8](https://github.com/MohamedMBG/Siyana/issues/8)).
+- Contexte : les règles de contribution exigent l’approbation de chaque pull request par l’autre développeur. Le développeur B n’a enregistré aucune revue ni aucun commentaire sur GitHub. La porte G2 et les pull requests du sprint 3 restaient bloquées sans relecteur.
+- Décision : à partir du 2026-12-24, Mohamed BAGHDAD développe seul. Chaque pull request garde ses contrôles. L’auteur relit tout le diff et remplit la liste de contrôle du relecteur dans la pull request. Les tests automatisés de non-régression et les six vérifications CI requises (`conventions`, `secret-scan`, `backend`, `mobile`, `compose`, `web`) doivent réussir. Les conversations sont résolues avant une fusion par squash. Une revue outillée reste indicative et ne compte pas comme approbation. Mohamed BAGHDAD peut accepter seul une décision « proposée » dont l’accord devait être donné en revue, en indiquant la date. Aucun document ne présente une revue du développeur B qui n’a pas eu lieu.
+- Hors du champ de cette décision : l’accord de l’encadrant reste requis pour tout changement du CDC ou du périmètre, et toute exigence de l’encadrant sur les revues s’applique en plus de ces règles.
+- Alternatives écartées : bloquer les fusions jusqu’à une revue du développeur B, ce qui arrête le projet ; demander à l’encadrant de relire chaque pull request, ce qui dépasse le point hebdomadaire prévu.
+- Conséquences : le planning suppose deux développeurs (section 14.1). Le travail du développeur B (mobile, web, analyse d’anomalies) revient au développeur A. L’effet sur la capacité et le calendrier n’est pas encore évalué : il sera présenté à l’encadrant, et aucune réduction de périmètre n’est décidée ici. La règle de dette zéro et les portes qualité restent inchangées.
+- Condition de réexamen : arrivée ou retour d’un second développeur, ou demande de l’encadrant.
 
 ### ADR-034 — Comptes, mots de passe temporaires et premier administrateur (#45)
 
