@@ -29,7 +29,9 @@ paths:
         '401':
           $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
         '403':
-          description: Le compte authentifié ne détient aucun rôle.
+          description: >-
+            ACCESS_DENIED si le compte authentifié ne détient aucun rôle. PASSWORD_CHANGE_REQUIRED
+            si son mot de passe est temporaire et n’a pas encore été changé (SOC-07).
           content:
             application/problem+json:
               schema:
@@ -40,6 +42,6 @@ paths:
                     properties:
                       code:
                         type: string
-                        enum: [ACCESS_DENIED]
+                        enum: [ACCESS_DENIED, PASSWORD_CHANGE_REQUIRED]
         default:
           $ref: './auth.yml#/components/responses/Error'

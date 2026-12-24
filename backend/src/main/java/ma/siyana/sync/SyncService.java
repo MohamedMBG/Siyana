@@ -3,12 +3,11 @@ package ma.siyana.sync;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.regex.Pattern;
+import ma.siyana.JsonRequests;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -18,9 +17,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SyncService {
-    private static final Pattern OBSERVED_AT =
-            Pattern.compile(
-                    "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z");
+    // Keeps the pilot rows `w` whose OT is on one of the assigned account's sites (SOC-02). A G2
+    // row without an OT never matches.
+    private static final String SITE_SCOPE =
+            """
+            join siyana.work_orders o on o.id = w.id
+            join siyana.user_sites s on s.site_id = o.site_id and s.user_id = w.account_id
+            """;
     private final JdbcClient jdbc;
     private final Clock clock;
 
@@ -100,12 +103,17 @@ public class SyncService {
         jdbc.sql("select revision from siyana.sync_clock where singleton for update")
                 .query(Long.class)
                 .single();
+        // Locking the site assignment makes a concurrent site removal wait for this commit.
         long version =
                 jdbc.sql(
                                 """
-                                select version from siyana.sync_work_order
-                                where id = :order and account_id = :account for update
-                                """)
+                                select w.version from siyana.sync_work_order w
+                                """
+                                        + SITE_SCOPE
+                                        + """
+                                        where w.id = :order and w.account_id = :account
+                                        for update of w for key share of s
+                                        """)
                         .param("order", order)
                         .param("account", account)
                         .query(Long.class)
@@ -184,15 +192,11 @@ public class SyncService {
     private static OffsetDateTime parseObservedAt(String value) {
         // A missing date is allowed only when replaying a receipt from the old pilot.
         if (value == null) return null;
-        if (OBSERVED_AT.matcher(value).matches()) {
-            try {
-                return OffsetDateTime.parse(value);
-            } catch (DateTimeParseException invalid) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST, "INVALID_OPERATION", invalid);
-            }
+        try {
+            return JsonRequests.instant(value);
+        } catch (JsonRequests.Invalid invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION", invalid);
         }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -221,10 +225,13 @@ public class SyncService {
                                r.narrative, r.observed_at, r.received_at
                         from siyana.sync_report r
                         join siyana.sync_work_order w on w.id = r.work_order_id
-                        where r.account_id = :account and w.account_id = :account
-                          and r.revision > :cursor and r.revision <= :watermark
-                        order by r.revision limit :limit
-                        """)
+                        """
+                                + SITE_SCOPE
+                                + """
+                                where r.account_id = :account and w.account_id = :account
+                                  and r.revision > :cursor and r.revision <= :watermark
+                                order by r.revision limit :limit
+                                """)
                 .param("account", account)
                 .param("cursor", cursor)
                 .param("watermark", watermark)
@@ -280,9 +287,12 @@ public class SyncService {
     private List<WorkOrder> workOrders(UUID account) {
         return jdbc.sql(
                         """
-                        select id, version, equipment_name from siyana.sync_work_order
-                        where account_id = :account order by id limit :limit
-                        """)
+                        select w.id, w.version, w.equipment_name from siyana.sync_work_order w
+                        """
+                                + SITE_SCOPE
+                                + """
+                                where w.account_id = :account order by w.id limit :limit
+                                """)
                 .param("account", account)
                 .param("limit", SNAPSHOT_LIMIT + 1)
                 .query((row, index) ->
@@ -298,12 +308,15 @@ public class SyncService {
     public List<Equipment> equipment(UUID account) {
         return jdbc.sql(
                         """
-                        select equipment_id, min(equipment_name) as equipment_name
-                        from siyana.sync_work_order
-                        where account_id = :account
-                        group by equipment_id
-                        order by equipment_name, equipment_id
-                        """)
+                        select w.equipment_id, min(w.equipment_name) as equipment_name
+                        from siyana.sync_work_order w
+                        """
+                                + SITE_SCOPE
+                                + """
+                                where w.account_id = :account
+                                group by w.equipment_id
+                                order by equipment_name, w.equipment_id
+                                """)
                 .param("account", account)
                 .query((row, index) ->
                         new Equipment(

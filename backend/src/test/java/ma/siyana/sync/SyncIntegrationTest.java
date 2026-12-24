@@ -1,6 +1,17 @@
 package ma.siyana.sync;
 
+import static ma.siyana.assets.SiteIntegrationTest.account;
+import static ma.siyana.assets.SiteIntegrationTest.assertProblem;
+import static ma.siyana.assets.SiteIntegrationTest.assign;
+import static ma.siyana.assets.SiteIntegrationTest.equipment;
+import static ma.siyana.assets.SiteIntegrationTest.line;
+import static ma.siyana.assets.SiteIntegrationTest.run;
+import static ma.siyana.assets.SiteIntegrationTest.send;
+import static ma.siyana.assets.SiteIntegrationTest.sendDuringSiteRemoval;
+import static ma.siyana.assets.SiteIntegrationTest.site;
+import static ma.siyana.assets.SiteIntegrationTest.unassign;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
@@ -15,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import ma.siyana.SiyanaBackendApplication;
+import ma.siyana.assets.SiteIntegrationTest;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -23,6 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 
 class SyncIntegrationTest {
     @Test
@@ -53,8 +66,9 @@ class SyncIntegrationTest {
                             + "/api/v1";
             var jdbc = context.getBean(JdbcTemplate.class);
 
+            UUID site = site(jdbc, "CAS");
+            UUID equipment = equipment(jdbc, site, line(jdbc, site, "CAS-L1"));
             UUID order = UUID.randomUUID();
-            UUID equipment = UUID.randomUUID();
             UUID owner = UUID.randomUUID();
             UUID other = UUID.randomUUID();
             UUID device = UUID.randomUUID();
@@ -69,6 +83,9 @@ class SyncIntegrationTest {
                     other,
                     "other@example.invalid",
                     hash);
+            assign(jdbc, owner, site);
+            assign(jdbc, other, site);
+            workOrder(jdbc, order, site, equipment, owner);
             jdbc.update(
                     "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name, version) values (?, ?, ?, ?, 3)",
                     order,
@@ -94,9 +111,11 @@ class SyncIntegrationTest {
                                             get(http, url + "/equipment", otherToken).body(), "$"))
                     .isEmpty();
             // The later name sorts first, so the contract rule differs from insertion order.
+            UUID mainPumpOrder = UUID.randomUUID();
+            workOrder(jdbc, mainPumpOrder, site, equipment, owner);
             jdbc.update(
                     "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name, version) values (?, ?, ?, ?, 0)",
-                    UUID.randomUUID(),
+                    mainPumpOrder,
                     owner,
                     equipment,
                     "Fictional main pump");
@@ -270,6 +289,7 @@ class SyncIntegrationTest {
             assertThat((List<?>) JsonPath.read(hidden, "$.changes")).isEmpty();
             assertThat((Integer) JsonPath.read(hidden, "$.nextCursor")).isEqualTo(2);
             UUID otherOrder = UUID.randomUUID();
+            workOrder(jdbc, otherOrder, site, equipment, other);
             jdbc.update(
                     "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name) values (?, ?, ?, ?)",
                     otherOrder,
@@ -354,6 +374,27 @@ class SyncIntegrationTest {
             var command =
                     new SyncService.Operation(
                             device, operation, order, 3L, null, "Historical note");
+            // V7 keeps the G2 row without an OT, outside every site scope (SOC-02).
+            assertThatThrownBy(() -> sync.submit(owner, command))
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            refused ->
+                                    assertThat(refused.getReason())
+                                            .isEqualTo("WORK_ORDER_NOT_FOUND"));
+            assertThat(sync.bootstrap(owner).workOrders()).isEmpty();
+            assertThat(sync.changes(owner, 0, 50).changes()).isEmpty();
+            assertThat(sync.equipment(owner)).isEmpty();
+            assertThat(
+                            jdbc.sql("select count(*) from siyana.sync_report")
+                                    .query(Long.class)
+                                    .single())
+                    .isEqualTo(1L);
+
+            var template = new JdbcTemplate(dataSource);
+            UUID site = site(template, "CAS");
+            UUID machine = equipment(template, site, line(template, site, "CAS-L1"));
+            workOrder(template, order, site, machine, owner);
+            assign(template, owner, site);
             assertThat(sync.submit(owner, command)).isEqualTo(new SyncService.Ack(operation, 1, 4));
             assertThat(sync.changes(owner, 0, 50).changes())
                     .containsExactly(
@@ -362,6 +403,120 @@ class SyncIntegrationTest {
         } finally {
             admin.execute("drop database " + dbName);
         }
+    }
+
+    @Test
+    void SOC02_syncServesOnlyWorkOrdersOfTheTechniciansSites() throws Exception {
+        run((jdbc, http, api) -> {
+            UUID site = site(jdbc, "CAS");
+            UUID machine = equipment(jdbc, site, line(jdbc, site, "CAS-L1"));
+            UUID manager = account(jdbc, "manager@example.invalid", "MAINTENANCE_MANAGER");
+            UUID technician = account(jdbc, "technician@example.invalid", "TECHNICIAN");
+            assign(jdbc, technician, site);
+            String token = SiteIntegrationTest.login(http, api, "technician@example.invalid");
+            UUID order = UUID.randomUUID();
+            workOrder(jdbc, order, site, machine, manager);
+            jdbc.update(
+                    "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name) values (?, ?, ?, ?)",
+                    order,
+                    technician,
+                    machine,
+                    "Fictional press");
+            String note =
+                    """
+                    {"deviceId":"%s","operationId":"%s","workOrderId":"%s","baseVersion":0,"observedAt":"2026-12-24T09:00:00Z","narrative":"Fictional check"}
+                    """
+                            .formatted(UUID.randomUUID(), UUID.randomUUID(), order);
+            String operations = api + "sync/operations";
+            String bootstrap = api + "sync/bootstrap";
+            String changes = api + "sync/changes";
+            String equipmentList = api + "equipment";
+
+            var ack = send(http, "POST", operations, token, note);
+            assertThat(ack.statusCode()).isEqualTo(200);
+            var visible = send(http, "GET", bootstrap, token, null).body();
+            assertThat(JsonPath.<List<String>>read(visible, "$.workOrders[*].id"))
+                    .containsExactly(order.toString());
+            assertThat(JsonPath.<List<String>>read(visible, "$.changes[*].narrative"))
+                    .containsExactly("Fictional check");
+            assertThat(
+                            JsonPath.<List<Integer>>read(
+                                    send(http, "GET", changes, token, null).body(),
+                                    "$.changes[*].revision"))
+                    .containsExactly(1);
+            assertThat(
+                            JsonPath.<List<String>>read(
+                                    send(http, "GET", equipmentList, token, null).body(),
+                                    "$[*].id"))
+                    .containsExactly(machine.toString());
+
+            // Assignments are read on every request: a removed site hides its OT and notes at once.
+            unassign(jdbc, technician, site);
+            var hidden = send(http, "GET", bootstrap, token, null).body();
+            assertThat((List<?>) JsonPath.read(hidden, "$.workOrders")).isEmpty();
+            assertThat((List<?>) JsonPath.read(hidden, "$.changes")).isEmpty();
+            assertThat((Integer) JsonPath.read(hidden, "$.nextCursor")).isEqualTo(1);
+            var page = send(http, "GET", changes, token, null).body();
+            assertThat((List<?>) JsonPath.read(page, "$.changes")).isEmpty();
+            assertThat((Integer) JsonPath.read(page, "$.nextCursor")).isEqualTo(1);
+            assertThat(
+                            (List<?>)
+                                    JsonPath.read(
+                                            send(http, "GET", equipmentList, token, null).body(),
+                                            "$"))
+                    .isEmpty();
+            String fresh =
+                    note.replaceFirst(
+                            "\"operationId\":\"[^\"]+\"",
+                            "\"operationId\":\"" + UUID.randomUUID() + "\"");
+            for (String refused : List.of(note, fresh)) {
+                assertProblem(
+                        send(http, "POST", operations, token, refused),
+                        404,
+                        "WORK_ORDER_NOT_FOUND");
+            }
+            assertThat(jdbc.queryForObject("select count(*) from siyana.sync_report", Long.class))
+                    .isEqualTo(1L);
+            assertThat(jdbc.queryForObject("select revision from siyana.sync_clock", Long.class))
+                    .isEqualTo(1L);
+
+            assign(jdbc, technician, site);
+            assertThat(send(http, "GET", bootstrap, token, null).body()).isEqualTo(visible);
+            assertThat(send(http, "POST", operations, token, note).body()).isEqualTo(ack.body());
+
+            // A note that meets an uncommitted site removal waits for it, then is refused.
+            assertProblem(
+                    sendDuringSiteRemoval(
+                            jdbc,
+                            technician,
+                            site,
+                            () -> send(http, "POST", operations, token, fresh)),
+                    404,
+                    "WORK_ORDER_NOT_FOUND");
+            assertThat(jdbc.queryForObject("select count(*) from siyana.sync_report", Long.class))
+                    .isEqualTo(1L);
+            assertThat(jdbc.queryForObject("select revision from siyana.sync_clock", Long.class))
+                    .isEqualTo(1L);
+            assign(jdbc, technician, site);
+            var accepted = send(http, "POST", operations, token, fresh);
+            assertThat(accepted.statusCode()).isEqualTo(200);
+            assertThat((Integer) JsonPath.read(accepted.body(), "$.revision")).isEqualTo(2);
+        });
+    }
+
+    /** The OT that a pilot row with the same id projects for its technician. */
+    private static void workOrder(
+            JdbcTemplate jdbc, UUID order, UUID site, UUID equipment, UUID creator) {
+        jdbc.update(
+                """
+                insert into siyana.work_orders
+                    (id, site_id, equipment_id, kind, priority, due_at, created_by, created_at)
+                values (?, ?, ?, 'CORRECTIVE', 'NORMAL', now(), ?, now())
+                """,
+                order,
+                site,
+                equipment,
+                creator);
     }
 
     private static String login(HttpClient http, String url, String email, String password)

@@ -2,6 +2,7 @@ package ma.siyana.assets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
@@ -9,9 +10,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import ma.siyana.SiyanaBackendApplication;
 import org.junit.jupiter.api.Test;
@@ -22,12 +28,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-class SiteIntegrationTest {
+public class SiteIntegrationTest {
     private static final String PASSWORD = UUID.randomUUID().toString();
     private static final String PASSWORD_HASH = new BCryptPasswordEncoder().encode(PASSWORD);
 
-    interface Scenario {
+    public interface Scenario {
         void run(JdbcTemplate jdbc, HttpClient http, String api) throws Exception;
+    }
+
+    public interface Request {
+        HttpResponse<String> send() throws Exception;
     }
 
     @Test
@@ -303,7 +313,7 @@ class SiteIntegrationTest {
         });
     }
 
-    static void run(Scenario scenario) throws Exception {
+    public static void run(Scenario scenario) throws Exception {
         String base = "jdbc:postgresql://127.0.0.1:54329/";
         String database = "site_test_" + UUID.randomUUID().toString().replace("-", "");
         var server =
@@ -334,13 +344,13 @@ class SiteIntegrationTest {
         }
     }
 
-    static UUID site(JdbcTemplate jdbc, String code) {
+    public static UUID site(JdbcTemplate jdbc, String code) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO siyana.sites (id, code, name) VALUES (?, ?, ?)", id, code, code);
         return id;
     }
 
-    static UUID line(JdbcTemplate jdbc, UUID site, String code) {
+    public static UUID line(JdbcTemplate jdbc, UUID site, String code) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO siyana.production_lines (id, site_id, code, name) VALUES (?, ?, ?, ?)",
@@ -351,11 +361,71 @@ class SiteIntegrationTest {
         return id;
     }
 
+    public static void assign(JdbcTemplate jdbc, UUID account, UUID site) {
+        jdbc.update(
+                "INSERT INTO siyana.user_sites (user_id, site_id) VALUES (?, ?)", account, site);
+    }
+
+    public static void unassign(JdbcTemplate jdbc, UUID account, UUID site) {
+        jdbc.update(
+                "DELETE FROM siyana.user_sites WHERE user_id = ? AND site_id = ?", account, site);
+    }
+
+    /**
+     * Removes a site assignment in a transaction left open while the request runs on another
+     * thread, commits once the request waits on a lock, and returns its response.
+     */
+    public static HttpResponse<String> sendDuringSiteRemoval(
+            JdbcTemplate jdbc, UUID account, UUID site, Request request) throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor();
+                var connection = jdbc.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try (var delete =
+                    connection.prepareStatement(
+                            "DELETE FROM siyana.user_sites WHERE user_id = ? AND site_id = ?")) {
+                delete.setObject(1, account);
+                delete.setObject(2, site);
+                assertThat(delete.executeUpdate()).isEqualTo(1);
+            }
+            var response =
+                    CompletableFuture.supplyAsync(
+                            () -> {
+                                try {
+                                    return request.send();
+                                } catch (Exception failure) {
+                                    throw new CompletionException(failure);
+                                }
+                            },
+                            pool);
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() ->
+                            jdbc.queryForObject(
+                                            """
+                                            SELECT count(*) FROM pg_stat_activity
+                                            WHERE datname = current_database() AND wait_event_type = 'Lock'
+                                            """,
+                                            Integer.class)
+                                    > 0);
+            connection.commit();
+            return response.get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    public static UUID equipment(JdbcTemplate jdbc, UUID site, UUID line) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO siyana.equipment (id, site_id, line_id) VALUES (?, ?, ?)",
+                id,
+                site,
+                line);
+        return id;
+    }
+
     private static int count(JdbcTemplate jdbc, String table) {
         return jdbc.queryForObject("SELECT count(*) FROM siyana." + table, Integer.class);
     }
 
-    static UUID account(JdbcTemplate jdbc, String email, String... roles) {
+    public static UUID account(JdbcTemplate jdbc, String email, String... roles) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO siyana.users (id, email, password_hash) VALUES (?, ?, ?)",
@@ -368,7 +438,7 @@ class SiteIntegrationTest {
         return id;
     }
 
-    static String login(HttpClient http, String api, String email) throws Exception {
+    public static String login(HttpClient http, String api, String email) throws Exception {
         var response =
                 http.send(
                         HttpRequest.newBuilder(URI.create(api + "auth/login"))
@@ -384,7 +454,7 @@ class SiteIntegrationTest {
         return JsonPath.read(response.body(), "$.accessToken");
     }
 
-    static HttpResponse<String> send(
+    public static HttpResponse<String> send(
             HttpClient http, String method, String url, String token, String json)
             throws Exception {
         var request = HttpRequest.newBuilder(URI.create(url));
@@ -404,7 +474,7 @@ class SiteIntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
     }
 
-    static void assertProblem(HttpResponse<String> response, int status, String code) {
+    public static void assertProblem(HttpResponse<String> response, int status, String code) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(JsonPath.<String>read(response.body(), "$.code")).isEqualTo(code);
     }

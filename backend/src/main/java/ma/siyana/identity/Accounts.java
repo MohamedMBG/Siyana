@@ -1,5 +1,6 @@
 package ma.siyana.identity;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class Accounts {
     private final JdbcClient jdbc;
+    private final Passwords passwords;
     private final AuditTrail audit;
 
-    Accounts(JdbcClient jdbc, AuditTrail audit) {
+    Accounts(JdbcClient jdbc, Passwords passwords, AuditTrail audit) {
         this.jdbc = jdbc;
+        this.passwords = passwords;
         this.audit = audit;
     }
 
@@ -34,6 +38,10 @@ public class Accounts {
     }
 
     static final class UnknownSite extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    static final class EmailTaken extends RuntimeException {
         private static final long serialVersionUID = 1L;
     }
 
@@ -143,6 +151,61 @@ public class Accounts {
         audit.record(
                 actor, "ROLES_ASSIGNED", "ACCOUNT", account, Map.of("roles", assigned.roles()));
         return assigned;
+    }
+
+    /**
+     * Creates an enabled account without role or site. Its temporary password is returned once and
+     * only its hash is stored.
+     */
+    Created create(String email) {
+        String temporary = Passwords.temporary();
+        UUID id = UUID.randomUUID();
+        try {
+            jdbc.sql(
+                            """
+                            INSERT INTO siyana.users (id, email, password_hash, must_change_password)
+                            VALUES (:id, :email, :hash, true)
+                            """)
+                    .param("id", id)
+                    .param("email", email)
+                    .param("hash", passwords.hash(temporary))
+                    .update();
+        } catch (DuplicateKeyException taken) {
+            throw new EmailTaken();
+        }
+        return new Created(new Account(id, email, true, List.of(), List.of()), temporary);
+    }
+
+    /** Serialised as the account fields plus {@code temporaryPassword}. */
+    record Created(@JsonUnwrapped Account account, String temporaryPassword) {}
+
+    /**
+     * Replaces the password with a temporary one and revokes every session of the account in one
+     * statement. The hash is computed before, so BCrypt holds no lock.
+     */
+    String resetPassword(UUID account) {
+        String temporary = Passwords.temporary();
+        int reset =
+                jdbc.sql(
+                                """
+                                WITH reset AS (
+                                    UPDATE siyana.users
+                                    SET password_hash = :hash, must_change_password = true
+                                    WHERE id = :account RETURNING id
+                                ), revoked AS (
+                                    UPDATE siyana.refresh_sessions SET revoked = true
+                                    WHERE user_id IN (SELECT id FROM reset) AND NOT revoked
+                                )
+                                SELECT count(*) FROM reset
+                                """)
+                        .param("hash", passwords.hash(temporary))
+                        .param("account", account)
+                        .query(Integer.class)
+                        .single();
+        if (reset == 0) {
+            throw new NotFound();
+        }
+        return temporary;
     }
 
     @Transactional

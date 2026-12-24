@@ -10,9 +10,11 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -40,8 +42,35 @@ public class AccountController {
         return accounts.list();
     }
 
+    record Reset(String temporaryPassword) {}
+
     // Bodies are parsed after the role check, so an unauthorised caller learns nothing from body
-    // errors.
+    // errors. Temporary passwords are returned once and must not be cached.
+    @PostMapping
+    public ResponseEntity<Accounts.Created> create(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @RequestBody(required = false) String json) {
+        administrator(auth);
+        JsonNode body = JsonRequests.object(json);
+        String email = SessionService.normalizedEmail(body.path("email").stringValue(null));
+        if (body.size() != 1 || email == null) {
+            throw new JsonRequests.Invalid();
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(accounts.create(email));
+    }
+
+    @PostMapping("/{accountId}/password-reset")
+    public ResponseEntity<Reset> resetPassword(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable String accountId) {
+        administrator(auth);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new Reset(accounts.resetPassword(JsonRequests.uuid(accountId))));
+    }
+
     @PutMapping("/{accountId}/roles")
     public Accounts.Account assignRoles(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
@@ -92,6 +121,11 @@ public class AccountController {
     @ExceptionHandler(Accounts.UnknownSite.class)
     public ProblemDetail unknownSite() {
         return problem(HttpStatus.NOT_FOUND, "SITE_NOT_FOUND");
+    }
+
+    @ExceptionHandler(Accounts.EmailTaken.class)
+    public ProblemDetail emailTaken() {
+        return problem(HttpStatus.CONFLICT, "EMAIL_TAKEN");
     }
 
     @ExceptionHandler(Accounts.LastAdministrator.class)
