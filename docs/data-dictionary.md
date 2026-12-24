@@ -81,6 +81,15 @@ La migration `V2__identity_sessions.sql` crée les tables suivantes dans le sch�
 | `session_refresh_tokens` | `token_hash` est l’empreinte SHA-256 hexadécimale de chaque jeton de renouvellement émis, utilisée comme clé primaire. `session_id` UUID est une clé étrangère indexée vers `refresh_sessions.id`, avec suppression en cascade à la purge de la session ; le couple `(session_id, token_hash)` est unique. `access_hash` est l’empreinte SHA-256 hexadécimale unique du JWT émis avec ce jeton. `presented_hash`, facultatif, est l’empreinte du jeton échangé pour l’obtenir (vide pour le jeton de connexion) ; clé étrangère composite `(session_id, presented_hash)` vers cette même table. Un jeton et son JWT sont valides tant que `presented_hash` est égal au `renewed_from` de la session, ou vide si celui-ci l’est : les paires émises par des renouvellements concurrents restent toutes utilisables jusqu’à ce que l’une d’elles serve. Les empreintes précédentes permettent la déconnexion après une rotation. |
 | `login_attempts` | `bucket` est la clé primaire, soit l’empreinte SHA-256 hexadécimale de l’adresse du client, soit celle de l’adresse électronique normalisée associée à l’adresse du client (ADR-023). `attempts` est un entier strictement positif et `expires_at` est l’échéance UTC indexée de la fenêtre (`timestamptz`). |
 
+### Rôles créés par V5 (SOC-02)
+
+La migration `V5__account_roles.sql` crée les tables suivantes dans le schéma `siyana` ([ADR-031](decisions.md#adr-031--rôles-et-administration-des-comptes-161)).
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `roles` | `code` texte de 32 caractères au plus, clé primaire. La migration insère les six rôles du CDC : `ADMIN`, `MAINTENANCE_MANAGER`, `TECHNICIAN`, `OPERATOR`, `STOREKEEPER` et `MANAGEMENT`. |
+| `user_roles` | `user_id` UUID, clé étrangère vers `users.id`. `role`, clé étrangère vers `roles.code` et indexée. Le couple `(user_id, role)` est la clé primaire : un compte cumule plusieurs rôles, chacun une seule fois. |
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |

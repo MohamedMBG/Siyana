@@ -1,0 +1,129 @@
+package ma.siyana.identity;
+
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class Accounts {
+    private final JdbcClient jdbc;
+
+    Accounts(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public static final class Forbidden extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    static final class NotFound extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    static final class LastAdministrator extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    record Account(UUID id, String email, boolean enabled, List<Role> roles) {
+        Account {
+            roles = List.copyOf(roles);
+        }
+
+        @Override
+        public List<Role> roles() {
+            return List.copyOf(roles);
+        }
+    }
+
+    /** Roles are read on every request, so a change applies to sessions already open. */
+    public Set<Role> roles(UUID account) {
+        var roles = EnumSet.noneOf(Role.class);
+        jdbc.sql("SELECT role FROM siyana.user_roles WHERE user_id = :account")
+                .param("account", account)
+                .query(String.class)
+                .list()
+                .forEach(role -> roles.add(Role.valueOf(role)));
+        return roles;
+    }
+
+    public void require(UUID account, Role role) {
+        if (!roles(account).contains(role)) {
+            throw new Forbidden();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    List<Account> list() {
+        return accounts(null);
+    }
+
+    @Transactional
+    Account assignRoles(UUID account, Set<Role> roles) {
+        boolean enabled =
+                jdbc.sql("SELECT enabled FROM siyana.users WHERE id = :account FOR UPDATE")
+                        .param("account", account)
+                        .query(Boolean.class)
+                        .optional()
+                        .orElseThrow(NotFound::new);
+        if (enabled && !roles.contains(Role.ADMIN) && roles(account).contains(Role.ADMIN)) {
+            // Locking every administrator row serialises concurrent removals.
+            long others =
+                    jdbc
+                            .sql(
+                                    """
+                                    SELECT r.user_id FROM siyana.user_roles AS r
+                                    JOIN siyana.users AS u ON u.id = r.user_id
+                                    WHERE r.role = 'ADMIN' AND u.enabled
+                                    ORDER BY r.user_id FOR UPDATE OF r
+                                    """)
+                            .query(UUID.class)
+                            .list()
+                            .stream()
+                            .filter(admin -> !admin.equals(account))
+                            .count();
+            if (others == 0) {
+                throw new LastAdministrator();
+            }
+        }
+        jdbc.sql("DELETE FROM siyana.user_roles WHERE user_id = :account")
+                .param("account", account)
+                .update();
+        for (Role role : roles) {
+            jdbc.sql("INSERT INTO siyana.user_roles (user_id, role) VALUES (:account, :role)")
+                    .param("account", account)
+                    .param("role", role.name())
+                    .update();
+        }
+        return accounts(account).getFirst();
+    }
+
+    private List<Account> accounts(UUID only) {
+        return jdbc.sql(
+                        """
+                        SELECT u.id, u.email, u.enabled, string_agg(r.role, ',') AS roles
+                        FROM siyana.users AS u
+                        LEFT JOIN siyana.user_roles AS r ON r.user_id = u.id
+                        WHERE CAST(:only AS uuid) IS NULL OR u.id = :only
+                        GROUP BY u.id ORDER BY u.email
+                        """)
+                .param("only", only)
+                .query((row, index) -> {
+                    var roles = EnumSet.noneOf(Role.class);
+                    String held = row.getString("roles");
+                    if (held != null) {
+                        Arrays.stream(held.split(",")).map(Role::valueOf).forEach(roles::add);
+                    }
+                    return new Account(
+                            row.getObject("id", UUID.class),
+                            row.getString("email"),
+                            row.getBoolean("enabled"),
+                            List.copyOf(roles));
+                })
+                .list();
+    }
+}

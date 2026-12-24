@@ -1,0 +1,140 @@
+openapi: 3.0.3
+info:
+  title: Siyana, API d’administration
+  version: 0.1.0
+  description: >-
+    Opérations réservées au rôle ADMIN (CDC, section 3 ; ADR-030). Le rôle est relu à chaque
+    requête : un changement s’applique aux sessions déjà ouvertes. Données fictives uniquement.
+paths:
+  /api/v1/admin/accounts:
+    get:
+      operationId: listAccounts
+      summary: Lister les comptes et leurs rôles
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Comptes triés par adresse électronique.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/admin/accounts/{accountId}/roles:
+    put:
+      operationId: replaceAccountRoles
+      summary: Remplacer les rôles d’un compte
+      description: >-
+        Les rôles se cumulent. Une liste vide retire tous les rôles. Les doublons sont ignorés.
+        Le dernier administrateur actif ne peut pas perdre le rôle ADMIN.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Roles'
+      responses:
+        '200':
+          description: Compte avec ses nouveaux rôles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          description: Identifiant de compte, corps ou rôle invalide. Le code est INVALID_REQUEST.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './auth.yml#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Compte inconnu. Le code est ACCOUNT_NOT_FOUND.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './auth.yml#/components/schemas/Problem'
+        '409':
+          description: Le compte est le dernier administrateur actif. Le code est LAST_ADMINISTRATOR.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './auth.yml#/components/schemas/Problem'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Rejected:
+      description: Session absente, expirée ou révoquée, ou compte désactivé. Le code est SESSION_REJECTED.
+      headers:
+        WWW-Authenticate:
+          required: true
+          schema:
+            type: string
+          example: 'Bearer realm="siyana"'
+      content:
+        application/problem+json:
+          schema:
+            $ref: './auth.yml#/components/schemas/Problem'
+    Forbidden:
+      description: Le compte authentifié n’a pas le rôle ADMIN. Le code est ACCESS_DENIED.
+      content:
+        application/problem+json:
+          schema:
+            $ref: './auth.yml#/components/schemas/Problem'
+  schemas:
+    Role:
+      type: string
+      enum: [ADMIN, MAINTENANCE_MANAGER, TECHNICIAN, OPERATOR, STOREKEEPER, MANAGEMENT]
+      description: >-
+        Administrateur, responsable maintenance, technicien, opérateur, magasinier et direction
+        (CDC, section 3). ADMIN n’accorde aucun droit métier.
+    Roles:
+      type: object
+      additionalProperties: false
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+    Account:
+      type: object
+      required: [id, email, enabled, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        enabled:
+          type: boolean
+        roles:
+          type: array
+          description: Rôles détenus, dans l’ordre de l’énumération Role.
+          items:
+            $ref: '#/components/schemas/Role'
