@@ -31,9 +31,11 @@ VALUES ('23000000-0000-4000-8000-000000000005', '23000000-0000-4000-8000-0000000
         'G2-L1', 'Ligne fictive G2')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO siyana.equipment (id, site_id, line_id)
+INSERT INTO siyana.equipment
+    (id, site_id, line_id, code, name, model, serial_number, criticality, state, location)
 VALUES ('23000000-0000-4000-8000-000000000003', '23000000-0000-4000-8000-000000000004',
-        '23000000-0000-4000-8000-000000000005')
+        '23000000-0000-4000-8000-000000000005', 'G2-PMP-01', 'Pompe fictive G2',
+        'Modèle fictif', 'SN-FICTIF-G2', 'MEDIUM', 'IN_SERVICE', 'Atelier fictif G2')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO siyana.user_sites (user_id, site_id)

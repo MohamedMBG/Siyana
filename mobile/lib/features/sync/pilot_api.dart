@@ -2,12 +2,19 @@ import 'dart:convert';
 import 'dart:io';
 
 class PilotFailure implements Exception {
-  const PilotFailure(this.status, [this.accessToken]);
+  const PilotFailure(this.status, [this.accessToken, this.code]);
 
   final int status;
 
   /// Token the server rejected, so only that session is cleared.
   final String? accessToken;
+
+  /// Problem code of the response body, when it carries one.
+  final String? code;
+
+  /// The session stays valid; only a password change unlocks it (ADR-034).
+  bool get passwordChangeRequired =>
+      status == 403 && code == 'PASSWORD_CHANGE_REQUIRED';
 }
 
 class PilotApi {
@@ -65,8 +72,19 @@ class PilotApi {
     final response = await request.close().timeout(timeout);
     final json = await utf8.decoder.bind(response).join().timeout(timeout);
     if (response.statusCode != 200) {
-      throw PilotFailure(response.statusCode, token);
+      throw PilotFailure(response.statusCode, token, _problemCode(json));
     }
     return jsonDecode(json) as Map<String, dynamic>;
+  }
+
+  static String? _problemCode(String body) {
+    try {
+      final problem = jsonDecode(body);
+      return problem is Map && problem['code'] is String
+          ? problem['code'] as String
+          : null;
+    } on FormatException {
+      return null;
+    }
   }
 }

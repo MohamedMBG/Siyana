@@ -99,7 +99,7 @@ La migration `V6__sites_and_lines.sql` crée les tables suivantes dans le schém
 | `sites` | `id` UUID, clé primaire, généré par le serveur. `code` texte de 32 caractères au plus, unique. `name` texte de 160 caractères au plus. |
 | `production_lines` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `code` texte de 32 caractères au plus, unique. `name` texte de 160 caractères au plus. Le couple `(id, site_id)` est unique pour servir de cible à la clé composite de `equipment`. |
 | `user_sites` | `user_id` UUID, clé étrangère vers `users.id`. `site_id` UUID, clé étrangère vers `sites.id` et indexée. Le couple `(user_id, site_id)` est la clé primaire : un compte est affecté à plusieurs sites, chacun une seule fois. Ces affectations filtrent la lecture métier `GET /api/v1/sites` (ADR-031). |
-| `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. Les colonnes se limitent au site et à la ligne ; EQ-01 ([#47](https://github.com/MohamedMBG/Siyana/issues/47)) ajoute code, nom, modèle et les autres champs de la machine. |
+| `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. V10 ajoute les champs de la fiche machine (EQ-01), décrits ci-dessous. |
 
 ### Ordres de travail créés par V7 (INT-03, SOC-02)
 
@@ -134,7 +134,7 @@ Les actions enregistrées sont les suivantes.
 | `WORK_ORDER_PLANNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : première planification d’un OT `NEW` |
 | `WORK_ORDER_REASSIGNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : technicien ou date modifiés sur un OT `PLANNED` |
 
-La route d’administration `GET /api/v1/admin/audit-events` ne renvoie que les ressources `ACCOUNT`, `SITE` et `LINE` ; les événements des OT n’y figurent pas ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
+Comme ceux des fiches machines, les événements des OT ne sont pas servis par la lecture d’administration `GET /api/v1/admin/audit-events` ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
 
 ### Planification et états d’un OT ajoutés par V12 (INT-04, INT-05)
 
@@ -149,6 +149,30 @@ La migration `V12__work_order_assignment.sql` modifie `work_orders` ([ADR-038](d
 | `work_orders_assignee_check` | Un OT `NEW` n’a pas de technicien ; un OT `PLANNED`, `IN_PROGRESS` ou `WAITING_PART` en a un. Un OT `CANCELLED` garde celui qu’il avait. |
 
 `version` augmente de 1 à chaque planification. L’auteur et la date d’une planification sont conservés dans `audit_events`.
+
+### Fiche machine ajoutée par V10 (EQ-01)
+
+La migration `V10__equipment_records.sql` ajoute à `equipment` les colonnes suivantes ([ADR-036](decisions.md#adr-036--fiche-machine-47)). Les textes sont enregistrés sans espaces autour et ne sont jamais vides.
+
+| Colonne | Contraintes |
+|---|---|
+| `code` | Texte obligatoire de 32 caractères au plus. Code métier unique pour toute la PME sans tenir compte de la casse : l’index unique `equipment_code_key` porte sur `upper(code)`. La casse saisie est conservée. |
+| `name` | Texte obligatoire de 160 caractères au plus. |
+| `model` | Texte facultatif de 160 caractères au plus, `NULL` s’il n’est pas connu. |
+| `serial_number` | Texte facultatif de 64 caractères au plus, `NULL` s’il n’est pas connu. |
+| `criticality` | Obligatoire : `HIGH`, `MEDIUM` ou `LOW` (Haute, Moyenne, Faible). |
+| `state` | Obligatoire : `IN_SERVICE` ou `OUT_OF_SERVICE` (En service, Hors service). L’archivage relève d’EQ-05. |
+| `location` | Emplacement obligatoire en texte libre de 160 caractères au plus. |
+| `version` | Entier 64 bits positif ou nul, 0 à la création ; chaque modification l’augmente de 1. |
+
+Le site et la ligne ne changent pas après la création. Les machines présentes avant V10, celles des bases pilotes G2, reçoivent des valeurs déterministes : `code` vaut l’identifiant sans tirets en majuscules (32 chiffres hexadécimaux) ; `name` reprend le plus petit nom de la machine dans `sync_work_order`, sans espaces autour, ou à défaut le code ; `criticality` vaut `MEDIUM`, `state` `IN_SERVICE`, `location` le nom de la ligne et `version` 0. Le responsable maintenance corrige ensuite ces valeurs par la modification de la fiche.
+
+Les événements d’audit des fiches machines sont des données métier : ils ne sont pas servis par la lecture d’administration `GET /api/v1/admin/audit-events`, qui ne renvoie que les ressources `ACCOUNT`, `SITE` et `LINE`.
+
+| Action | Ressource | `details` |
+|---|---|---|
+| `EQUIPMENT_CREATED` | `EQUIPMENT` | `siteId`, `lineId`, `code`, `name`, `model`, `serialNumber`, `criticality`, `state`, `location`, `version` après la création |
+| `EQUIPMENT_UPDATED` | `EQUIPMENT` | mêmes champs après la modification |
 
 ## 3. Tables de synchronisation
 

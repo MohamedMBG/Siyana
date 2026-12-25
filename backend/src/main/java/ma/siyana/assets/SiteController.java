@@ -104,21 +104,7 @@ public class SiteController {
             throw new JsonRequests.Invalid();
         }
         return new Input(
-                text(body.path("code"), CODE_LENGTH), text(body.path("name"), NAME_LENGTH));
-    }
-
-    private static String text(JsonNode node, int maxLength) {
-        String value = node.stringValue(null);
-        if (value == null) {
-            throw new JsonRequests.Invalid();
-        }
-        value = value.strip();
-        int length = value.codePointCount(0, value.length());
-        if (length == 0
-                || length > maxLength
-                || value.codePoints().anyMatch(Character::isISOControl)) {
-            throw new JsonRequests.Invalid();
-        }
-        return value;
+                JsonRequests.text(body.path("code"), CODE_LENGTH),
+                JsonRequests.text(body.path("name"), NAME_LENGTH));
     }
 }

@@ -61,6 +61,23 @@ class ReportLocalizations {
   String get accessSuspendedDetail =>
       'Les saisies de ce compte restent isolées sur l’appareil. Leur envoi est suspendu.';
 
+  String get passwordChangeTitle => 'Mot de passe temporaire';
+  String get passwordChangeIntro =>
+      'Remplacez votre mot de passe temporaire avant de continuer. La synchronisation reprendra ensuite.';
+  String get currentPassword => 'Mot de passe actuel';
+  String get newPassword => 'Nouveau mot de passe';
+  String get confirmPassword => 'Confirmation du nouveau mot de passe';
+  String get changePassword => 'Changer le mot de passe';
+  String get passwordChangeError => 'Changement impossible';
+  String get currentPasswordRequired => 'Saisissez le mot de passe actuel.';
+  String get currentPasswordInvalid => 'Mot de passe actuel incorrect.';
+  String get passwordPolicy =>
+      'Le nouveau mot de passe doit compter de 12 à 72 caractères, au plus 72 octets en UTF-8, et différer du mot de passe actuel.';
+  String get passwordMismatch =>
+      'La confirmation ne correspond pas au nouveau mot de passe.';
+  String get passwordThrottled =>
+      'Trop de tentatives. Patientez avant de réessayer.';
+
   String get tourTab => 'Tournée';
   String get syncTab => 'Synchro';
   String get accountTab => 'Compte';

@@ -25,6 +25,9 @@ public final class JsonRequests {
 
     /** Accepts only the canonical form: {@link UUID#fromString} also accepts shortened groups. */
     public static UUID uuid(String text) {
+        if (text == null) {
+            throw new Invalid();
+        }
         try {
             UUID id = UUID.fromString(text);
             if (id.toString().equalsIgnoreCase(text)) return id;
@@ -44,6 +47,36 @@ public final class JsonRequests {
                 return OffsetDateTime.parse(text);
             } catch (DateTimeParseException invalid) {
                 throw new Invalid();
+            }
+        }
+        throw new Invalid();
+    }
+
+    /**
+     * Returns the string stripped of surrounding white space. Refuses another JSON type, an empty
+     * value, a control character and more than {@code maxLength} characters (code points).
+     */
+    public static String text(JsonNode node, int maxLength) {
+        String value = node.stringValue(null);
+        if (value == null) {
+            throw new Invalid();
+        }
+        value = value.strip();
+        int length = value.codePointCount(0, value.length());
+        if (length == 0
+                || length > maxLength
+                || value.codePoints().anyMatch(Character::isISOControl)) {
+            throw new Invalid();
+        }
+        return value;
+    }
+
+    /** Accepts only the exact name of a constant. */
+    public static <E extends Enum<E>> E choice(Class<E> type, JsonNode node) {
+        String name = node.stringValue(null);
+        if (name != null) {
+            for (E constant : type.getEnumConstants()) {
+                if (constant.name().equals(name)) return constant;
             }
         }
         throw new Invalid();
