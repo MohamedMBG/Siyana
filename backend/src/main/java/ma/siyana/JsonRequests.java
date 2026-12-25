@@ -25,6 +25,9 @@ public final class JsonRequests {
 
     /** Accepts only the canonical form: {@link UUID#fromString} also accepts shortened groups. */
     public static UUID uuid(String text) {
+        if (text == null) {
+            throw new Invalid();
+        }
         try {
             UUID id = UUID.fromString(text);
             if (id.toString().equalsIgnoreCase(text)) return id;
@@ -49,21 +52,16 @@ public final class JsonRequests {
         throw new Invalid();
     }
 
-    /** Accepts only a JSON string. */
-    public static String text(JsonNode node) {
+    /**
+     * Returns the string stripped of surrounding white space. Refuses another JSON type, an empty
+     * value, a control character and more than {@code maxLength} characters (code points).
+     */
+    public static String text(JsonNode node, int maxLength) {
         String value = node.stringValue(null);
         if (value == null) {
             throw new Invalid();
         }
-        return value;
-    }
-
-    /**
-     * Accepts a JSON string without control characters that keeps 1 to {@code maxLength} code
-     * points once stripped, and returns it stripped.
-     */
-    public static String text(JsonNode node, int maxLength) {
-        String value = text(node).strip();
+        value = value.strip();
         int length = value.codePointCount(0, value.length());
         if (length == 0
                 || length > maxLength
@@ -73,13 +71,15 @@ public final class JsonRequests {
         return value;
     }
 
-    /** Accepts only the exact name of a constant of {@code type}. */
+    /** Accepts only the exact name of a constant. */
     public static <E extends Enum<E>> E choice(Class<E> type, JsonNode node) {
-        try {
-            return Enum.valueOf(type, text(node));
-        } catch (IllegalArgumentException unknown) {
-            throw new Invalid();
+        String name = node.stringValue(null);
+        if (name != null) {
+            for (E constant : type.getEnumConstants()) {
+                if (constant.name().equals(name)) return constant;
+            }
         }
+        throw new Invalid();
     }
 
     /** Parses a JSON object and refuses duplicate keys. */

@@ -54,10 +54,10 @@ public class WorkOrderController {
         }
         return workOrders.create(
                 author,
-                JsonRequests.uuid(JsonRequests.text(body.path("equipmentId"))),
+                JsonRequests.uuid(text(body.path("equipmentId"))),
                 JsonRequests.choice(WorkOrders.Kind.class, body.path("kind")),
                 JsonRequests.choice(WorkOrders.Priority.class, body.path("priority")),
-                JsonRequests.instant(JsonRequests.text(body.path("dueAt"))));
+                JsonRequests.instant(text(body.path("dueAt"))));
     }
 
     @GetMapping("/{workOrderId}")
@@ -83,5 +83,13 @@ public class WorkOrderController {
         UUID account = sessions.authorize(auth);
         accounts.require(account, Role.MAINTENANCE_MANAGER);
         return account;
+    }
+
+    private static String text(JsonNode node) {
+        String value = node.stringValue(null);
+        if (value == null) {
+            throw new JsonRequests.Invalid();
+        }
+        return value;
     }
 }

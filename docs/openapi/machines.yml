@@ -1,0 +1,417 @@
+openapi: 3.0.3
+info:
+  title: Siyana, fiches équipements
+  version: 0.1.0
+  description: >-
+    Création, modification et lecture des fiches machines, limitées aux sites affectés au compte
+    authentifié (CDC, sections 3 et 7 B, EQ-01, EQ-02, SOC-02 ; ADR-031 et ADR-036). Les rôles et
+    les affectations sont relus à chaque requête : un changement s’applique aux sessions déjà
+    ouvertes. Une machine ou une ligne d’un site non affecté est traitée comme inexistante. La
+    liste des équipements de la synchronisation mobile (`GET /api/v1/equipment`) reste distincte.
+    Données fictives uniquement.
+paths:
+  /api/v1/machines:
+    post:
+      operationId: createMachine
+      summary: Créer la fiche d’une machine sur une ligne
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER ; le rôle ADMIN seul ne suffit pas. Le corps est lu
+        après le contrôle du rôle. Le serveur génère l’identifiant, reprend le site de la ligne et
+        fixe la version 0. L’événement EQUIPMENT_CREATED est enregistré dans la même transaction,
+        avec l’auteur tiré de la session.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MachineInput'
+      responses:
+        '201':
+          description: Fiche créée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/ManagerOnly'
+        '404':
+          description: >-
+            Ligne inconnue ou rattachée à un site non affecté au compte. La réponse est identique
+            dans les deux cas. Aucune fiche n’est créée.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [LINE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/CodeTaken'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+    get:
+      operationId: listMachines
+      summary: Lister les machines des sites affectés
+      description: >-
+        Tout compte qui détient au moins un rôle lit les machines de ses sites, triées par code
+        sans tenir compte de la casse. Un compte qui n’a que le rôle OPERATOR reçoit la lecture
+        minimale. Les filtres se cumulent : un site ou une ligne hors des sites affectés, ou une
+        ligne d’un autre site que le site demandé, donne une liste vide.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: siteId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: lineId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Machines des sites affectés au compte.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  oneOf:
+                    - $ref: '#/components/schemas/Machine'
+                    - $ref: '#/components/schemas/MachineSummary'
+        '400':
+          description: Filtre qui n’est pas un UUID canonique, signalé après le contrôle du rôle.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/AnyRole'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/machines/{machineId}:
+    get:
+      operationId: getMachine
+      summary: Lire la fiche d’une machine
+      description: >-
+        Tout compte qui détient au moins un rôle lit la fiche d’une machine de ses sites. Un
+        compte qui n’a que le rôle OPERATOR reçoit la lecture minimale.
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Fiche d’une machine d’un site affecté au compte.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Machine'
+                  - $ref: '#/components/schemas/MachineSummary'
+        '400':
+          description: Identifiant invalide, signalé après le contrôle du rôle.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/AnyRole'
+        '404':
+          $ref: '#/components/responses/MachineNotFound'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+    put:
+      operationId: updateMachine
+      summary: Modifier la fiche d’une machine
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER. Remplace tous les champs modifiables : un modèle ou
+        un numéro de série absent est effacé. Le site et la ligne ne changent pas. La version
+        envoyée doit être la version actuelle ; elle augmente de 1. L’événement
+        EQUIPMENT_UPDATED est enregistré dans la même transaction.
+      parameters:
+        - name: machineId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MachineUpdate'
+      responses:
+        '200':
+          description: Fiche modifiée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/ManagerOnly'
+        '404':
+          $ref: '#/components/responses/MachineNotFound'
+        '409':
+          description: >-
+            EQUIPMENT_CODE_TAKEN si le code est celui d’une autre machine. VERSION_CONFLICT si la
+            version envoyée n’est plus la version actuelle, renvoyée dans `currentVersion`. Rien
+            n’est modifié.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [EQUIPMENT_CODE_TAKEN, VERSION_CONFLICT]
+                      currentVersion:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: Présent avec VERSION_CONFLICT.
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+components:
+  responses:
+    InvalidRequest:
+      description: >-
+        Corps illisible, clé absente, en double ou inconnue, valeur invalide ou hors limites. Rien
+        n’est enregistré.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [INVALID_REQUEST]
+    ManagerOnly:
+      description: >-
+        ACCESS_DENIED si le compte authentifié n’a pas le rôle MAINTENANCE_MANAGER.
+        PASSWORD_CHANGE_REQUIRED si son mot de passe temporaire n’a pas été changé (SOC-07).
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [ACCESS_DENIED, PASSWORD_CHANGE_REQUIRED]
+    AnyRole:
+      description: >-
+        ACCESS_DENIED si le compte authentifié ne détient aucun rôle, même avec un site affecté.
+        PASSWORD_CHANGE_REQUIRED si son mot de passe temporaire n’a pas été changé (SOC-07).
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [ACCESS_DENIED, PASSWORD_CHANGE_REQUIRED]
+    MachineNotFound:
+      description: >-
+        Machine inconnue ou rattachée à un site non affecté au compte. La réponse est identique
+        dans les deux cas, hormis le chemin de la requête repris dans `instance`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [EQUIPMENT_NOT_FOUND]
+    CodeTaken:
+      description: Le code est déjà celui d’une machine, sans tenir compte de la casse.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [EQUIPMENT_CODE_TAKEN]
+  schemas:
+    Criticality:
+      type: string
+      enum: [HIGH, MEDIUM, LOW]
+      description: Haute, moyenne ou faible (ADR-036).
+    State:
+      type: string
+      enum: [IN_SERVICE, OUT_OF_SERVICE]
+      description: En service ou hors service (ADR-036). L’archivage relève d’EQ-05.
+    MachineFields:
+      type: object
+      description: >-
+        Les textes sont enregistrés sans les espaces qui les entourent ; ils ne doivent être ni
+        vides ni contenir de caractère de contrôle. Les longueurs comptent les caractères.
+      required: [code, name, criticality, state, location]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: Code métier, unique pour la PME sans tenir compte de la casse.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        model:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 160
+          description: Facultatif ; absent ou nul s’il n’est pas connu.
+        serialNumber:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 64
+          description: Facultatif ; absent ou nul s’il n’est pas connu.
+        criticality:
+          $ref: '#/components/schemas/Criticality'
+        state:
+          $ref: '#/components/schemas/State'
+        location:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: Emplacement en texte libre.
+    MachineInput:
+      allOf:
+        - $ref: '#/components/schemas/MachineFields'
+        - type: object
+          required: [lineId]
+          properties:
+            lineId:
+              type: string
+              format: uuid
+              description: Ligne de la machine, sous sa forme canonique ; le site en est repris.
+    MachineUpdate:
+      allOf:
+        - $ref: '#/components/schemas/MachineFields'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Version actuelle de la fiche, lue avant la modification.
+    MachineSummary:
+      type: object
+      description: Lecture minimale de l’opérateur (CDC, section 3).
+      additionalProperties: false
+      required: [id, siteId, lineId, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+        lineId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+    Machine:
+      type: object
+      required:
+        [id, siteId, lineId, code, name, model, serialNumber, criticality, state, location, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+          description: Site de la ligne, repris à la création.
+        lineId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        model:
+          type: string
+          nullable: true
+        serialNumber:
+          type: string
+          nullable: true
+        criticality:
+          $ref: '#/components/schemas/Criticality'
+        state:
+          $ref: '#/components/schemas/State'
+        location:
+          type: string
+        version:
+          type: integer
+          format: int64
+          minimum: 0

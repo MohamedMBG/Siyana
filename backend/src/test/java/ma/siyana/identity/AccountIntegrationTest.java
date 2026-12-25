@@ -334,7 +334,7 @@ class AccountIntegrationTest {
                                         .iterator()
                                         .next()
                                         .matches(
-                                                "/api/v1/(admin/.+|sites|work-orders.*|intervention-requests.*)"))
+                                                "/api/v1/(admin/.+|sites|work-orders.*|machines.*|intervention-requests.*)"))
                         .collect(
                                 Collectors.groupingBy(
                                         entry ->
@@ -354,7 +354,12 @@ class AccountIntegrationTest {
                                                 Collectors.toSet())));
         var paths = new HashMap<Object, Object>();
         for (String file :
-                List.of("admin.yml", "structure.yml", "work-orders.yml", "requests.yml")) {
+                List.of(
+                        "admin.yml",
+                        "structure.yml",
+                        "work-orders.yml",
+                        "machines.yml",
+                        "requests.yml")) {
             try (var reader = Files.newBufferedReader(Path.of("..", "docs", "openapi", file))) {
                 Map<?, ?> contract = new Yaml().load(reader);
                 paths.putAll((Map<?, ?>) contract.get("paths"));

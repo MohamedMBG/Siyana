@@ -99,7 +99,7 @@ La migration `V6__sites_and_lines.sql` crée les tables suivantes dans le schém
 | `sites` | `id` UUID, clé primaire, généré par le serveur. `code` texte de 32 caractères au plus, unique. `name` texte de 160 caractères au plus. |
 | `production_lines` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `code` texte de 32 caractères au plus, unique. `name` texte de 160 caractères au plus. Le couple `(id, site_id)` est unique pour servir de cible à la clé composite de `equipment`. |
 | `user_sites` | `user_id` UUID, clé étrangère vers `users.id`. `site_id` UUID, clé étrangère vers `sites.id` et indexée. Le couple `(user_id, site_id)` est la clé primaire : un compte est affecté à plusieurs sites, chacun une seule fois. Ces affectations filtrent la lecture métier `GET /api/v1/sites` (ADR-031). |
-| `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. Les colonnes se limitent au site et à la ligne ; EQ-01 ([#47](https://github.com/MohamedMBG/Siyana/issues/47)) ajoute code, nom, modèle et les autres champs de la machine. |
+| `equipment` | `id` UUID, clé primaire. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `line_id` UUID. La clé étrangère composite `(line_id, site_id)` vers `production_lines(id, site_id)` refuse une machine rattachée à une ligne d’un autre site. V10 ajoute les champs de la fiche machine (EQ-01), décrits ci-dessous. |
 
 ### Ordres de travail créés par V7 (INT-03, SOC-02)
 
@@ -131,9 +131,30 @@ Les actions enregistrées sont les suivantes.
 | `LINE_CREATED` | `LINE` | `code`, `name`, `siteId` |
 | `ROLES_ASSIGNED` | `ACCOUNT` | `roles`, rôles détenus après l’affectation |
 | `SITES_ASSIGNED` | `ACCOUNT` | `siteIds`, sites affectés après l’affectation, triés par identifiant |
-| `REQUEST_SUBMITTED` | `INTERVENTION_REQUEST` | `status` (`SUBMITTED`), `siteId`, `equipmentId`, `severity`, `machineStopped` ; jamais le symptôme, texte libre |
-| `REQUEST_ACCEPTED` | `INTERVENTION_REQUEST` | `status` (`ACCEPTED`), `reason`, motif de la décision |
-| `REQUEST_REJECTED` | `INTERVENTION_REQUEST` | `status` (`REJECTED`), `reason`, motif de la décision |
+
+### Fiche machine ajoutée par V10 (EQ-01)
+
+La migration `V10__equipment_records.sql` ajoute à `equipment` les colonnes suivantes ([ADR-036](decisions.md#adr-036--fiche-machine-47)). Les textes sont enregistrés sans espaces autour et ne sont jamais vides.
+
+| Colonne | Contraintes |
+|---|---|
+| `code` | Texte obligatoire de 32 caractères au plus. Code métier unique pour toute la PME sans tenir compte de la casse : l’index unique `equipment_code_key` porte sur `upper(code)`. La casse saisie est conservée. |
+| `name` | Texte obligatoire de 160 caractères au plus. |
+| `model` | Texte facultatif de 160 caractères au plus, `NULL` s’il n’est pas connu. |
+| `serial_number` | Texte facultatif de 64 caractères au plus, `NULL` s’il n’est pas connu. |
+| `criticality` | Obligatoire : `HIGH`, `MEDIUM` ou `LOW` (Haute, Moyenne, Faible). |
+| `state` | Obligatoire : `IN_SERVICE` ou `OUT_OF_SERVICE` (En service, Hors service). L’archivage relève d’EQ-05. |
+| `location` | Emplacement obligatoire en texte libre de 160 caractères au plus. |
+| `version` | Entier 64 bits positif ou nul, 0 à la création ; chaque modification l’augmente de 1. |
+
+Le site et la ligne ne changent pas après la création. Les machines présentes avant V10, celles des bases pilotes G2, reçoivent des valeurs déterministes : `code` vaut l’identifiant sans tirets en majuscules (32 chiffres hexadécimaux) ; `name` reprend le plus petit nom de la machine dans `sync_work_order`, sans espaces autour, ou à défaut le code ; `criticality` vaut `MEDIUM`, `state` `IN_SERVICE`, `location` le nom de la ligne et `version` 0. Le responsable maintenance corrige ensuite ces valeurs par la modification de la fiche.
+
+Les événements d’audit des fiches machines sont des données métier : ils ne sont pas servis par la lecture d’administration `GET /api/v1/admin/audit-events`, qui ne renvoie que les ressources `ACCOUNT`, `SITE` et `LINE`.
+
+| Action | Ressource | `details` |
+|---|---|---|
+| `EQUIPMENT_CREATED` | `EQUIPMENT` | `siteId`, `lineId`, `code`, `name`, `model`, `serialNumber`, `criticality`, `state`, `location`, `version` après la création |
+| `EQUIPMENT_UPDATED` | `EQUIPMENT` | mêmes champs après la modification |
 
 ### Demandes d’intervention créées par V11 (INT-01, INT-02)
 
@@ -142,6 +163,14 @@ La migration `V11__intervention_requests.sql` crée la table suivante dans le sc
 | Table | Colonnes et contraintes |
 |---|---|
 | `intervention_requests` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id`. `equipment_id` UUID. La clé étrangère composite `(equipment_id, site_id)` vers `equipment(id, site_id)` impose que la DI porte le site de sa machine. `symptom` texte de 1 000 caractères au plus, non vide et sans espace de début ni de fin. `severity` vaut `LOW`, `NORMAL`, `HIGH` ou `CRITICAL`. `machine_stopped` booléen obligatoire. `stopped_at` heure UTC de l’arrêt (`timestamptz`), renseignée si et seulement si `machine_stopped` est vrai. `status` vaut `SUBMITTED` par défaut, puis `ACCEPTED` ou `REJECTED`. `requested_by` UUID, clé étrangère vers `users.id`, tiré de la session. `requested_at` date UTC de soumission par le serveur. `decided_by` UUID, clé étrangère vers `users.id`, `decided_at` date UTC de la décision et `decision_reason` motif de 1 000 caractères au plus, non vide et sans espace de début ni de fin : les trois sont nuls tant que la DI est soumise et renseignés dès qu’elle est acceptée ou rejetée. `version` entier positif ou nul, 0 à la soumission, incrémenté par la décision. Les index `(site_id, status)` et `(requested_by)` servent la liste du responsable et celle de l’auteur. |
+
+Les événements d’audit des DI sont des données métier : ils ne sont pas servis par la lecture d’administration `GET /api/v1/admin/audit-events`.
+
+| Action | Ressource | `details` |
+|---|---|---|
+| `REQUEST_SUBMITTED` | `INTERVENTION_REQUEST` | `status` (`SUBMITTED`), `siteId`, `equipmentId`, `severity`, `machineStopped` ; jamais le symptôme, texte libre |
+| `REQUEST_ACCEPTED` | `INTERVENTION_REQUEST` | `status` (`ACCEPTED`), `reason`, motif de la décision |
+| `REQUEST_REJECTED` | `INTERVENTION_REQUEST` | `status` (`REJECTED`), `reason`, motif de la décision |
 
 ## 3. Tables de synchronisation
 

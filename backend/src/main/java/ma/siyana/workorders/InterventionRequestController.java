@@ -70,7 +70,7 @@ public class InterventionRequestController {
         JsonNode stoppedAt = body.path("stoppedAt");
         OffsetDateTime stopped;
         if (body.path("machineStopped").booleanValue()) {
-            stopped = JsonRequests.instant(JsonRequests.text(stoppedAt));
+            stopped = JsonRequests.instant(stoppedAt.stringValue(null));
         } else if (stoppedAt.isNull()) {
             stopped = null;
         } else {
@@ -78,7 +78,7 @@ public class InterventionRequestController {
         }
         return requests.submit(
                 requester,
-                JsonRequests.uuid(JsonRequests.text(body.path("equipmentId"))),
+                JsonRequests.uuid(body.path("equipmentId").stringValue(null)),
                 JsonRequests.text(body.path("symptom"), TEXT_LENGTH),
                 JsonRequests.choice(InterventionRequests.Severity.class, body.path("severity")),
                 stopped);

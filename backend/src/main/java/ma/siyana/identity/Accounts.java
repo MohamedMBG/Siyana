@@ -98,10 +98,13 @@ public class Accounts {
         return roles;
     }
 
-    public void requireAnyRole(UUID account) {
-        if (roles(account).isEmpty()) {
+    /** Returns the roles read for this check, so a caller can branch on them without a reread. */
+    public Set<Role> requireAnyRole(UUID account) {
+        Set<Role> roles = roles(account);
+        if (roles.isEmpty()) {
             throw new Forbidden();
         }
+        return roles;
     }
 
     @Transactional(readOnly = true)
