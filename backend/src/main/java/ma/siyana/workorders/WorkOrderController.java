@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Creation and reading of OT by the maintenance manager, within the caller's sites. */
+/** Creation, reading and planning of OT by the maintenance manager, within the caller's sites. */
 @RestController
 @RequestMapping("/api/v1/work-orders")
 public class WorkOrderController {
@@ -68,6 +69,38 @@ public class WorkOrderController {
         return workOrders.find(reader, JsonRequests.uuid(workOrderId));
     }
 
+    @PutMapping("/{workOrderId}/assignment")
+    public WorkOrders.WorkOrder assign(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable String workOrderId,
+            @RequestBody(required = false) String json) {
+        UUID manager = manager(auth);
+        UUID id = JsonRequests.uuid(workOrderId);
+        JsonNode body = JsonRequests.object(json);
+        if (body.size() != 3) {
+            throw new JsonRequests.Invalid();
+        }
+        return workOrders.assign(
+                manager,
+                id,
+                JsonRequests.uuid(text(body.path("technicianId"))),
+                JsonRequests.instant(text(body.path("plannedAt"))),
+                version(body.path("version")));
+    }
+
+    @ExceptionHandler(WorkOrders.StaleVersion.class)
+    public ProblemDetail staleVersion(WorkOrders.StaleVersion stale) {
+        var problem = ProblemResponses.problem(messages, HttpStatus.CONFLICT, "VERSION_CONFLICT");
+        problem.setProperty("currentStatus", stale.status);
+        problem.setProperty("currentVersion", stale.version);
+        return problem;
+    }
+
+    @ExceptionHandler(WorkOrders.TechnicianNotFound.class)
+    public ProblemDetail technicianNotFound() {
+        return ProblemResponses.problem(messages, HttpStatus.NOT_FOUND, "TECHNICIAN_NOT_FOUND");
+    }
+
     @ExceptionHandler(WorkOrders.NotFound.class)
     public ProblemDetail notFound() {
         return ProblemResponses.problem(messages, HttpStatus.NOT_FOUND, "WORK_ORDER_NOT_FOUND");
@@ -91,6 +124,13 @@ public class WorkOrderController {
             throw new JsonRequests.Invalid();
         }
         return value;
+    }
+
+    private static long version(JsonNode node) {
+        if (!node.isIntegralNumber() || !node.canConvertToLong() || node.longValue() < 0) {
+            throw new JsonRequests.Invalid();
+        }
+        return node.longValue();
     }
 
     private static <E extends Enum<E>> E choice(Class<E> type, JsonNode node) {

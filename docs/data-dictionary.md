@@ -131,6 +131,24 @@ Les actions enregistrées sont les suivantes.
 | `LINE_CREATED` | `LINE` | `code`, `name`, `siteId` |
 | `ROLES_ASSIGNED` | `ACCOUNT` | `roles`, rôles détenus après l’affectation |
 | `SITES_ASSIGNED` | `ACCOUNT` | `siteIds`, sites affectés après l’affectation, triés par identifiant |
+| `WORK_ORDER_PLANNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : première planification d’un OT `NEW` |
+| `WORK_ORDER_REASSIGNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : technicien ou date modifiés sur un OT `PLANNED` |
+
+La route d’administration `GET /api/v1/admin/audit-events` ne renvoie que les ressources `ACCOUNT`, `SITE` et `LINE` ; les événements des OT n’y figurent pas ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
+
+### Planification et états d’un OT ajoutés par V12 (INT-04, INT-05)
+
+La migration `V12__work_order_assignment.sql` modifie `work_orders` ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
+
+| Colonne ou contrainte | Règle |
+|---|---|
+| `status` | `NEW`, `PLANNED`, `IN_PROGRESS`, `WAITING_PART` ou `CANCELLED`. La planification produit `PLANNED` ; les transitions vers les trois autres états arrivent avec INT-05, et les états terminé et clôturé seront ajoutés avec INT-06 et INT-07. |
+| `assignee_id` | UUID facultatif, clé étrangère vers `users.id` : le technicien affecté, un seul par OT. |
+| `planned_at` | Date prévue facultative, en UTC (`timestamptz`). |
+| `work_orders_planning_check` | `assignee_id` et `planned_at` sont tous deux renseignés ou tous deux vides : un OT est planifié lorsque l’affectation et la date sont définies (CDC, section 8). |
+| `work_orders_assignee_check` | Un OT `NEW` n’a pas de technicien ; un OT `PLANNED`, `IN_PROGRESS` ou `WAITING_PART` en a un. Un OT `CANCELLED` garde celui qu’il avait. |
+
+`version` augmente de 1 à chaque planification. L’auteur et la date d’une planification sont conservés dans `audit_events`.
 
 ## 3. Tables de synchronisation
 
@@ -156,6 +174,12 @@ notes et leurs reçus les référencent, mais elles n’apparaissent dans aucune
 lecture ni commande de synchronisation. Celles-ci exigent que le site de
 l’OT soit affecté au compte (SOC-02, ADR-033). La colonne `version` de
 `sync_work_order` reste celle des accusés de synchronisation.
+
+Depuis INT-04, la planification d’un OT écrit sa ligne `sync_work_order` dans
+la même transaction : `account_id` désigne le technicien affecté et
+`equipment_id` la machine de l’OT. Une réaffectation ne change que ces deux
+colonnes ; `version` et un nom existant restent inchangés. Une nouvelle ligne
+porte un nom d’équipement vide, faute de nom sur la fiche machine ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
 
 | SQLite | Fonction |
 |---|---|

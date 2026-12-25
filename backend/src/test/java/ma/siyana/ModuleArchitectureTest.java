@@ -20,7 +20,8 @@ class ModuleArchitectureTest {
                     "ma.siyana.identity.AuditTrail",
                     "ma.siyana.identity.Role",
                     "ma.siyana.identity.SessionService",
-                    "ma.siyana.identity.SessionService$Rejected");
+                    "ma.siyana.identity.SessionService$Rejected",
+                    "ma.siyana.sync.WorkOrderProjection");
 
     @Test
     void NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes() {

@@ -289,7 +289,9 @@ paths:
       operationId: listAuditEvents
       summary: Lire la trace d’audit de l’administration
       description: >-
-        Événements les plus récents en premier (SOC-05, ADR-035). Les paramètres ne sont
+        Événements d’administration (comptes, sites et lignes), les plus récents en premier
+        (SOC-05, ADR-035). Les événements métier, comme la planification d’un OT, n’y figurent
+        pas (ADR-038). Les paramètres ne sont
         contrôlés qu’après le rôle ADMIN. Pour lire la page suivante, reprendre `nextBefore` dans
         `before`.
       security:

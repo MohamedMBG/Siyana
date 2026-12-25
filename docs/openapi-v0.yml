@@ -34,6 +34,8 @@ paths:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders"
   /api/v1/work-orders/{workOrderId}:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}"
+  /api/v1/work-orders/{workOrderId}/assignment:
+    "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1assignment"
   /api/v1/sync/bootstrap:
     get:
       operationId: "getSyncBootstrap"
@@ -42,7 +44,7 @@ paths:
       summary: "Charger les ordres de travail autorisés"
       responses:
         "200":
-          description: "Compte, ordres assignés sur les sites affectés au compte, changements et curseur relevés dans le même snapshot."
+          description: "Compte, ordres assignés sur les sites affectés au compte, changements et curseur relevés dans le même snapshot. Une planification ou une réaffectation (INT-04, ADR-038) s’y reflète dès le chargement suivant."
           content:
             application/json:
               schema:
@@ -263,6 +265,7 @@ components:
           minimum: 0
         equipmentName:
           type: "string"
+          description: "Nom copié sur l’OT du pilote. Vide pour un OT planifié par INT-04, tant que la fiche machine ne porte pas de nom (EQ-01, ADR-038)."
     Bootstrap:
       type: "object"
       required:
@@ -426,4 +429,4 @@ components:
           format: "uuid"
         name:
           type: "string"
-          description: "Nom copié sur les OT du pilote. Si ces OT portent plusieurs noms pour un même id, le premier dans l’ordre alphabétique est renvoyé. La fiche machine EQ-01 fournira le nom de référence."
+          description: "Nom copié sur les OT du pilote. Si ces OT portent plusieurs noms pour un même id, le premier dans l’ordre alphabétique est renvoyé. Un OT planifié par INT-04 apporte un nom vide (ADR-038). La fiche machine EQ-01 fournira le nom de référence."

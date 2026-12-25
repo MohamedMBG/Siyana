@@ -6,18 +6,26 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.UUID;
+import ma.siyana.identity.AuditTrail;
+import ma.siyana.sync.WorkOrderProjection;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class WorkOrders {
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final AuditTrail audit;
+    private final WorkOrderProjection projection;
 
-    WorkOrders(JdbcClient jdbc, Clock clock) {
+    WorkOrders(JdbcClient jdbc, Clock clock, AuditTrail audit, WorkOrderProjection projection) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.audit = audit;
+        this.projection = projection;
     }
 
     static final class NotFound extends RuntimeException {
@@ -26,6 +34,22 @@ class WorkOrders {
 
     static final class EquipmentNotFound extends RuntimeException {
         private static final long serialVersionUID = 1L;
+    }
+
+    static final class TechnicianNotFound extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** A command decided on another version than the current one, which the answer reports. */
+    static final class StaleVersion extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        final Status status;
+        final long version;
+
+        StaleVersion(WorkOrder current) {
+            this.status = current.status();
+            this.version = current.version();
+        }
     }
 
     enum Kind {
@@ -41,6 +65,15 @@ class WorkOrders {
         CRITICAL
     }
 
+    /** States of CDC section 8 that V12 allows (ADR-038). */
+    enum Status {
+        NEW,
+        PLANNED,
+        IN_PROGRESS,
+        WAITING_PART,
+        CANCELLED
+    }
+
     record WorkOrder(
             UUID id,
             UUID siteId,
@@ -48,7 +81,9 @@ class WorkOrders {
             Kind kind,
             Priority priority,
             OffsetDateTime dueAt,
-            String status,
+            Status status,
+            UUID assigneeId,
+            OffsetDateTime plannedAt,
             long version,
             UUID createdBy,
             OffsetDateTime createdAt) {}
@@ -102,6 +137,80 @@ class WorkOrders {
                 .orElseThrow(NotFound::new);
     }
 
+    /**
+     * Plans a new OT, or changes the technician or the date of a planned one (INT-04). The
+     * technician must be an active account holding TECHNICIAN on the OT's site; any other account
+     * is answered like an unknown one. The sync projection moves in the same transaction, so the
+     * technician receives the OT at the next synchronisation and a former one no longer does.
+     */
+    @Transactional
+    WorkOrder assign(
+            UUID manager, UUID id, UUID technician, OffsetDateTime plannedAt, long version) {
+        WorkOrder current = lock(id, manager);
+        // No last-write-wins (CDC section 9.7): the command names the version it was decided on.
+        if (current.version() != version) {
+            throw new StaleVersion(current);
+        }
+        // Locks keep a concurrent role or site removal from committing under the new assignment.
+        jdbc.sql(
+                        """
+                        SELECT u.id FROM siyana.users AS u
+                        JOIN siyana.user_roles AS r ON r.user_id = u.id AND r.role = 'TECHNICIAN'
+                        JOIN siyana.user_sites AS s ON s.user_id = u.id AND s.site_id = :site
+                        WHERE u.id = :technician AND u.enabled
+                        FOR KEY SHARE OF r, s
+                        """)
+                .param("site", current.siteId())
+                .param("technician", technician)
+                .query(UUID.class)
+                .optional()
+                .orElseThrow(TechnicianNotFound::new);
+        WorkOrder planned =
+                jdbc.sql(
+                                """
+                                UPDATE siyana.work_orders
+                                SET status = 'PLANNED', assignee_id = :technician,
+                                    planned_at = :planned, version = version + 1
+                                WHERE id = :id RETURNING *
+                                """)
+                        .param("technician", technician)
+                        .param("planned", plannedAt)
+                        .param("id", id)
+                        .query(WorkOrders::row)
+                        .single();
+        projection.assign(id, technician, planned.equipmentId());
+        audit.record(
+                manager,
+                current.status() == Status.NEW ? "WORK_ORDER_PLANNED" : "WORK_ORDER_REASSIGNED",
+                "WORK_ORDER",
+                id,
+                Map.of(
+                        "status", planned.status(),
+                        "technicianId", technician,
+                        "plannedAt", planned.plannedAt()));
+        return planned;
+    }
+
+    /**
+     * Locks the OT within the actor's sites. A concurrent command waits for this transaction and
+     * then sees the new version, so two commands on the same version cannot both succeed; a
+     * concurrent site removal waits as well.
+     */
+    private WorkOrder lock(UUID id, UUID actor) {
+        return jdbc.sql(
+                        """
+                        SELECT o.* FROM siyana.work_orders AS o
+                        JOIN siyana.user_sites AS s ON s.site_id = o.site_id AND s.user_id = :actor
+                        WHERE o.id = :id
+                        FOR NO KEY UPDATE OF o FOR KEY SHARE OF s
+                        """)
+                .param("id", id)
+                .param("actor", actor)
+                .query(WorkOrders::row)
+                .optional()
+                .orElseThrow(NotFound::new);
+    }
+
     private static WorkOrder row(ResultSet row, int index) throws SQLException {
         return new WorkOrder(
                 row.getObject("id", UUID.class),
@@ -110,7 +219,9 @@ class WorkOrders {
                 Kind.valueOf(row.getString("kind")),
                 Priority.valueOf(row.getString("priority")),
                 row.getObject("due_at", OffsetDateTime.class),
-                row.getString("status"),
+                Status.valueOf(row.getString("status")),
+                row.getObject("assignee_id", UUID.class),
+                row.getObject("planned_at", OffsetDateTime.class),
                 row.getLong("version"),
                 row.getObject("created_by", UUID.class),
                 row.getObject("created_at", OffsetDateTime.class));
