@@ -284,6 +284,7 @@ public class SyncService {
 
     public record WorkOrder(UUID id, long version, String equipmentName) {}
 
+    // A cancelled OT leaves the technician's list; its notes stay in the journal (ADR-038).
     private List<WorkOrder> workOrders(UUID account) {
         return jdbc.sql(
                         """
@@ -291,7 +292,8 @@ public class SyncService {
                         """
                                 + SITE_SCOPE
                                 + """
-                                where w.account_id = :account order by w.id limit :limit
+                                where w.account_id = :account and o.status <> 'CANCELLED'
+                                order by w.id limit :limit
                                 """)
                 .param("account", account)
                 .param("limit", SNAPSHOT_LIMIT + 1)
@@ -313,7 +315,7 @@ public class SyncService {
                         """
                                 + SITE_SCOPE
                                 + """
-                                where w.account_id = :account
+                                where w.account_id = :account and o.status <> 'CANCELLED'
                                 group by w.equipment_id
                                 order by equipment_name, w.equipment_id
                                 """)

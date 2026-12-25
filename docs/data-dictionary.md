@@ -133,6 +133,8 @@ Les actions enregistrées sont les suivantes.
 | `SITES_ASSIGNED` | `ACCOUNT` | `siteIds`, sites affectés après l’affectation, triés par identifiant |
 | `WORK_ORDER_PLANNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : première planification d’un OT `NEW` |
 | `WORK_ORDER_REASSIGNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : technicien ou date modifiés sur un OT `PLANNED` |
+| `WORK_ORDER_STARTED`, `WORK_ORDER_WAITING_PART`, `WORK_ORDER_RESUMED` | `WORK_ORDER` | `status`, état obtenu |
+| `WORK_ORDER_CANCELLED`, `WORK_ORDER_INTERRUPTED` | `WORK_ORDER` | `status`, `reason` : motif du responsable |
 
 Comme ceux des fiches machines, les événements des OT ne sont pas servis par la lecture d’administration `GET /api/v1/admin/audit-events` ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
 
@@ -142,13 +144,13 @@ La migration `V12__work_order_assignment.sql` modifie `work_orders` ([ADR-038](d
 
 | Colonne ou contrainte | Règle |
 |---|---|
-| `status` | `NEW`, `PLANNED`, `IN_PROGRESS`, `WAITING_PART` ou `CANCELLED`. La planification produit `PLANNED` ; les transitions vers les trois autres états arrivent avec INT-05, et les états terminé et clôturé seront ajoutés avec INT-06 et INT-07. |
+| `status` | `NEW`, `PLANNED`, `IN_PROGRESS`, `WAITING_PART` ou `CANCELLED`. La planification produit `PLANNED` ; le démarrage, l’attente de pièce, la reprise, l’annulation et l’interruption (INT-05) produisent les trois autres états. Les états terminé et clôturé seront ajoutés avec INT-06 et INT-07. |
 | `assignee_id` | UUID facultatif, clé étrangère vers `users.id` : le technicien affecté, un seul par OT. |
 | `planned_at` | Date prévue facultative, en UTC (`timestamptz`). |
 | `work_orders_planning_check` | `assignee_id` et `planned_at` sont tous deux renseignés ou tous deux vides : un OT est planifié lorsque l’affectation et la date sont définies (CDC, section 8). |
 | `work_orders_assignee_check` | Un OT `NEW` n’a pas de technicien ; un OT `PLANNED`, `IN_PROGRESS` ou `WAITING_PART` en a un. Un OT `CANCELLED` garde celui qu’il avait. |
 
-`version` augmente de 1 à chaque planification. L’auteur et la date d’une planification sont conservés dans `audit_events`.
+`version` augmente de 1 à chaque planification et à chaque transition. L’auteur et la date de chaque changement, et le motif d’une annulation ou d’une interruption, sont conservés dans `audit_events`.
 
 ### Fiche machine ajoutée par V10 (EQ-01)
 
