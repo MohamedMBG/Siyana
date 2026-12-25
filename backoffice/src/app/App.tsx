@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  AccountChanged, ApiError, closeSession, listEquipment, login, refresh, unauthorized,
-  type Equipment, type Session,
+  AccountChanged, ApiError, changePassword, closeSession, listEquipment, login, passwordChangeRequired,
+  refresh, unauthorized, type Equipment, type Session,
 } from '../shared/api';
 import { fr } from './fr';
 
@@ -13,6 +13,24 @@ export function failureMessage(failure: unknown) {
   if (failure instanceof ApiError && failure.status === 429) return fr.throttled;
   if (failure instanceof ApiError && failure.status === 400) return fr.invalidInput;
   return connectionError();
+}
+
+// Mirrors the server policy of ADR-034 so that most mistakes do not spend a throttled attempt.
+export function passwordProblem(currentPassword: string, newPassword: string, confirmation: string) {
+  if (newPassword.trim().length === 0 || newPassword.length < 12 ||
+    new TextEncoder().encode(newPassword).length > 72) return fr.passwordLength;
+  if (newPassword === currentPassword) return fr.passwordUnchanged;
+  if (newPassword !== confirmation) return fr.passwordMismatch;
+  return '';
+}
+
+// Besides PASSWORD_POLICY, the form can only cause a 400 with a current password that cannot match:
+// CURRENT_PASSWORD_INVALID, or INVALID_REQUEST when it is blank or longer than 72 bytes.
+export function passwordFailureMessage(failure: unknown) {
+  if (failure instanceof ApiError && failure.status === 400) {
+    return failure.code === 'PASSWORD_POLICY' ? fr.passwordPolicy : fr.currentPasswordInvalid;
+  }
+  return failureMessage(failure);
 }
 
 export function App() {
@@ -31,13 +49,25 @@ export function App() {
     setItems(await listEquipment(current, setSession));
   }
 
-  function showFailure(failure: unknown) {
+  function requirePasswordChange() {
+    setSession((current) => current && { ...current, passwordChangeRequired: true });
+    setItems(undefined);
+  }
+
+  async function enter(current: Session) {
+    setSession(current);
+    if (!current.passwordChangeRequired) await showEquipment(current);
+  }
+
+  function showFailure(failure: unknown, message = failureMessage) {
     if (failure instanceof AccountChanged) {
       endSession(fr.accountChanged);
     } else if (unauthorized(failure)) {
       endSession(fr.rejected);
+    } else if (passwordChangeRequired(failure)) {
+      requirePasswordChange();
     } else {
-      setError(failureMessage(failure));
+      setError(message(failure));
     }
   }
 
@@ -48,6 +78,7 @@ export function App() {
         const current = await refresh();
         if (!active) return;
         setSession(current);
+        if (current.passwordChangeRequired) return;
         const items = await listEquipment(current, (renewed) => {
           if (active) setSession(renewed);
         });
@@ -57,6 +88,8 @@ export function App() {
         if (unauthorized(failure) || failure instanceof AccountChanged) {
           setSession(undefined);
           setItems(undefined);
+        } else if (passwordChangeRequired(failure)) {
+          requirePasswordChange();
         } else {
           setError(connectionError());
         }
@@ -77,11 +110,36 @@ export function App() {
     try {
       const current = await login(String(data.get('email')), String(data.get('password')));
       form.reset();
-      setSession(current);
-      await showEquipment(current);
+      await enter(current);
     } catch (failure) {
       showFailure(failure);
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitPasswordChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const currentPassword = String(data.get('currentPassword'));
+    const newPassword = String(data.get('newPassword'));
+    const problem = passwordProblem(currentPassword, newPassword, String(data.get('confirmation')));
+    setError(problem);
+    if (problem) return;
+    setBusy(true);
+    let current = session;
+    try {
+      await changePassword(current, (renewed) => {
+        current = renewed;
+        setSession(renewed);
+      }, { currentPassword, newPassword });
+      await enter({ ...current, passwordChangeRequired: false });
+    } catch (failure) {
+      showFailure(failure, passwordFailureMessage);
+    } finally {
+      form.reset();
       setBusy(false);
     }
   }
@@ -121,7 +179,23 @@ export function App() {
         <h1>{fr.heading}</h1>
         {error && <p role="alert">{error}</p>}
         {busy && <p role="status">{fr.loading}</p>}
-        {session ? (
+        {session?.passwordChangeRequired ? (
+          <section aria-labelledby="password-title">
+            <h2 id="password-title">{fr.passwordChange}</h2>
+            <p>{fr.passwordChangeRequired}</p>
+            <form onSubmit={submitPasswordChange}>
+              <label>{fr.currentPassword} <input name="currentPassword" type="password" autoComplete="current-password" required /></label>
+              <label>
+                {fr.newPassword}{' '}
+                <input name="newPassword" type="password" autoComplete="new-password" aria-describedby="password-rule" required />
+              </label>
+              <p id="password-rule">{fr.passwordRule}</p>
+              <label>{fr.confirmPassword} <input name="confirmation" type="password" autoComplete="new-password" required /></label>
+              <button type="submit" disabled={busy}>{fr.passwordChange}</button>
+            </form>
+            <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
+          </section>
+        ) : session ? (
           <section aria-labelledby="equipment-title">
             <h2 id="equipment-title">{fr.equipment}</h2>
             <button disabled={busy} onClick={refreshList}>{fr.refresh}</button>{' '}

@@ -10,7 +10,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 class WebOpenApi {
     private static final List<String> OPERATIONS =
-            List.of("login", "refreshSession", "logout", "listEquipment");
+            List.of("login", "refreshSession", "logout", "changePassword", "listEquipment");
 
     private record Operation(String path, String method, String status, Map<?, ?> contract) {}
 
@@ -84,6 +84,10 @@ class WebOpenApi {
             throw new IllegalArgumentException("Expected the same token schema for login and refresh");
         }
         appendType(generated, "Tokens", loginTokens);
+        appendType(
+                generated,
+                "PasswordChange",
+                jsonSchema(auth, map(operations.get("changePassword").contract().get("requestBody"))));
         var equipment = responseSchema(api, operations.get("listEquipment"));
         if (!"array".equals(equipment.get("type"))) {
             throw new IllegalArgumentException("Expected an equipment array");
@@ -113,16 +117,18 @@ class WebOpenApi {
         return value;
     }
 
-    // shortcut: emit the pilot's required string fields, use a full generator for richer schemas.
+    // shortcut: emit the pilot's string and boolean fields, use a full generator for richer schemas.
     private static void appendType(StringBuilder output, String name, Map<?, ?> schema) {
         var required = list(schema.get("required"));
         output.append("\nexport type %s = {\n".formatted(name));
         for (var property : map(schema.get("properties")).entrySet()) {
-            if (!"string".equals(map(property.getValue()).get("type"))) {
-                throw new IllegalArgumentException("Expected a string field in " + name + ": " + property.getKey());
+            var type = map(property.getValue()).get("type");
+            if (!"string".equals(type) && !"boolean".equals(type)) {
+                throw new IllegalArgumentException(
+                        "Expected a string or boolean field in " + name + ": " + property.getKey());
             }
             var optional = required.contains(property.getKey()) ? "" : "?";
-            output.append("  %s%s: string;\n".formatted(property.getKey(), optional));
+            output.append("  %s%s: %s;\n".formatted(property.getKey(), optional, type));
         }
         output.append("};\n");
     }
