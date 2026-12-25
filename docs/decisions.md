@@ -60,7 +60,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-037 | Saisie, suivi et décision d’une DI (#50, #51) | acceptée | 2026-12-25 |
 | ADR-038 | Planification, affectation et transitions d’un OT (#53, #54) | acceptée | 2026-12-25 |
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
-| ADR-041 | OT créé depuis une DI acceptée (#52, #51) | proposée | 2026-12-25 |
+| ADR-041 | OT créé depuis une DI acceptée (#52, #51) | acceptée | 2026-12-25 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -662,8 +662,8 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 ### ADR-041 — OT créé depuis une DI acceptée (#52, #51)
 
 - Date : 2026-12-25
-- Statut : proposée
-- Décideur : Mohamed BAGHDAD (développeur A), décision à confirmer selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Les points 3 et 4 restent ouverts jusqu’à cette confirmation ; les autres appliquent le CDC, ADR-033, ADR-035 et ADR-037.
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2026-12-25 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests) (points 3 et 4). Les autres points appliquent le CDC, ADR-033, ADR-035 et ADR-037.
 - Exigences concernées : INT-03, INT-02, SOC-02, NFR-SEC-01, R01, R02.
 - Contexte : la section 8 du CDC prévoit qu’« une DI acceptée peut être liée à un ou plusieurs OT pour une panne complexe ». INT-03 demande un OT correctif ou préventif et précise qu’un OT préventif peut exister sans DI. R01 attend qu’aucun OT ne soit créé automatiquement à l’acceptation, R02 qu’une DI acceptée donne un OT créé puis affecté. La maquette W3, non validée, affiche l’origine de l’OT (« Origine : DI-0088 »). [ADR-033](#adr-033--priorité-modèle-de-lot-et-périmètre-de-site-de-la-synchronisation-52-164) a créé `work_orders` sans colonne de DI, et [ADR-037](#adr-037--saisie-suivi-et-décision-dune-di-50-51) a laissé ce lien à une migration ultérieure.
 - Décision :
