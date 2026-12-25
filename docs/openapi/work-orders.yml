@@ -3,11 +3,13 @@ info:
   title: Siyana, ordres de travail
   version: 0.1.0
   description: >-
-    Création et lecture d’un OT par le responsable maintenance, limitées aux sites affectés au
-    compte authentifié (CDC, sections 3 et 7 C, INT-03, SOC-02 ; ADR-031 et ADR-033). Les rôles et
-    les affectations sont relus à chaque requête : un changement s’applique aux sessions déjà
-    ouvertes. Le technicien reçoit ses OT affectés par la synchronisation mobile. Données fictives
-    uniquement.
+    Création, lecture et planification d’un OT par le responsable maintenance, limitées aux sites
+    affectés au compte authentifié (CDC, sections 3, 7 C et 8, INT-03, INT-04, SOC-02 ; ADR-031,
+    ADR-033 et ADR-038). Les rôles et les affectations sont relus à chaque requête : un changement
+    s’applique aux sessions déjà ouvertes. Le technicien reçoit ses OT affectés par la
+    synchronisation mobile. Une planification porte la version de l’OT sur laquelle elle a été
+    décidée et écrit un événement d’audit avec l’auteur de la session et la date du serveur
+    (SOC-05). Données fictives uniquement.
 paths:
   /api/v1/work-orders:
     post:
@@ -77,12 +79,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - name: workOrderId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/WorkOrderId'
       responses:
         '200':
           description: OT d’un site affecté au compte.
@@ -124,8 +121,110 @@ paths:
                         enum: [WORK_ORDER_NOT_FOUND]
         default:
           $ref: './auth.yml#/components/responses/Error'
+  /api/v1/work-orders/{workOrderId}/assignment:
+    put:
+      operationId: assignWorkOrder
+      summary: Planifier un OT ou modifier sa planification
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER ; le corps est lu après le contrôle du rôle. Fixe le
+        technicien et la date prévue d’un OT `NEW`, qui passe à `PLANNED`, ou les modifie tant que
+        l’OT est `PLANNED`. Le technicien doit être un compte actif qui détient le rôle TECHNICIAN
+        et le site de l’OT. Dans la même transaction, l’OT entre dans le chargement initial de
+        synchronisation de ce technicien et sort de celui de l’ancien. Événement
+        `WORK_ORDER_PLANNED` ou `WORK_ORDER_REASSIGNED`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkOrderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/Changed'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >-
+            `WORK_ORDER_NOT_FOUND` : OT inconnu ou d’un site non affecté au compte.
+            `TECHNICIAN_NOT_FOUND` : compte inconnu, inactif, sans le rôle TECHNICIAN ou sans le
+            site de l’OT ; la réponse est la même dans ces cas. Rien n’est modifié.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [WORK_ORDER_NOT_FOUND, TECHNICIAN_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
 components:
+  parameters:
+    WorkOrderId:
+      name: workOrderId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   responses:
+    Changed:
+      description: OT après la commande, version augmentée de 1.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/WorkOrder'
+    InvalidRequest:
+      description: >-
+        Identifiant ou corps invalide (clé absente, en double ou en trop, version négative ou non
+        entière, date non UTC, UUID non canonique), signalé après le contrôle du rôle. Rien n’est
+        modifié.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [INVALID_REQUEST]
+    Conflict:
+      description: >-
+        La version envoyée n’est plus celle de l’OT. Rien n’est modifié ; la réponse donne l’état
+        et la version actuels. De deux commandes concurrentes sur la même version, une seule
+        réussit.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code, currentStatus, currentVersion]
+                properties:
+                  code:
+                    type: string
+                    enum: [VERSION_CONFLICT]
+                  currentStatus:
+                    $ref: '#/components/schemas/Status'
+                  currentVersion:
+                    type: integer
+                    format: int64
+                    minimum: 0
     Forbidden:
       description: Le compte authentifié n’a pas le rôle MAINTENANCE_MANAGER.
       content:
@@ -150,6 +249,33 @@ components:
       description: >-
         Basse, normale, haute ou critique (ADR-033). Une priorité critique ne déclare pas un arrêt
         de production (CDC, section 8).
+    Status:
+      type: string
+      enum: [NEW, PLANNED, IN_PROGRESS, WAITING_PART, CANCELLED]
+      description: >-
+        Nouveau, Planifié, En cours, Attente pièce et Annulé (CDC, section 8). Les transitions vers
+        les trois derniers arrivent avec INT-05 ; Terminé et Clôturé avec INT-06 et INT-07.
+    Version:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Version de l’OT sur laquelle la commande a été décidée.
+    AssignmentInput:
+      type: object
+      additionalProperties: false
+      required: [technicianId, plannedAt, version]
+      properties:
+        technicianId:
+          type: string
+          format: uuid
+          description: Identifiant sous sa forme canonique.
+        plannedAt:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'
+          description: Date prévue en UTC, au même format que `dueAt`.
+        version:
+          $ref: '#/components/schemas/Version'
     WorkOrderInput:
       type: object
       additionalProperties: false
@@ -173,7 +299,18 @@ components:
     WorkOrder:
       type: object
       required:
-        [id, siteId, equipmentId, kind, priority, dueAt, status, version, createdBy, createdAt]
+        - id
+        - siteId
+        - equipmentId
+        - kind
+        - priority
+        - dueAt
+        - status
+        - assigneeId
+        - plannedAt
+        - version
+        - createdBy
+        - createdAt
       properties:
         id:
           type: string
@@ -193,13 +330,22 @@ components:
           type: string
           format: date-time
         status:
+          $ref: '#/components/schemas/Status'
+        assigneeId:
           type: string
-          enum: [NEW]
-          description: État « Nouveau » du CDC, section 8. Les autres états arrivent avec INT-05.
+          format: uuid
+          nullable: true
+          description: Technicien affecté ; `null` tant que l’OT n’a pas été planifié.
+        plannedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Date prévue en UTC ; `null` tant que l’OT n’a pas été planifié.
         version:
           type: integer
           format: int64
           minimum: 0
+          description: Augmente de 1 à chaque planification.
         createdBy:
           type: string
           format: uuid
