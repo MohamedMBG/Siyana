@@ -60,6 +60,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-037 | Saisie, suivi et décision d’une DI (#50, #51) | acceptée | 2026-12-25 |
 | ADR-038 | Planification, affectation et transitions d’un OT (#53, #54) | acceptée | 2026-12-25 |
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
+| ADR-041 | OT créé depuis une DI acceptée (#52, #51) | acceptée | 2026-12-25 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -657,3 +658,21 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
   - Déconnecter après le changement pour imposer une nouvelle connexion : le serveur garde la session appelante, la reconnexion n’apporte rien.
 - Conséquences : cette décision remplace ce que les conséquences d’ADR-034 disent de l’application mobile ; le back-office web propose déjà le changement obligatoire. Après un redémarrage hors ligne, la tournée en cache reste lisible et les brouillons restent modifiables ; leur envoi attend le changement. L’écran propose la déconnexion habituelle : elle signale les rapports non synchronisés et les conserve sur l’appareil, comme depuis l’onglet « Compte » (CDC, section 9.9).
 - Condition de réexamen : expiration des mots de passe temporaires ou changement volontaire demandés par le CDC, ou technicien bloqué de façon répétée sur l’écran pendant le pilote.
+
+### ADR-041 — OT créé depuis une DI acceptée (#52, #51)
+
+- Date : 2026-12-25
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2026-12-25 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests) (points 3 et 4). Les autres points appliquent le CDC, ADR-033, ADR-035 et ADR-037.
+- Exigences concernées : INT-03, INT-02, SOC-02, NFR-SEC-01, R01, R02.
+- Contexte : la section 8 du CDC prévoit qu’« une DI acceptée peut être liée à un ou plusieurs OT pour une panne complexe ». INT-03 demande un OT correctif ou préventif et précise qu’un OT préventif peut exister sans DI. R01 attend qu’aucun OT ne soit créé automatiquement à l’acceptation, R02 qu’une DI acceptée donne un OT créé puis affecté. La maquette W3, non validée, affiche l’origine de l’OT (« Origine : DI-0088 »). [ADR-033](#adr-033--priorité-modèle-de-lot-et-périmètre-de-site-de-la-synchronisation-52-164) a créé `work_orders` sans colonne de DI, et [ADR-037](#adr-037--saisie-suivi-et-décision-dune-di-50-51) a laissé ce lien à une migration ultérieure.
+- Décision :
+  1. V13 ajoute à `work_orders` la colonne facultative et indexée `request_id`. Une clé étrangère composite `(request_id, site_id, equipment_id)` vers `intervention_requests (id, site_id, equipment_id)` impose qu’un OT lié porte le site et la machine de sa DI. Les OT existants gardent `NULL`. Plusieurs OT peuvent désigner la même DI.
+  2. `POST /api/v1/work-orders` accepte la clé facultative `requestId` ; le corps reste strict par ailleurs et `requestId: null` est refusé en `400 INVALID_REQUEST`. Le serveur lit la DI dans les sites affectés au responsable et verrouille en partage la ligne de la DI et la ligne d’affectation, puis insère l’OT dans la même transaction. Une DI inconnue ou d’un autre site reçoit `404 REQUEST_NOT_FOUND`, avec la même réponse ; une DI soumise ou rejetée reçoit `409 REQUEST_NOT_ACCEPTED`. Une DI acceptée ne change plus d’état (CDC, section 8) : le contrôle reste valable jusqu’au commit.
+  3. L’OT porte la machine de sa DI : un `equipmentId` différent est refusé en `400 REQUEST_EQUIPMENT_MISMATCH`, car le corps contredit une donnée qui ne change pas. Le serveur ne déduit pas la machine de la DI : `equipmentId` reste obligatoire, comme pour un OT sans DI.
+  4. Seul un OT `CORRECTIVE` répond à une DI : la DI signale un problème (CDC, section 4) et la section 8 la rattache à une panne, alors que le préventif naît d’un plan (PRE-01). Un OT `PREVENTIVE` avec `requestId` est refusé en `400 INVALID_REQUEST`, et la contrainte `work_orders_request_kind_check` le refuse aussi en base.
+  5. `GET /api/v1/work-orders/{workOrderId}` et la réponse de création renvoient `requestId`, `null` pour un OT sans DI. Le lien est fixé à la création : aucune commande ne l’ajoute ni ne le change ensuite.
+  6. La création d’un OT n’écrit toujours pas d’événement d’audit (ADR-033, ADR-038) : aucun périmètre d’audit n’est ajouté ici.
+- Alternatives écartées : une table d’association entre DI et OT, inutile tant qu’un OT répond à une seule DI ; déduire la machine et le site de la DI sans `equipmentId`, qui ferait de `equipmentId` une clé facultative selon le cas ; contrôler l’état `ACCEPTED` en base par une clé incluant l’état, qui dupliquerait l’état de la DI dans `work_orders` ; créer l’OT automatiquement à l’acceptation, contraire à R01.
+- Conséquences : un OT correctif peut répondre à une DI acceptée de son site et de sa machine, ce que R02 exercera avec la planification d’INT-04. L’épisode de panne validé à l’acceptation (PAN-01, ADR-003) reste à livrer ; il regroupera les DI et les OT d’un même arrêt. La liste des OT d’une DI et l’affichage de l’origine dans le back-office ne sont pas livrés.
+- Condition de réexamen : confirmation ou refus des points 3 et 4, livraison de PAN-01, ou besoin d’un OT qui réponde à plusieurs DI.
