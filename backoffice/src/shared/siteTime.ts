@@ -18,9 +18,15 @@ function siteOffset(instant: number) {
   return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - seconds;
 }
 
-// Reads a datetime-local value as site wall-clock time. The second pass uses the offset in force at
-// the first estimate, which settles a time read across a change of the site offset.
+const day = 86_400_000;
+
+// Reads a datetime-local value as site wall-clock time, with the offsets in force a day before and after
+// (site offset changes are weeks apart). A time repeated when the clock goes back takes its first
+// occurrence; a time skipped when it goes forward moves forward by the gap.
 export function siteTimeToUtc(local: string) {
   const asUtc = Date.parse(`${local}:00Z`);
-  return new Date(asUtc - siteOffset(asUtc - siteOffset(asUtc))).toISOString();
+  const before = asUtc - siteOffset(asUtc - day);
+  const existing = [before, asUtc - siteOffset(asUtc + day)]
+    .filter((instant) => siteOffset(instant) === asUtc - instant);
+  return new Date(existing.length > 0 ? Math.min(...existing) : before).toISOString();
 }
