@@ -1,8 +1,10 @@
 import {
-  operations, webClientHeader, type Credentials, type Equipment, type PasswordChange, type Tokens,
+  operations, Severity, Status, webClientHeader, type Credentials, type Equipment, type InterventionRequest,
+  type InterventionRequestInput, type MachineSummary, type PasswordChange, type Tokens,
 } from './openapi';
 
-export type { Equipment } from './openapi';
+export { Severity, Status } from './openapi';
+export type { Equipment, InterventionRequest, InterventionRequestInput, MachineSummary } from './openapi';
 
 type Operation = (typeof operations)[keyof typeof operations];
 
@@ -93,22 +95,62 @@ export function refresh() {
   return exclusive(renew);
 }
 
-function isEquipment(item: unknown): item is Equipment {
-  return item !== null && typeof item === 'object' &&
-    'id' in item && typeof item.id === 'string' && uuid.test(item.id) &&
-    'name' in item && typeof item.name === 'string';
+type Check = (value: unknown) => boolean;
+
+const isText: Check = (value) => typeof value === 'string';
+const isId: Check = (value) => typeof value === 'string' && uuid.test(value);
+const isInstant: Check = (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value));
+const orNull = (check: Check): Check => (value) => value === null || check(value);
+const oneOf = (values: readonly string[]): Check => (value) => typeof value === 'string' && values.includes(value);
+
+function matches<T>(fields: Record<keyof T, Check>) {
+  return (item: unknown): item is T => item !== null && typeof item === 'object' &&
+    Object.entries<Check>(fields).every(([field, check]) => check((item as Record<string, unknown>)[field]));
 }
 
-async function loadEquipment(accessToken: string): Promise<Equipment[]> {
-  const response = await request(operations.listEquipment, {
+const isEquipment = matches<Equipment>({ id: isId, name: isText });
+
+const isMachine = matches<MachineSummary>({ id: isId, siteId: isId, lineId: isId, code: isText, name: isText });
+
+const isInterventionRequest = matches<InterventionRequest>({
+  id: isId,
+  siteId: isId,
+  equipmentId: isId,
+  symptom: isText,
+  severity: oneOf(Severity),
+  machineStopped: (value) => typeof value === 'boolean',
+  stoppedAt: orNull(isInstant),
+  status: oneOf(Status),
+  requestedBy: isId,
+  requestedAt: isInstant,
+  decidedBy: orNull(isId),
+  decidedAt: orNull(isInstant),
+  decisionReason: orNull(isText),
+  version: (value) => Number.isSafeInteger(value) && Number(value) >= 0,
+});
+
+function bearer(accessToken: string, body?: unknown): RequestInit {
+  return {
     credentials: 'omit',
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  };
+}
+
+async function readList<T>(operation: Operation, accessToken: string, valid: (item: unknown) => item is T) {
+  const response = await request(operation, bearer(accessToken));
   const items: unknown = await response.json();
-  if (!Array.isArray(items) || !items.every(isEquipment)) {
-    throw new Error('Invalid equipment response');
+  if (!Array.isArray(items) || !items.every(valid)) {
+    throw new Error(`Invalid response to ${operation.path}`);
   }
   return items;
+}
+
+function loadEquipment(accessToken: string): Promise<Equipment[]> {
+  return readList(operations.listEquipment, accessToken, isEquipment);
 }
 
 export function unauthorized(error: unknown) {
@@ -165,9 +207,26 @@ export function listEquipment(current: Session, keep: (renewed: Session) => void
 export async function changePassword(
   current: Session, keep: (renewed: Session) => void, change: PasswordChange,
 ) {
-  await authorized(current, keep, (accessToken) => request(operations.changePassword, {
-    credentials: 'omit',
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(change),
-  }));
+  await authorized(current, keep, (accessToken) => request(operations.changePassword, bearer(accessToken, change)));
+}
+
+export function listMachines(current: Session, keep: (renewed: Session) => void) {
+  return authorized(current, keep, (accessToken) => readList(operations.listMachines, accessToken, isMachine));
+}
+
+export function listMyInterventionRequests(current: Session, keep: (renewed: Session) => void) {
+  return authorized(current, keep, (accessToken) =>
+    readList(operations.listMyInterventionRequests, accessToken, isInterventionRequest));
+}
+
+// Like a password change, a submission refused for its access token creates nothing and is sent once more.
+export function submitInterventionRequest(
+  current: Session, keep: (renewed: Session) => void, input: InterventionRequestInput,
+) {
+  return authorized(current, keep, async (accessToken) => {
+    const response = await request(operations.submitInterventionRequest, bearer(accessToken, input));
+    const created: unknown = await response.json();
+    if (!isInterventionRequest(created)) throw new Error('Invalid intervention request response');
+    return created;
+  });
 }

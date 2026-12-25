@@ -1,36 +1,57 @@
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 class WebOpenApi {
     private static final List<String> OPERATIONS =
-            List.of("login", "refreshSession", "logout", "changePassword", "listEquipment");
+            List.of(
+                    "login",
+                    "refreshSession",
+                    "logout",
+                    "changePassword",
+                    "listEquipment",
+                    "listMachines",
+                    "submitInterventionRequest",
+                    "listMyInterventionRequests");
 
-    private record Operation(String path, String method, String status, Map<?, ?> contract) {}
+    private static final Pattern PATH_REFERENCE = Pattern.compile("\\./openapi/([a-z-]+\\.yml)#/paths/(.+)");
+
+    private static final Yaml YAML = new Yaml(new SafeConstructor(new LoaderOptions()));
+
+    // The document holds the components that the operation's local references point to.
+    private record Operation(
+            String path, String method, String status, Map<?, ?> contract, Map<?, ?> document) {}
 
     public static void main(String[] args) throws Exception {
-        var yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
-        var api = map(yaml.load(Files.readString(Path.of("docs/openapi-v0.yml"))));
-        var auth = map(yaml.load(Files.readString(Path.of("docs/openapi/auth.yml"))));
-        var authPaths = map(auth.get("paths"));
+        var api = load("docs/openapi-v0.yml");
+        var documents = new HashMap<String, Map<?, ?>>();
         var operations = new HashMap<String, Operation>();
 
         for (var route : map(api.get("paths")).entrySet()) {
             var path = (String) route.getKey();
             var item = map(route.getValue());
+            var document = api;
             if (item.get("$ref") instanceof String ref) {
-                var prefix = "./openapi/auth.yml#/paths/";
-                if (!ref.startsWith(prefix)) {
-                    continue;
+                var reference = PATH_REFERENCE.matcher(ref);
+                if (!reference.matches()) {
+                    throw new IllegalArgumentException("Expected a path of docs/openapi: " + ref);
                 }
-                var refPath = ref.substring(prefix.length()).replace("~1", "/").replace("~0", "~");
-                item = map(authPaths.get(refPath));
+                document = documents.get(reference.group(1));
+                if (document == null) {
+                    document = load("docs/openapi/" + reference.group(1));
+                    documents.put(reference.group(1), document);
+                }
+                var refPath = reference.group(2).replace("~1", "/").replace("~0", "~");
+                item = map(map(document.get("paths")).get(refPath));
             }
             for (var method : List.of("get", "post")) {
                 if (item.get(method) instanceof Map<?, ?> operation
@@ -46,7 +67,11 @@ class WebOpenApi {
                     }
                     var routeContract =
                             new Operation(
-                                    path, method.toUpperCase(Locale.ROOT), statuses.getFirst(), operation);
+                                    path,
+                                    method.toUpperCase(Locale.ROOT),
+                                    statuses.getFirst(),
+                                    operation,
+                                    document);
                     if (operations.put(name, routeContract) != null) {
                         throw new IllegalArgumentException("Duplicate operation " + name);
                     }
@@ -54,7 +79,7 @@ class WebOpenApi {
             }
         }
         var generated =
-                new StringBuilder("// Derived from docs/openapi-v0.yml and docs/openapi/auth.yml.\n")
+                new StringBuilder("// Derived from docs/openapi-v0.yml and the files it references.\n")
                         .append("export const operations = {\n");
         for (var name : OPERATIONS) {
             var operation = operations.get(name);
@@ -65,6 +90,8 @@ class WebOpenApi {
                     "  %s: { method: '%s', path: '%s', status: %s },\n"
                             .formatted(name, operation.method(), operation.path(), operation.status()));
         }
+        var login = operations.get("login");
+        var auth = login.document();
         var parameters = map(map(auth.get("components")).get("parameters"));
         var client = map(parameters.get("Client"));
         if (!"header".equals(client.get("in"))
@@ -74,31 +101,58 @@ class WebOpenApi {
         }
         generated.append("} as const;\n\n")
                 .append("export const webClientHeader = { '%s': 'web' } as const;\n".formatted(header));
-        var login = operations.get("login");
-        appendType(
-                generated,
-                "Credentials",
-                jsonSchema(auth, map(login.contract().get("requestBody"))));
-        var loginTokens = responseSchema(auth, login);
-        if (!loginTokens.equals(responseSchema(auth, operations.get("refreshSession")))) {
+        var enums = new HashMap<String, List<?>>();
+        appendType(generated, enums, auth, "Credentials", requestSchema(login));
+        var loginTokens = responseSchema(login);
+        if (!loginTokens.equals(responseSchema(operations.get("refreshSession")))) {
             throw new IllegalArgumentException("Expected the same token schema for login and refresh");
         }
-        appendType(generated, "Tokens", loginTokens);
+        appendType(generated, enums, auth, "Tokens", loginTokens);
+        var changePassword = operations.get("changePassword");
+        appendType(generated, enums, auth, "PasswordChange", requestSchema(changePassword));
+        var equipment = operations.get("listEquipment");
+        appendType(generated, enums, api, "Equipment", arrayItems(equipment));
+
+        var machines = operations.get("listMachines");
+        var summary =
+                list(arrayItems(machines).get("oneOf")).stream()
+                        .map(WebOpenApi::map)
+                        .filter(item -> "#/components/schemas/MachineSummary".equals(item.get("$ref")))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("Expected the minimal machine read"));
         appendType(
-                generated,
-                "PasswordChange",
-                jsonSchema(auth, map(operations.get("changePassword").contract().get("requestBody"))));
-        var equipment = responseSchema(api, operations.get("listEquipment"));
-        if (!"array".equals(equipment.get("type"))) {
-            throw new IllegalArgumentException("Expected an equipment array");
+                generated, enums, machines.document(), "MachineSummary", component(machines.document(), summary));
+
+        var submit = operations.get("submitInterventionRequest");
+        var requests = submit.document();
+        appendType(generated, enums, requests, "InterventionRequestInput", requestSchema(submit));
+        var request = responseSchema(submit);
+        if (!request.equals(arrayItems(operations.get("listMyInterventionRequests")))) {
+            throw new IllegalArgumentException("Expected the same request schema for submission and list");
         }
-        appendType(generated, "Equipment", component(api, map(equipment.get("items"))));
+        appendType(generated, enums, requests, "InterventionRequest", request);
         Files.writeString(Path.of("backoffice/src/shared/openapi.ts"), generated);
     }
 
-    private static Map<?, ?> responseSchema(Map<?, ?> document, Operation operation) {
+    private static Map<?, ?> load(String file) throws IOException {
+        return map(YAML.load(Files.readString(Path.of(file))));
+    }
+
+    private static Map<?, ?> requestSchema(Operation operation) {
+        return jsonSchema(operation.document(), map(operation.contract().get("requestBody")));
+    }
+
+    private static Map<?, ?> responseSchema(Operation operation) {
         var responses = map(operation.contract().get("responses"));
-        return jsonSchema(document, map(responses.get(operation.status())));
+        return jsonSchema(operation.document(), map(responses.get(operation.status())));
+    }
+
+    private static Map<?, ?> arrayItems(Operation operation) {
+        var array = responseSchema(operation);
+        if (!"array".equals(array.get("type"))) {
+            throw new IllegalArgumentException("Expected an array response");
+        }
+        return component(operation.document(), map(array.get("items")));
     }
 
     private static Map<?, ?> jsonSchema(Map<?, ?> document, Map<?, ?> payload) {
@@ -117,20 +171,47 @@ class WebOpenApi {
         return value;
     }
 
-    // shortcut: emit the pilot's string and boolean fields, use a full generator for richer schemas.
-    private static void appendType(StringBuilder output, String name, Map<?, ?> schema) {
+    // shortcut: emit string, boolean, integer and named string enum fields; use a full generator for richer schemas.
+    private static void appendType(
+            StringBuilder output, Map<String, List<?>> enums, Map<?, ?> document, String name, Map<?, ?> schema) {
         var required = list(schema.get("required"));
-        output.append("\nexport type %s = {\n".formatted(name));
+        var fields = new StringBuilder();
         for (var property : map(schema.get("properties")).entrySet()) {
-            var type = map(property.getValue()).get("type");
-            if (!"string".equals(type) && !"boolean".equals(type)) {
+            var value = map(property.getValue());
+            var definition = component(document, value);
+            String type;
+            if (definition.get("enum") instanceof List<?> values
+                    && value.get("$ref") instanceof String ref
+                    && "string".equals(definition.get("type"))) {
+                type = ref.substring(ref.lastIndexOf('/') + 1);
+                var emitted = enums.putIfAbsent(type, values);
+                if (emitted != null && !emitted.equals(values)) {
+                    throw new IllegalArgumentException("Two enums named " + type);
+                }
+                if (emitted == null) {
+                    output.append(
+                            "\nexport const %s = [%s] as const;\nexport type %s = (typeof %s)[number];\n"
+                                    .formatted(
+                                            type,
+                                            values.stream()
+                                                    .map(item -> "'" + item + "'")
+                                                    .collect(Collectors.joining(", ")),
+                                            type,
+                                            type));
+                }
+            } else if (definition.get("type") instanceof String scalar
+                    && List.of("string", "boolean", "integer").contains(scalar)
+                    && !definition.containsKey("enum")) {
+                type = "integer".equals(scalar) ? "number" : scalar;
+            } else {
                 throw new IllegalArgumentException(
-                        "Expected a string or boolean field in " + name + ": " + property.getKey());
+                        "Unsupported field in " + name + ": " + property.getKey());
             }
+            var nullable = Boolean.TRUE.equals(value.get("nullable")) ? " | null" : "";
             var optional = required.contains(property.getKey()) ? "" : "?";
-            output.append("  %s%s: %s;\n".formatted(property.getKey(), optional, type));
+            fields.append("  %s%s: %s%s;\n".formatted(property.getKey(), optional, type, nullable));
         }
-        output.append("};\n");
+        output.append("\nexport type %s = {\n%s};\n".formatted(name, fields));
     }
 
     private static Map<?, ?> map(Object value) {
