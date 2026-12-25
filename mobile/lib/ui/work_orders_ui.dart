@@ -469,7 +469,7 @@ class _WorkOrderCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            order.id,
+                            order.equipmentCode ?? order.id,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -489,6 +489,16 @@ class _WorkOrderCard extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
+                          if (order.dueAt case final dueAt?)
+                            Text(
+                              strings.orderDue(dueAt.toLocal()),
+                              style: const TextStyle(
+                                color: SiyanaColors.muted,
+                                fontSize: 13,
+                                height: 19 / 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -504,7 +514,29 @@ class _WorkOrderCard extends StatelessWidget {
                 const SizedBox(height: 12),
                 const Divider(height: 1, color: SiyanaColors.border),
                 const SizedBox(height: 10),
-                SiyanaBadge(label: label, tone: tone),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (order.status case final status?)
+                      SiyanaBadge(
+                        label: strings.orderStatus(status),
+                        tone: status == 'WAITING_PART'
+                            ? SiyanaTone.warning
+                            : SiyanaTone.neutral,
+                      ),
+                    if (order.priority case final priority?)
+                      SiyanaBadge(
+                        label: strings.orderPriority(priority),
+                        tone: switch (priority) {
+                          'CRITICAL' => SiyanaTone.error,
+                          'HIGH' => SiyanaTone.warning,
+                          _ => SiyanaTone.neutral,
+                        },
+                      ),
+                    SiyanaBadge(label: label, tone: tone),
+                  ],
+                ),
               ],
             ),
           ),
