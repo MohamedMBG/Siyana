@@ -131,6 +131,17 @@ Les actions enregistrées sont les suivantes.
 | `LINE_CREATED` | `LINE` | `code`, `name`, `siteId` |
 | `ROLES_ASSIGNED` | `ACCOUNT` | `roles`, rôles détenus après l’affectation |
 | `SITES_ASSIGNED` | `ACCOUNT` | `siteIds`, sites affectés après l’affectation, triés par identifiant |
+| `REQUEST_SUBMITTED` | `INTERVENTION_REQUEST` | `status` (`SUBMITTED`), `siteId`, `equipmentId`, `severity`, `machineStopped` ; jamais le symptôme, texte libre |
+| `REQUEST_ACCEPTED` | `INTERVENTION_REQUEST` | `status` (`ACCEPTED`), `reason`, motif de la décision |
+| `REQUEST_REJECTED` | `INTERVENTION_REQUEST` | `status` (`REJECTED`), `reason`, motif de la décision |
+
+### Demandes d’intervention créées par V11 (INT-01, INT-02)
+
+La migration `V11__intervention_requests.sql` crée la table suivante dans le schéma `siyana` ([ADR-037](decisions.md#adr-037--saisie-suivi-et-décision-dune-di-50-51)). La photo facultative d’INT-01 et le lien vers un épisode de panne (PAN-01) ne sont pas encore portés par la table.
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `intervention_requests` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id`. `equipment_id` UUID. La clé étrangère composite `(equipment_id, site_id)` vers `equipment(id, site_id)` impose que la DI porte le site de sa machine. `symptom` texte de 1 000 caractères au plus, non vide et sans espace de début ni de fin. `severity` vaut `LOW`, `NORMAL`, `HIGH` ou `CRITICAL`. `machine_stopped` booléen obligatoire. `stopped_at` heure UTC de l’arrêt (`timestamptz`), renseignée si et seulement si `machine_stopped` est vrai. `status` vaut `SUBMITTED` par défaut, puis `ACCEPTED` ou `REJECTED`. `requested_by` UUID, clé étrangère vers `users.id`, tiré de la session. `requested_at` date UTC de soumission par le serveur. `decided_by` UUID, clé étrangère vers `users.id`, `decided_at` date UTC de la décision et `decision_reason` motif de 1 000 caractères au plus, non vide et sans espace de début ni de fin : les trois sont nuls tant que la DI est soumise et renseignés dès qu’elle est acceptée ou rejetée. `version` entier positif ou nul, 0 à la soumission, incrémenté par la décision. Les index `(site_id, status)` et `(requested_by)` servent la liste du responsable et celle de l’auteur. |
 
 ## 3. Tables de synchronisation
 
