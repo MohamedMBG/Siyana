@@ -55,8 +55,8 @@ public class WorkOrderController {
         return workOrders.create(
                 author,
                 JsonRequests.uuid(text(body.path("equipmentId"))),
-                choice(WorkOrders.Kind.class, body.path("kind")),
-                choice(WorkOrders.Priority.class, body.path("priority")),
+                JsonRequests.choice(WorkOrders.Kind.class, body.path("kind")),
+                JsonRequests.choice(WorkOrders.Priority.class, body.path("priority")),
                 JsonRequests.instant(text(body.path("dueAt"))));
     }
 
@@ -91,13 +91,5 @@ public class WorkOrderController {
             throw new JsonRequests.Invalid();
         }
         return value;
-    }
-
-    private static <E extends Enum<E>> E choice(Class<E> type, JsonNode node) {
-        try {
-            return Enum.valueOf(type, text(node));
-        } catch (IllegalArgumentException unknown) {
-            throw new JsonRequests.Invalid();
-        }
     }
 }
