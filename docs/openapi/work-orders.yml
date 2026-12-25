@@ -5,9 +5,9 @@ info:
   description: >-
     Création, lecture et planification d’un OT par le responsable maintenance, limitées aux sites
     affectés au compte authentifié (CDC, sections 3, 7 C et 8, INT-03, INT-04, SOC-02 ; ADR-031,
-    ADR-033, ADR-038 et ADR-041). Un OT correctif peut répondre à une DI acceptée. Les rôles et les affectations sont relus à chaque requête : un changement
-    s’applique aux sessions déjà ouvertes. Le technicien reçoit ses OT affectés par la
-    synchronisation mobile. Une planification porte la version de l’OT sur laquelle elle a été
+    ADR-033, ADR-038 et ADR-041). Un OT correctif peut répondre à une DI acceptée. Les rôles et
+    les affectations sont relus à chaque requête : un changement s’applique aux sessions déjà
+    ouvertes. Le technicien reçoit ses OT affectés par la synchronisation mobile. Une planification porte la version de l’OT sur laquelle elle a été
     décidée et écrit un événement d’audit avec l’auteur de la session et la date du serveur
     (SOC-05). Données fictives uniquement.
 paths:
@@ -62,9 +62,9 @@ paths:
         '404':
           description: >-
             `EQUIPMENT_NOT_FOUND` : équipement inconnu ou rattaché à un site non affecté au
-            compte. `REQUEST_NOT_FOUND` : DI inconnue ou d’un site non affecté au compte. La
-            réponse est identique dans les deux cas, pour ne rien révéler d’un autre site. Aucun
-            OT n’est créé.
+            compte. `REQUEST_NOT_FOUND` : DI inconnue ou d’un site non affecté au compte. Pour
+            chaque code, un identifiant inconnu et un autre site reçoivent la même réponse, pour ne
+            rien révéler d’un autre site. Aucun OT n’est créé.
           content:
             application/problem+json:
               schema:

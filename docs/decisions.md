@@ -60,6 +60,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-037 | Saisie, suivi et décision d’une DI (#50, #51) | acceptée | 2026-12-25 |
 | ADR-038 | Planification, affectation et transitions d’un OT (#53, #54) | acceptée | 2026-12-25 |
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
+| ADR-041 | OT créé depuis une DI acceptée (#52, #51) | proposée | 2026-12-25 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
