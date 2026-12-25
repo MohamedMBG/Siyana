@@ -175,7 +175,7 @@ class InterventionRequests {
     /**
      * Decides a submitted DI of the manager's sites. The status condition lets exactly one of two
      * concurrent decisions update the row; the other finds it decided and gets {@link
-     * AlreadyDecided}. The assignment row is locked as for a submission.
+     * AlreadyDecided}. The assignment rows are locked as for a submission.
      */
     @Transactional
     InterventionRequest decide(UUID manager, UUID id, Status decision, String reason) {
@@ -201,8 +201,7 @@ class InterventionRequests {
                         .query(InterventionRequests::row)
                         .optional()
                         .orElseThrow(() -> {
-                            // Throws NotFound outside the manager's sites: only a visible DI is
-                            // 409.
+                            // NotFound outside the manager's sites; only a visible DI gets 409.
                             find(manager, id, true);
                             return new AlreadyDecided();
                         });
