@@ -86,6 +86,24 @@ public class SyncService {
                                                 && cp <= Character.MAX_SURROGATE));
     }
 
+    /** Records the device for the account (SYN-01); a repeat only moves the last registration. */
+    public void registerDevice(UUID account, UUID device) {
+        jdbc.sql(
+                        """
+                        insert into siyana.sync_devices
+                            (account_id, device_id, registered_at, last_registered_at)
+                        values (:account, :device, :now, :now)
+                        on conflict (account_id, device_id)
+                            do update set last_registered_at = excluded.last_registered_at
+                        """)
+                .param("account", account)
+                .param("device", device)
+                .param(
+                        "now",
+                        clock.instant().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC))
+                .update();
+    }
+
     @Transactional
     public Ack submit(UUID account, Operation operation) {
         if (operation == null
@@ -251,9 +269,14 @@ public class SyncService {
     private static final int SNAPSHOT_LIMIT = 500;
 
     public record Bootstrap(
-            UUID accountId, List<WorkOrder> workOrders, List<Change> changes, long nextCursor) {
+            UUID accountId,
+            List<WorkOrder> workOrders,
+            List<Machine> equipment,
+            List<Change> changes,
+            long nextCursor) {
         public Bootstrap {
             workOrders = List.copyOf(workOrders);
+            equipment = List.copyOf(equipment);
             changes = List.copyOf(changes);
         }
 
@@ -263,43 +286,116 @@ public class SyncService {
         }
 
         @Override
+        public List<Machine> equipment() {
+            return List.copyOf(equipment);
+        }
+
+        @Override
         public List<Change> changes() {
             return List.copyOf(changes);
         }
     }
 
+    /**
+     * Reads the account's round, its machines, its visible notes and the journal watermark in one
+     * snapshot (SYN-01, MOB-01). A collection over the limit refuses the whole load.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Bootstrap bootstrap(UUID account) {
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
                         .query(Long.class)
                         .single();
-        var orders = workOrders(account);
         var reports = journal(account, 0, watermark, SNAPSHOT_LIMIT + 1);
+        var orders = workOrders(account);
         if (orders.size() > SNAPSHOT_LIMIT || reports.size() > SNAPSHOT_LIMIT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SNAPSHOT_TOO_LARGE");
         }
-        return new Bootstrap(account, orders, reports, watermark);
+        // At most one machine per listed work order, so the machines stay within the limit.
+        return new Bootstrap(account, orders, machines(account), reports, watermark);
     }
 
-    public record WorkOrder(UUID id, long version, String equipmentName) {}
+    public record WorkOrder(
+            UUID id,
+            long version,
+            String equipmentName,
+            UUID equipmentId,
+            String kind,
+            String priority,
+            String status,
+            OffsetDateTime dueAt,
+            OffsetDateTime plannedAt) {}
+
+    public record Machine(
+            UUID id,
+            String code,
+            String name,
+            String model,
+            String serialNumber,
+            String criticality,
+            String state,
+            String location,
+            UUID siteId,
+            UUID lineId) {}
+
+    // The OTs that reach the technician: assigned to the account on its sites, planned or started.
+    private static final String ROUND =
+            """
+            from siyana.sync_work_order w
+            """
+                    + SITE_SCOPE
+                    + """
+                    where w.account_id = :account
+                      and o.status in ('PLANNED', 'IN_PROGRESS', 'WAITING_PART')
+                    """;
 
     private List<WorkOrder> workOrders(UUID account) {
         return jdbc.sql(
                         """
-                        select w.id, w.version, w.equipment_name from siyana.sync_work_order w
+                        select w.id, w.version, w.equipment_name, o.equipment_id, o.kind, o.priority,
+                               o.status, o.due_at, o.planned_at
                         """
-                                + SITE_SCOPE
-                                + """
-                                where w.account_id = :account order by w.id limit :limit
-                                """)
+                                + ROUND
+                                + "order by o.planned_at, w.id limit :limit")
                 .param("account", account)
                 .param("limit", SNAPSHOT_LIMIT + 1)
                 .query((row, index) ->
                         new WorkOrder(
                                 row.getObject("id", UUID.class),
                                 row.getLong("version"),
-                                row.getString("equipment_name")))
+                                row.getString("equipment_name"),
+                                row.getObject("equipment_id", UUID.class),
+                                row.getString("kind"),
+                                row.getString("priority"),
+                                row.getString("status"),
+                                row.getObject("due_at", OffsetDateTime.class),
+                                row.getObject("planned_at", OffsetDateTime.class)))
+                .list();
+    }
+
+    private List<Machine> machines(UUID account) {
+        return jdbc.sql(
+                        """
+                        select e.id, e.code, e.name, e.model, e.serial_number, e.criticality, e.state,
+                               e.location, e.site_id, e.line_id
+                        from siyana.equipment e
+                        where e.id in (select o.equipment_id
+                        """
+                                + ROUND
+                                + ") order by upper(e.code)")
+                .param("account", account)
+                .query((row, index) ->
+                        new Machine(
+                                row.getObject("id", UUID.class),
+                                row.getString("code"),
+                                row.getString("name"),
+                                row.getString("model"),
+                                row.getString("serial_number"),
+                                row.getString("criticality"),
+                                row.getString("state"),
+                                row.getString("location"),
+                                row.getObject("site_id", UUID.class),
+                                row.getObject("line_id", UUID.class)))
                 .list();
     }
 
