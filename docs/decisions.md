@@ -59,7 +59,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-036 | Fiche machine (#47) | acceptée | 2026-12-25 |
 | ADR-037 | Saisie, suivi et décision d’une DI (#50, #51) | acceptée | 2026-12-25 |
 | ADR-038 | Planification, affectation et transitions d’un OT (#53, #54) | acceptée | 2026-12-25 |
-| ADR-039 | Enregistrement de l’appareil et contenu du chargement initial (#61, #62) | proposée | 2026-12-25 |
+| ADR-039 | Enregistrement de l’appareil et contenu du chargement initial (#61, #62) | acceptée | 2026-12-25 |
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
@@ -640,8 +640,8 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 ### ADR-039 — Enregistrement de l’appareil et contenu du chargement initial (#61, #62)
 
 - Date : 2026-12-25
-- Statut : proposée
-- Décideur : Mohamed BAGHDAD (développeur A) a retenu le 2026-12-25, selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests), l’ordre des tranches : l’enregistrement de l’appareil et le contenu du chargement initial d’abord, les checklists ensuite. Les autres points attendent sa validation.
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A) a retenu le 2026-12-25, selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests), l’ordre des tranches : l’enregistrement de l’appareil et le contenu du chargement initial d’abord, les checklists ensuite. Il a accepté les points 1 à 6 le 2026-12-25, selon ADR-032.
 - Exigences concernées : SYN-01, MOB-01, MOB-07, SOC-02, NFR-SEC-01, R02, R40.
 - Contexte : le CDC (section 9.5) prévoit pour le premier chargement une authentification en ligne, l’enregistrement de l’appareil et un snapshot cohérent des données autorisées avec un curseur de départ ; une limite dépassée est annoncée, jamais tronquée en silence. MOB-01 demande que les OT affectés, leurs équipements et leurs checklists soient présents sur le téléphone. Le chargement G2 ne porte que l’identifiant de l’OT, la version des accusés et le nom de la machine (conséquences d’[ADR-038](#adr-038--planification-affectation-et-transitions-dun-ot-53-54)). Les checklists n’existent pas encore côté serveur (INT-06, PRE-01).
 - Décision :
