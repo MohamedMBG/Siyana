@@ -40,6 +40,14 @@ class WorkOrders {
         private static final long serialVersionUID = 1L;
     }
 
+    static final class RequestNotAccepted extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    static final class RequestEquipmentMismatch extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
     /** A command decided on another version than the current one, which the answer reports. */
     static final class StaleVersion extends RuntimeException {
         private static final long serialVersionUID = 1L;
@@ -78,6 +86,7 @@ class WorkOrders {
             UUID id,
             UUID siteId,
             UUID equipmentId,
+            UUID requestId,
             Kind kind,
             Priority priority,
             OffsetDateTime dueAt,
@@ -93,14 +102,28 @@ class WorkOrders {
      * does not exist and a machine of another site are refused alike, so the answer reveals nothing
      * about other sites. Locking the assignment row makes a concurrent site removal wait for this
      * insert, or refuses the insert once the removal has committed.
+     *
+     * <p>A {@code request} names the accepted DI the OT answers (INT-03, ADR-041); several OT may
+     * answer the same DI. A DI outside the author's sites is answered like an unknown one.
      */
+    @Transactional
     WorkOrder create(
-            UUID author, UUID equipment, Kind kind, Priority priority, OffsetDateTime dueAt) {
+            UUID author,
+            UUID equipment,
+            UUID request,
+            Kind kind,
+            Priority priority,
+            OffsetDateTime dueAt) {
+        if (request != null) {
+            checkRequest(author, request, equipment);
+        }
         return jdbc.sql(
                         """
                         INSERT INTO siyana.work_orders
-                            (id, site_id, equipment_id, kind, priority, due_at, created_by, created_at)
-                        SELECT :id, e.site_id, e.id, :kind, :priority, :due, :author, :created
+                            (id, site_id, equipment_id, request_id, kind, priority, due_at,
+                             created_by, created_at)
+                        SELECT :id, e.site_id, e.id, CAST(:request AS uuid), :kind, :priority, :due,
+                               :author, :created
                         FROM siyana.equipment AS e
                         JOIN siyana.user_sites AS s ON s.site_id = e.site_id AND s.user_id = :author
                         WHERE e.id = :equipment
@@ -108,6 +131,7 @@ class WorkOrders {
                         RETURNING *
                         """)
                 .param("id", UUID.randomUUID())
+                .param("request", request)
                 .param("kind", kind.name())
                 .param("priority", priority.name())
                 .param("due", dueAt)
@@ -119,6 +143,38 @@ class WorkOrders {
                 .query(WorkOrders::row)
                 .optional()
                 .orElseThrow(EquipmentNotFound::new);
+    }
+
+    /**
+     * The DI must be accepted, a final state, and concern the OT's machine. The share lock keeps
+     * the DI row in place until the insert commits.
+     */
+    private void checkRequest(UUID author, UUID request, UUID equipment) {
+        record Found(String status, UUID equipmentId) {}
+        Found found =
+                jdbc.sql(
+                                """
+                                SELECT r.status, r.equipment_id
+                                FROM siyana.intervention_requests AS r
+                                JOIN siyana.user_sites AS s
+                                    ON s.site_id = r.site_id AND s.user_id = :author
+                                WHERE r.id = :request
+                                FOR KEY SHARE OF r, s
+                                """)
+                        .param("author", author)
+                        .param("request", request)
+                        .query((row, index) ->
+                                new Found(
+                                        row.getString("status"),
+                                        row.getObject("equipment_id", UUID.class)))
+                        .optional()
+                        .orElseThrow(InterventionRequests.NotFound::new);
+        if (!InterventionRequests.Status.ACCEPTED.name().equals(found.status())) {
+            throw new RequestNotAccepted();
+        }
+        if (!found.equipmentId().equals(equipment)) {
+            throw new RequestEquipmentMismatch();
+        }
     }
 
     /** An OT outside the reader's sites is answered like an unknown one. */
@@ -216,6 +272,7 @@ class WorkOrders {
                 row.getObject("id", UUID.class),
                 row.getObject("site_id", UUID.class),
                 row.getObject("equipment_id", UUID.class),
+                row.getObject("request_id", UUID.class),
                 Kind.valueOf(row.getString("kind")),
                 Priority.valueOf(row.getString("priority")),
                 row.getObject("due_at", OffsetDateTime.class),

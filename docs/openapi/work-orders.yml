@@ -5,7 +5,7 @@ info:
   description: >-
     Création, lecture et planification d’un OT par le responsable maintenance, limitées aux sites
     affectés au compte authentifié (CDC, sections 3, 7 C et 8, INT-03, INT-04, SOC-02 ; ADR-031,
-    ADR-033 et ADR-038). Les rôles et les affectations sont relus à chaque requête : un changement
+    ADR-033, ADR-038 et ADR-041). Un OT correctif peut répondre à une DI acceptée. Les rôles et les affectations sont relus à chaque requête : un changement
     s’applique aux sessions déjà ouvertes. Le technicien reçoit ses OT affectés par la
     synchronisation mobile. Une planification porte la version de l’OT sur laquelle elle a été
     décidée et écrit un événement d’audit avec l’auteur de la session et la date du serveur
@@ -20,7 +20,10 @@ paths:
         après le contrôle du rôle. Le serveur génère l’identifiant, reprend le site de
         l’équipement, fixe l’état NEW (« Nouveau ») et la version 0, et enregistre l’auteur
         d’après la session, jamais d’après le corps. Aucune DI n’est demandée : un OT préventif ou
-        correctif existe sans DI.
+        correctif existe sans DI. Avec `requestId`, l’OT répond à une DI acceptée d’un site affecté
+        au compte et porte sur la machine de cette DI ; plusieurs OT peuvent répondre à la même DI
+        (CDC, section 8). Seul un OT correctif répond à une DI. L’acceptation d’une DI ne crée
+        aucun OT.
       security:
         - bearerAuth: []
       requestBody:
@@ -37,7 +40,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorkOrder'
         '400':
-          description: Corps illisible, clé absente, en double ou en trop, valeur invalide.
+          description: >-
+            `INVALID_REQUEST` : corps illisible, clé absente, en double ou en trop, valeur
+            invalide, ou `requestId` sur un OT préventif. `REQUEST_EQUIPMENT_MISMATCH` : la DI
+            désignée porte sur une autre machine que `equipmentId`. Aucun OT n’est créé.
           content:
             application/problem+json:
               schema:
@@ -48,16 +54,17 @@ paths:
                     properties:
                       code:
                         type: string
-                        enum: [INVALID_REQUEST]
+                        enum: [INVALID_REQUEST, REQUEST_EQUIPMENT_MISMATCH]
         '401':
           $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           description: >-
-            Équipement inconnu ou rattaché à un site non affecté au compte. La réponse est
-            identique dans les deux cas, pour ne rien révéler d’un autre site. Aucun OT n’est
-            créé.
+            `EQUIPMENT_NOT_FOUND` : équipement inconnu ou rattaché à un site non affecté au
+            compte. `REQUEST_NOT_FOUND` : DI inconnue ou d’un site non affecté au compte. La
+            réponse est identique dans les deux cas, pour ne rien révéler d’un autre site. Aucun
+            OT n’est créé.
           content:
             application/problem+json:
               schema:
@@ -68,7 +75,20 @@ paths:
                     properties:
                       code:
                         type: string
-                        enum: [EQUIPMENT_NOT_FOUND]
+                        enum: [EQUIPMENT_NOT_FOUND, REQUEST_NOT_FOUND]
+        '409':
+          description: La DI désignée est soumise ou rejetée, pas acceptée. Aucun OT n’est créé.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [REQUEST_NOT_ACCEPTED]
         default:
           $ref: './auth.yml#/components/responses/Error'
   /api/v1/work-orders/{workOrderId}:
@@ -296,12 +316,19 @@ components:
           description: >-
             Échéance en UTC avec le suffixe Z et au plus six décimales de seconde, pour que
             PostgreSQL la conserve sans perte.
+        requestId:
+          type: string
+          format: uuid
+          description: >-
+            Facultatif : DI acceptée à laquelle répond un OT correctif, sous sa forme canonique. La
+            clé est omise pour un OT sans DI ; la valeur `null` est refusée.
     WorkOrder:
       type: object
       required:
         - id
         - siteId
         - equipmentId
+        - requestId
         - kind
         - priority
         - dueAt
@@ -322,6 +349,11 @@ components:
         equipmentId:
           type: string
           format: uuid
+        requestId:
+          type: string
+          format: uuid
+          nullable: true
+          description: DI acceptée à laquelle répond l’OT ; `null` pour un OT sans DI.
         kind:
           $ref: '#/components/schemas/Kind'
         priority:
