@@ -1,4 +1,6 @@
-import { operations, webClientHeader, type Credentials, type Equipment, type Tokens } from './openapi';
+import {
+  operations, webClientHeader, type Credentials, type Equipment, type PasswordChange, type Tokens,
+} from './openapi';
 
 export type { Equipment } from './openapi';
 
@@ -7,9 +9,16 @@ type Operation = (typeof operations)[keyof typeof operations];
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: string) {
     super(`HTTP ${status}`);
   }
+}
+
+// The problem code tells apart refusals that share a status, such as the two password errors.
+async function problemCode(response: Response) {
+  const problem: unknown = await response.json().catch(() => undefined);
+  return problem !== null && typeof problem === 'object' && 'code' in problem &&
+    typeof problem.code === 'string' ? problem.code : undefined;
 }
 
 const requestTimeoutMs = 15_000;
@@ -31,7 +40,9 @@ async function request(operation: Operation, init: RequestInit) {
     cache: 'no-store',
     signal: deadline(),
   });
-  if (response.status !== operation.status) throw new ApiError(response.status);
+  if (response.status !== operation.status) {
+    throw new ApiError(response.status, await problemCode(response));
+  }
   return response;
 }
 
@@ -45,19 +56,24 @@ function auth(operation: Operation, body?: Credentials) {
   });
 }
 
-export type Session = Pick<Tokens, 'accessToken' | 'accountId'>;
+export type Session = Pick<Tokens, 'accessToken' | 'accountId' | 'passwordChangeRequired'>;
 
 function isSession(data: unknown): data is Session {
   return data !== null && typeof data === 'object' && 'accessToken' in data &&
     typeof data.accessToken === 'string' && data.accessToken.trim().length > 0 &&
-    'accountId' in data && typeof data.accountId === 'string' && uuid.test(data.accountId);
+    'accountId' in data && typeof data.accountId === 'string' && uuid.test(data.accountId) &&
+    'passwordChangeRequired' in data && typeof data.passwordChangeRequired === 'boolean';
 }
 
 async function session(operation: Operation, body?: Credentials): Promise<Session> {
   const response = await auth(operation, body);
   const data: unknown = await response.json();
   if (!isSession(data)) throw new Error('Invalid session response');
-  return { accessToken: data.accessToken, accountId: data.accountId };
+  return {
+    accessToken: data.accessToken,
+    accountId: data.accountId,
+    passwordChangeRequired: data.passwordChangeRequired,
+  };
 }
 
 // Every tab shares the refresh cookie, so tabs run their session requests one at a time.
@@ -99,6 +115,10 @@ export function unauthorized(error: unknown) {
   return error instanceof ApiError && error.status === 401;
 }
 
+export function passwordChangeRequired(error: unknown) {
+  return error instanceof ApiError && error.status === 403 && error.code === 'PASSWORD_CHANGE_REQUIRED';
+}
+
 export class AccountChanged extends Error {}
 
 // The refresh cookie may now belong to another account signed in from another tab.
@@ -121,16 +141,33 @@ export function closeSession(current: Session) {
   });
 }
 
-// `keep` receives a renewed session before the reload, so a failed reload does not lose it.
-export async function listEquipment(current: Session, keep: (renewed: Session) => void) {
+// `keep` receives a renewed session before the retry, so a failed retry does not lose it.
+async function authorized<T>(
+  current: Session, keep: (renewed: Session) => void, call: (accessToken: string) => Promise<T>,
+) {
   try {
-    return await loadEquipment(current.accessToken);
+    return await call(current.accessToken);
   } catch (failure) {
     if (!unauthorized(failure)) throw failure;
   }
   return exclusive(async () => {
     const next = await renewFor(current);
     keep(next);
-    return loadEquipment(next.accessToken);
+    return call(next.accessToken);
   });
+}
+
+export function listEquipment(current: Session, keep: (renewed: Session) => void) {
+  return authorized(current, keep, loadEquipment);
+}
+
+// A refused access token changes nothing on the server, so the change is sent once more after renewal.
+export async function changePassword(
+  current: Session, keep: (renewed: Session) => void, change: PasswordChange,
+) {
+  await authorized(current, keep, (accessToken) => request(operations.changePassword, {
+    credentials: 'omit',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(change),
+  }));
 }
