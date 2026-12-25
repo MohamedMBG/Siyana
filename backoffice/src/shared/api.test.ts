@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { AccountChanged, closeSession, listEquipment, login, refresh, unauthorized } from './api';
+import {
+  AccountChanged, ApiError, changePassword, closeSession, listEquipment, login, passwordChangeRequired, refresh,
+  unauthorized,
+} from './api';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -9,9 +12,12 @@ afterEach(() => {
 const equipment = { id: 'e80ab88f-77d7-468d-a7a0-238a162b7084', name: 'Pompe de démonstration' };
 const accountX = '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b';
 const accountY = '8c7b6a5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d';
-const sessionX = { accessToken: 'access-x-1', accountId: accountX };
-const sessionXRenewed = { accessToken: 'access-x-2', accountId: accountX };
-const sessionY = { accessToken: 'access-y-1', accountId: accountY };
+const sessionX = { accessToken: 'access-x-1', accountId: accountX, passwordChangeRequired: false };
+const sessionXRenewed = { accessToken: 'access-x-2', accountId: accountX, passwordChangeRequired: false };
+const sessionY = { accessToken: 'access-y-1', accountId: accountY, passwordChangeRequired: false };
+const temporaryX = { ...sessionX, passwordChangeRequired: true };
+const temporaryXRenewed = { ...sessionXRenewed, passwordChangeRequired: true };
+const change = { currentPassword: 'fictional-temporary', newPassword: 'fictional-new-value' };
 const ignore = () => undefined;
 
 function paths(fetcher: ReturnType<typeof vi.fn>) {
@@ -67,6 +73,8 @@ test.each([
   { accessToken: 42, accountId: accountX },
   { accessToken: 'access-x-1' },
   { accessToken: 'access-x-1', accountId: 'invalid-uuid' },
+  { accessToken: 'access-x-1', accountId: accountX },
+  { accessToken: 'access-x-1', accountId: accountX, passwordChangeRequired: 'false' },
 ])(
   'SOC01_rejects malformed session data %j before any equipment request',
   async (body) => {
@@ -216,4 +224,95 @@ test('SOC01_sign-out failure is reported when the session check cannot reach the
 
   await expect(closeSession(sessionX)).rejects.toMatchObject({ status: 503 });
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+function problem(status: number, code: string) {
+  return Response.json({ code }, { status, headers: { 'Content-Type': 'application/problem+json' } });
+}
+
+test('SOC07_session with a temporary password carries the change requirement', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...temporaryX, refreshToken: 'ignored' })));
+
+  expect(await login('member@example.invalid', 'fictional-temporary')).toEqual(temporaryX);
+  expect(await refresh()).toEqual(temporaryX);
+});
+
+test('SOC07_protected call refused for a temporary password is reported without renewal', async () => {
+  const fetcher = vi.fn(async () => problem(403, 'PASSWORD_CHANGE_REQUIRED'));
+  vi.stubGlobal('fetch', fetcher);
+
+  await expect(listEquipment(sessionX, ignore)).rejects.toSatisfy(passwordChangeRequired);
+  expect(paths(fetcher)).toEqual(['/api/v1/equipment']);
+});
+
+test('SOC07_other refusals are not taken for a required password change', () => {
+  expect(passwordChangeRequired(new ApiError(403, 'ACCESS_DENIED'))).toBe(false);
+  expect(passwordChangeRequired(new ApiError(403))).toBe(false);
+  expect(passwordChangeRequired(new ApiError(401, 'PASSWORD_CHANGE_REQUIRED'))).toBe(false);
+});
+
+test('SOC07_password change keeps the session: no new sign-in before the equipment list', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json(temporaryX))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json([equipment]));
+  vi.stubGlobal('fetch', fetcher);
+
+  const current = await login('member@example.invalid', change.currentPassword);
+  await changePassword(current, ignore, change);
+  expect(await listEquipment(current, ignore)).toEqual([equipment]);
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/login', '/api/v1/auth/password', '/api/v1/equipment']);
+  expect(fetcher).toHaveBeenNthCalledWith(2, '/api/v1/auth/password', expect.objectContaining({
+    method: 'POST',
+    redirect: 'error',
+    credentials: 'omit',
+    headers: { Authorization: 'Bearer access-x-1', 'Content-Type': 'application/json' },
+    body: JSON.stringify(change),
+  }));
+  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/equipment', expect.objectContaining({
+    headers: { Authorization: 'Bearer access-x-1' },
+  }));
+});
+
+test.each(['CURRENT_PASSWORD_INVALID', 'PASSWORD_POLICY'])(
+  'SOC07_password change refused with %s keeps the problem code',
+  async (code) => {
+    const fetcher = vi.fn(async () => problem(400, code));
+    vi.stubGlobal('fetch', fetcher);
+
+    await expect(changePassword(temporaryX, ignore, change)).rejects.toMatchObject({ status: 400, code });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  },
+);
+
+test('SOC07_password change after the access token expired is sent again with a renewed token', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(problem(401, 'SESSION_REJECTED'))
+    .mockResolvedValueOnce(Response.json(temporaryXRenewed))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetcher);
+  const keep = vi.fn();
+
+  await changePassword(temporaryX, keep, change);
+  expect(keep).toHaveBeenCalledWith(temporaryXRenewed);
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/password', '/api/v1/auth/refresh', '/api/v1/auth/password']);
+  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/auth/password', expect.objectContaining({
+    headers: { Authorization: 'Bearer access-x-2', 'Content-Type': 'application/json' },
+  }));
+});
+
+test('SOC07_password change in an expired session is refused as unauthorized after one renewal', async () => {
+  const fetcher = vi.fn(async () => problem(401, 'SESSION_REJECTED'));
+  vi.stubGlobal('fetch', fetcher);
+  const keep = vi.fn();
+
+  await expect(changePassword(temporaryX, keep, change)).rejects.toSatisfy(unauthorized);
+  expect(keep).not.toHaveBeenCalled();
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/password', '/api/v1/auth/refresh']);
+});
+
+test('SOC07_throttled password change is reported as such', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => problem(429, 'LOGIN_THROTTLED')));
+
+  await expect(changePassword(temporaryX, ignore, change)).rejects.toMatchObject({ status: 429 });
 });
