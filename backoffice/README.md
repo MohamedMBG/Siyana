@@ -1,6 +1,6 @@
 # Back-office React
 
-Back-office React, TypeScript et Vite pour se connecter et consulter les équipements autorisés par le serveur. Le jeton d’accès reste en mémoire. Le renouvellement utilise le cookie de session HttpOnly et Secure.
+Back-office React, TypeScript et Vite pour se connecter et consulter les équipements autorisés par le serveur. Tant que le mot de passe du compte est temporaire, la session ouverte affiche seulement le formulaire de changement du mot de passe, sans autre appel à l’API ; un refus `403 PASSWORD_CHANGE_REQUIRED` y ramène aussi. Après le changement, la même session continue vers les équipements, sans nouvelle connexion. Le jeton d’accès reste en mémoire. Le renouvellement utilise le cookie de session HttpOnly et Secure.
 
 En développement, [démarrer le backend](../backend/README.md) sur le port 8080. Vite lui transmet les requêtes `/api`. Utiliser `localhost` dans le navigateur. En production, servir l’interface en HTTPS et acheminer `/api` vers le backend sous la même origine. Configurer alors les en-têtes transférés de confiance décrits dans [l’API de session](../backend/session-api.md) : sans eux, le backend voit l’adresse du proxy et la limite de tentatives de connexion par adresse s’applique à tous les utilisateurs à la fois.
 
