@@ -856,17 +856,6 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       );
     }
 
-    if (passwordChangeRequired) {
-      return SiyanaPasswordChange(
-        current: currentPassword,
-        next: newPassword,
-        confirmation: confirmPassword,
-        busy: busy,
-        message: messageIsError ? message : '',
-        onSubmit: busy ? null : changePassword,
-      );
-    }
-
     final order = selected;
 
     final orders = account?.workOrders ?? const <PilotWorkOrder>[];
@@ -890,6 +879,22 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
           busy: busy,
           message: messageIsError ? message : null,
         ),
+      );
+    }
+    void openSignOut() => setState(() {
+      signOutOpen = true;
+      message = '';
+      messageIsError = false;
+    });
+    if (passwordChangeRequired) {
+      return SiyanaPasswordChange(
+        current: currentPassword,
+        next: newPassword,
+        confirmation: confirmPassword,
+        busy: busy,
+        message: messageIsError ? message : '',
+        onSubmit: busy ? null : changePassword,
+        onSignOut: available ? openSignOut : null,
       );
     }
     final lastSyncedAt = account?.lastSyncedAt;
@@ -946,13 +951,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
                 orderCount: account == null ? null : orders.length,
                 isOnline: hasLink,
                 unsentReports: pending,
-                onSignOut: available
-                    ? () => setState(() {
-                        signOutOpen = true;
-                        message = '';
-                        messageIsError = false;
-                      })
-                    : null,
+                onSignOut: available ? openSignOut : null,
                 onViewSync: () => setState(() => tab = 1),
               ),
             ].indexed)

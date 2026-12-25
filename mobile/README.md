@@ -20,7 +20,8 @@ non synchronisés qui resteront sur l’appareil.
 
 Un compte au mot de passe temporaire voit d’abord l’écran de changement du
 mot de passe. La synchronisation attend le changement ; la session, les
-brouillons et la file restent en place.
+brouillons et la file restent en place. La déconnexion reste possible
+depuis cet écran, avec la même confirmation que dans « Compte ».
 [ADR-040](../docs/decisions.md#adr-040--changement-obligatoire-du-mot-de-passe-dans-lapplication-mobile-45)
 
 ## Vérifications

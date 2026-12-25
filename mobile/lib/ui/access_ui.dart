@@ -177,6 +177,7 @@ class SiyanaPasswordChange extends StatelessWidget {
     required this.busy,
     required this.message,
     required this.onSubmit,
+    required this.onSignOut,
   });
 
   final TextEditingController current;
@@ -185,6 +186,7 @@ class SiyanaPasswordChange extends StatelessWidget {
   final bool busy;
   final String message;
   final VoidCallback? onSubmit;
+  final VoidCallback? onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -257,6 +259,14 @@ class SiyanaPasswordChange extends StatelessWidget {
             title: strings.draftsKept,
             detail: strings.accessSuspendedDetail,
           ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: busy ? null : onSignOut,
+            child: Text(strings.signOut),
+          ),
+        ),
       ],
     );
   }

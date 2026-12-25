@@ -137,6 +137,7 @@ final _cases = <_Case>[
         busy: busy,
         message: message,
         onSubmit: _noop,
+        onSignOut: _noop,
       ),
       action: find.byType(FilledButton),
       field: busy

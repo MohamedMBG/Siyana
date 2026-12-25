@@ -410,6 +410,56 @@ void main() {
     expect(find.text(strings.draftRecorded), findsOneWidget);
   });
 
+  testWidgets('SOC07_sign_out_from_the_change_keeps_unsent_reports', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final auth = _Auth(restoreOffline: false)..logoutFails = false;
+    final api = await _signIn(
+      tester,
+      auth: auth,
+      reports: [
+        {
+          'work_order_id': _order.id,
+          'state': 'draft',
+          'narrative': 'Inspection fictive',
+        },
+      ],
+    );
+    api.passwordChangeRequired = true;
+    await _tap(tester, find.text('Synchro'));
+    await _tap(tester, find.text('Synchroniser'));
+    await tester.scrollUntilVisible(
+      find.text(strings.signOut),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _tap(tester, find.text(strings.signOut));
+    expect(find.text(strings.signOutTitle), findsOneWidget);
+    expect(find.text(strings.operationsPending), findsOneWidget);
+    expect(find.text(strings.retainedReports(1)), findsOneWidget);
+    await _tap(tester, find.byTooltip('Retour'));
+    expect(find.text(strings.passwordChangeIntro), findsOneWidget);
+    expect(auth.logouts, 0);
+
+    await tester.scrollUntilVisible(
+      find.text(strings.signOut),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _tap(tester, find.text(strings.signOut));
+    await _tap(tester, find.text(strings.keepDraftsAndSignOut));
+    expect(auth.logouts, 1);
+    expect(find.text(strings.signedOut), findsOneWidget);
+
+    api.passwordChangeRequired = false;
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), _email);
+    await tester.enterText(fields.at(1), 'fictional password');
+    await _tap(tester, find.text('Se connecter'));
+    expect(find.textContaining(strings.orderReportPending), findsOneWidget);
+  });
+
   testWidgets('SOC07_session_expiry_during_the_change_asks_to_sign_in', (
     tester,
   ) async {
@@ -571,6 +621,8 @@ class _Auth extends Fake implements AuthClient {
   final changes = <(String, String)>[];
   Object? changeFailure;
   int clearedSessions = 0;
+  bool logoutFails = true;
+  int logouts = 0;
 
   @override
   Future<MobileSession?> restore() async =>
@@ -595,7 +647,10 @@ class _Auth extends Fake implements AuthClient {
       clearedSessions++;
 
   @override
-  Future<void> logout() async => throw const AuthFailure(_signOutError);
+  Future<void> logout() async {
+    logouts++;
+    if (logoutFails) throw const AuthFailure(_signOutError);
+  }
 }
 
 class _Api extends Fake implements PilotApi {
