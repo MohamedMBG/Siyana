@@ -56,7 +56,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-033 | Priorité, modèle de l’OT et périmètre de site de la synchronisation (#52, #164) | acceptée | 2026-12-24 |
 | ADR-034 | Comptes, mots de passe temporaires et premier administrateur (#45) | acceptée | 2026-12-24 |
 | ADR-035 | Trace d’audit métier (#44) | acceptée | 2026-12-24 |
-| ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | proposée | 2026-12-25 |
+| ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -575,8 +575,8 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 ### ADR-040 — Changement obligatoire du mot de passe dans l’application mobile (#45)
 
 - Date : 2026-12-25
-- Statut : proposée
-- Décideurs : Mohamed BAGHDAD (développeur A), à accepter selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests).
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2026-12-25 selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests).
 - Exigences concernées : SOC-07, NFR-SEC-02, R31.
 - Contexte : [ADR-034](#adr-034--comptes-mots-de-passe-temporaires-et-premier-administrateur-45) laisse l’écran mobile de changement obligatoire à livrer. D’ici là, l’application traite le refus `403 PASSWORD_CHANGE_REQUIRED` comme une session à rétablir : elle efface les jetons et redemande la connexion. La connexion avec le mot de passe temporaire réussit, puis la synchronisation est refusée de nouveau : le technicien tourne en boucle sans pouvoir envoyer ses rapports.
 - Décision :
