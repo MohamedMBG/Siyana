@@ -542,6 +542,31 @@ void main() {
     );
   }
 
+  test('SYN01_snapshot_limit_is_reported_and_applies_nothing', () async {
+    final fixture = await _Fixture.start();
+    final tooLarge = throwsA(
+      isA<PilotFailure>()
+          .having((failure) => failure.status, 'status', 409)
+          .having((failure) => failure.code, 'code', 'SNAPSHOT_TOO_LARGE'),
+    );
+    try {
+      fixture.snapshotTooLarge = true;
+      await expectLater(fixture.bootstrap(), tooLarge);
+      expect(await fixture.index.forEmail(_email), isNull);
+
+      fixture.snapshotTooLarge = false;
+      final store = await fixture.bootstrap();
+      fixture.snapshotTooLarge = true;
+      await expectLater(fixture.bootstrap(current: store), tooLarge);
+      expect((await store.cachedAccount()).workOrders, hasLength(2));
+      expect(await store.db.query('pilot_equipment'), hasLength(2));
+      expect(await store.cursor('a'), 7);
+      await store.close();
+    } finally {
+      await fixture.stop();
+    }
+  });
+
   test('MOB01_upgrade_from_v4_keeps_drafts_queue_and_cached_orders', () async {
     final temporary = await Directory.systemTemp.createTemp('siyana_v4_');
     Future<ReportStore> open() =>
@@ -666,6 +691,7 @@ class _Fixture {
   final sends = <String>[];
   int registration = HttpStatus.noContent;
   String? registrationCode;
+  bool snapshotTooLarge = false;
   Map<String, dynamic> snapshot = _snapshot(
     'a',
     [
@@ -717,7 +743,12 @@ class _Fixture {
         }),
       );
     } else if (request.uri.path.endsWith('/bootstrap')) {
-      response.write(jsonEncode(snapshot));
+      if (snapshotTooLarge) {
+        response.statusCode = HttpStatus.conflict;
+        response.write(jsonEncode({'code': 'SNAPSHOT_TOO_LARGE'}));
+      } else {
+        response.write(jsonEncode(snapshot));
+      }
     } else {
       response.write(
         jsonEncode({
