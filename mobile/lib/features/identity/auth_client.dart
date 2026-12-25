@@ -6,10 +6,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class MobileSession {
-  const MobileSession(this.email, this.accessToken);
+  const MobileSession(
+    this.email,
+    this.accessToken, {
+    this.passwordChangeRequired = false,
+  });
 
   final String email;
   final String accessToken;
+  final bool passwordChangeRequired;
 }
 
 class AuthFailure implements Exception {
@@ -20,6 +25,15 @@ class AuthFailure implements Exception {
 
   @override
   String toString() => message;
+}
+
+enum PasswordChangeError { currentPasswordInvalid, passwordPolicy, throttled }
+
+/// A refused password change; the session stays valid.
+class PasswordChangeFailure implements Exception {
+  const PasswordChangeFailure(this.error);
+
+  final PasswordChangeError error;
 }
 
 /// Keeps authentication state separate from drafts and pending operations.
@@ -63,8 +77,30 @@ class AuthClient {
           'password': password,
         });
         final record = await _save(normalized, response);
-        return MobileSession(record.email, record.accessToken);
+        return MobileSession(
+          record.email,
+          record.accessToken,
+          passwordChangeRequired: response['passwordChangeRequired'] == true,
+        );
       });
+
+  /// Keeps the calling session: the server revokes only the other sessions.
+  /// A rejected session is cleared, as after any confirmed revocation.
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    final token = await accessToken();
+    try {
+      await _request('password', {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      }, accessToken: token);
+    } on AuthFailure catch (failure) {
+      if (failure.unauthorized) await clearSession(token);
+      rethrow;
+    }
+  }
 
   Future<String> accessToken() => _serial(() async {
     final record = await _read();
@@ -167,8 +203,9 @@ class AuthClient {
 
   Future<Map<String, dynamic>> _request(
     String action,
-    Map<String, String> body,
-  ) async {
+    Map<String, String> body, {
+    String? accessToken,
+  }) async {
     const timeout = Duration(seconds: 10);
     final client = HttpClient()..connectionTimeout = timeout;
     try {
@@ -176,12 +213,25 @@ class AuthClient {
       final request = await client.postUrl(uri).timeout(timeout);
       request.followRedirects = false;
       request.headers.set('X-Siyana-Client', 'mobile');
+      if (accessToken != null) {
+        request.headers.set(
+          HttpHeaders.authorizationHeader,
+          'Bearer $accessToken',
+        );
+      }
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(body));
       final response = await request.close().timeout(timeout);
       final status = response.statusCode;
-      final success = action == 'logout' ? HttpStatus.noContent : HttpStatus.ok;
-      if (status != success && status != HttpStatus.unauthorized) {
+      final password = action == 'password';
+      final success = action == 'logout' || password
+          ? HttpStatus.noContent
+          : HttpStatus.ok;
+      final refused =
+          password &&
+          (status == HttpStatus.badRequest ||
+              status == HttpStatus.tooManyRequests);
+      if (status != success && status != HttpStatus.unauthorized && !refused) {
         throw const AuthFailure('Service de session indisponible.');
       }
       if (status == HttpStatus.noContent) return {};
@@ -198,6 +248,14 @@ class AuthClient {
           'Identifiants ou session invalides.',
           unauthorized: json['code'] == 'SESSION_REJECTED',
         );
+      }
+      if (refused) {
+        throw PasswordChangeFailure(switch ((status, json['code'])) {
+          (HttpStatus.tooManyRequests, _) => PasswordChangeError.throttled,
+          (_, 'PASSWORD_POLICY') => PasswordChangeError.passwordPolicy,
+          // INVALID_REQUEST is only reachable with an over-long current one.
+          _ => PasswordChangeError.currentPasswordInvalid,
+        });
       }
       return json;
     } on IOException {
