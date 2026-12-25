@@ -38,3 +38,30 @@ input, button {
   font: inherit;
   padding: 0.5em;
 }
+
+button[aria-pressed='true'] {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+fieldset label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+select {
+  font: inherit;
+  padding: 0.5em;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th, td {
+  border: 1px solid #9fb5ac;
+  padding: 0.5em;
+  text-align: left;
+  vertical-align: top;
+}

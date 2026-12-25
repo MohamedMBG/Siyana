@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
-  AccountChanged, ApiError, changePassword, closeSession, listEquipment, login, passwordChangeRequired, refresh,
-  unauthorized,
+  AccountChanged, ApiError, changePassword, closeSession, listEquipment, listMachines, listMyInterventionRequests,
+  login, passwordChangeRequired, refresh, submitInterventionRequest, unauthorized,
 } from './api';
 
 afterEach(() => {
@@ -315,4 +315,81 @@ test('SOC07_throttled password change is reported as such', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => problem(429, 'LOGIN_THROTTLED')));
 
   await expect(changePassword(temporaryX, ignore, change)).rejects.toMatchObject({ status: 429 });
+});
+
+const machine = {
+  id: 'e80ab88f-77d7-468d-a7a0-238a162b7084', siteId: '0d8f1c2b-3a4e-4f5a-9b6c-7d8e9f0a1b2c',
+  lineId: '5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e', code: 'PMP-01', name: 'Pompe de démonstration',
+};
+const input = {
+  equipmentId: machine.id, symptom: 'Fuite au joint', severity: 'HIGH', machineStopped: true,
+  stoppedAt: '2026-12-25T09:00:00.000Z',
+} as const;
+const submitted = {
+  ...input, id: '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d', siteId: machine.siteId, status: 'SUBMITTED',
+  requestedBy: accountX, requestedAt: '2026-12-25T09:05:00Z', decidedBy: null, decidedAt: null,
+  decisionReason: null, version: 0,
+};
+
+test('INT01_submission is posted with the bearer token and returns the created request', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(submitted, { status: 201 }));
+  vi.stubGlobal('fetch', fetcher);
+
+  expect(await submitInterventionRequest(sessionX, ignore, input)).toEqual(submitted);
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/intervention-requests', expect.objectContaining({
+    method: 'POST',
+    credentials: 'omit',
+    headers: { Authorization: 'Bearer access-x-1', 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }));
+});
+
+test.each([['INVALID_REQUEST', 400], ['EQUIPMENT_NOT_FOUND', 404], ['ACCESS_DENIED', 403]])(
+  'INT01_submission refused with %s keeps the problem code',
+  async (code, status) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code }, { status })));
+    await expect(submitInterventionRequest(sessionX, ignore, input)).rejects.toMatchObject({ status, code });
+  },
+);
+
+test('INT01_submission after the access token expired is sent again with a renewed token', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(Response.json(sessionXRenewed))
+    .mockResolvedValueOnce(Response.json(submitted, { status: 201 }));
+  vi.stubGlobal('fetch', fetcher);
+  const keep = vi.fn();
+
+  expect(await submitInterventionRequest(sessionX, keep, input)).toEqual(submitted);
+  expect(keep).toHaveBeenCalledWith(sessionXRenewed);
+  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/intervention-requests', expect.objectContaining({
+    headers: { Authorization: 'Bearer access-x-2', 'Content-Type': 'application/json' },
+  }));
+});
+
+test('INT01_requester lists their requests with the decision and the machines of their sites', async () => {
+  const rejected = {
+    ...submitted, status: 'REJECTED', decidedBy: accountY, decidedAt: '2026-12-25T10:00:00Z',
+    decisionReason: 'Doublon', version: 1,
+  };
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json([rejected]))
+    .mockResolvedValueOnce(Response.json([machine]));
+  vi.stubGlobal('fetch', fetcher);
+
+  expect(await listMyInterventionRequests(sessionX, ignore)).toEqual([rejected]);
+  expect(await listMachines(sessionX, ignore)).toEqual([machine]);
+  expect(paths(fetcher)).toEqual(['/api/v1/intervention-requests/mine', '/api/v1/machines']);
+});
+
+test.each([
+  { ...submitted, status: 'CLOSED' },
+  { ...submitted, severity: 'URGENT' },
+  { ...submitted, decidedBy: 'invalid-uuid' },
+  { ...submitted, requestedAt: 'yesterday' },
+  { ...submitted, version: -1 },
+  { ...submitted, decisionReason: undefined },
+])('INT01_rejects request list containing %j instead of rendering partial results', async (invalid) => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([submitted, invalid])));
+  await expect(listMyInterventionRequests(sessionX, ignore)).rejects.toThrow();
 });

@@ -13,4 +13,4 @@ npm test
 npm run build
 ```
 
-`src/shared/openapi.ts` is generated from `docs/openapi-v0.yml`. Regenerate it with the [OpenAPI commands](README.md#contrat-openapi) after a change to the session or equipment operations; never edit it by hand.
+`src/shared/openapi.ts` is generated from `docs/openapi-v0.yml`. Regenerate it with the [OpenAPI commands](README.md#contrat-openapi) after a change to the session, equipment, machine or intervention request operations it uses; never edit it by hand.
