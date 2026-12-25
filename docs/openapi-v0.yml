@@ -332,17 +332,9 @@ components:
           format: "uuid"
           description: "Machine de l’OT, présente dans la collection equipment du même chargement."
         kind:
-          type: "string"
-          enum:
-            - "CORRECTIVE"
-            - "PREVENTIVE"
+          "$ref": "./openapi/work-orders.yml#/components/schemas/Kind"
         priority:
-          type: "string"
-          enum:
-            - "LOW"
-            - "NORMAL"
-            - "HIGH"
-            - "CRITICAL"
+          "$ref": "./openapi/work-orders.yml#/components/schemas/Priority"
         status:
           type: "string"
           enum:
@@ -386,16 +378,9 @@ components:
           type: "string"
           nullable: true
         criticality:
-          type: "string"
-          enum:
-            - "HIGH"
-            - "MEDIUM"
-            - "LOW"
+          "$ref": "./openapi/machines.yml#/components/schemas/Criticality"
         state:
-          type: "string"
-          enum:
-            - "IN_SERVICE"
-            - "OUT_OF_SERVICE"
+          "$ref": "./openapi/machines.yml#/components/schemas/State"
         location:
           type: "string"
         siteId:
