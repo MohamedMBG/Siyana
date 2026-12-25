@@ -26,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import ma.siyana.assets.SiteIntegrationTest.Request;
 import ma.siyana.workorders.WorkOrderPlanningIntegrationTest.Site;
 import org.junit.jupiter.api.Test;
 
@@ -332,6 +333,124 @@ class WorkOrderTransitionIntegrationTest {
             assertThat(act(site, site.technicianToken(), id, "start", start).statusCode())
                     .isEqualTo(200);
         });
+    }
+
+    @Test
+    void NFRSEC01_roleRemovalWhileCommandWaitsPreventsMutation() throws Exception {
+        withSite(site -> {
+            String id = site.create();
+            assertThat(act(site, id, "assignment").statusCode()).isEqualTo(200);
+            var before = site.state(id);
+            var events = site.events(id);
+
+            assertProblem(
+                    sendDuringRoleRemoval(
+                            site,
+                            id,
+                            site.technician(),
+                            "TECHNICIAN",
+                            () ->
+                                    act(
+                                            site,
+                                            site.technicianToken(),
+                                            id,
+                                            "start",
+                                            "{\"version\":1}")),
+                    403,
+                    "ACCESS_DENIED");
+            assertThat(site.state(id)).isEqualTo(before);
+            assertThat(site.events(id)).isEqualTo(events);
+
+            assertProblem(
+                    sendDuringRoleRemoval(
+                            site,
+                            id,
+                            site.manager(),
+                            "MAINTENANCE_MANAGER",
+                            () ->
+                                    act(
+                                            site,
+                                            site.managerToken(),
+                                            id,
+                                            "cancel",
+                                            "{\"version\":1,\"reason\":\"Doublon\"}")),
+                    403,
+                    "ACCESS_DENIED");
+            assertThat(site.state(id)).isEqualTo(before);
+            assertThat(site.events(id)).isEqualTo(events);
+            site.jdbc()
+                    .update(
+                            "INSERT INTO siyana.user_roles (user_id, role) VALUES (?, ?)",
+                            site.manager(),
+                            "MAINTENANCE_MANAGER");
+            site.jdbc()
+                    .update(
+                            "INSERT INTO siyana.user_roles (user_id, role) VALUES (?, ?)",
+                            site.technician(),
+                            "TECHNICIAN");
+
+            assertProblem(
+                    sendDuringRoleRemoval(
+                            site,
+                            id,
+                            site.manager(),
+                            "MAINTENANCE_MANAGER",
+                            () -> site.plan(id, site.technician(), JUNE, 1L)),
+                    403,
+                    "ACCESS_DENIED");
+            assertThat(site.state(id)).isEqualTo(before);
+            assertThat(site.events(id)).isEqualTo(events);
+        });
+    }
+
+    private static HttpResponse<String> sendDuringRoleRemoval(
+            Site site, String id, UUID account, String role, Request request) throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor();
+                var connection = site.jdbc().getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            int blocker;
+            try (var pid = connection.createStatement();
+                    var result = pid.executeQuery("SELECT pg_backend_pid()")) {
+                result.next();
+                blocker = result.getInt(1);
+            }
+            try (var lock =
+                    connection.prepareStatement(
+                            "SELECT 1 FROM siyana.work_orders WHERE id = ? FOR UPDATE")) {
+                lock.setObject(1, UUID.fromString(id));
+                lock.executeQuery().close();
+            }
+            var response =
+                    CompletableFuture.supplyAsync(
+                            () -> {
+                                try {
+                                    return request.send();
+                                } catch (Exception failure) {
+                                    throw new CompletionException(failure);
+                                }
+                            },
+                            pool);
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() ->
+                            site.jdbc()
+                                            .queryForObject(
+                                                    """
+                                                    SELECT count(*) FROM pg_stat_activity
+                                                    WHERE ? = ANY(pg_blocking_pids(pid))
+                                                      AND query LIKE '%FOR NO KEY UPDATE OF o%'
+                                                    """,
+                                                    Integer.class, blocker)
+                                    == 1);
+            assertThat(
+                            site.jdbc()
+                                    .update(
+                                            "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = ?",
+                                            account,
+                                            role))
+                    .isEqualTo(1);
+            connection.rollback();
+            return response.get(30, TimeUnit.SECONDS);
+        }
     }
 
     @Test

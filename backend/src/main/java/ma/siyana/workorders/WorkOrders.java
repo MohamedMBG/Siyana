@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import ma.siyana.identity.Accounts;
 import ma.siyana.identity.AuditTrail;
 import ma.siyana.identity.Role;
 import ma.siyana.sync.WorkOrderProjection;
@@ -22,12 +23,19 @@ class WorkOrders {
     private final Clock clock;
     private final AuditTrail audit;
     private final WorkOrderProjection projection;
+    private final Accounts accounts;
 
-    WorkOrders(JdbcClient jdbc, Clock clock, AuditTrail audit, WorkOrderProjection projection) {
+    WorkOrders(
+            JdbcClient jdbc,
+            Clock clock,
+            AuditTrail audit,
+            WorkOrderProjection projection,
+            Accounts accounts) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.audit = audit;
         this.projection = projection;
+        this.accounts = accounts;
     }
 
     static final class NotFound extends RuntimeException {
@@ -247,6 +255,7 @@ class WorkOrders {
     WorkOrder assign(
             UUID manager, UUID id, UUID technician, OffsetDateTime plannedAt, long version) {
         WorkOrder current = lock(id, manager, null);
+        accounts.requireLocked(manager, Role.MAINTENANCE_MANAGER);
         check(
                 current,
                 version,
@@ -298,6 +307,7 @@ class WorkOrders {
     @Transactional
     WorkOrder transition(UUID actor, UUID id, Action action, long version, String reason) {
         WorkOrder current = lock(id, actor, action.role == Role.TECHNICIAN ? actor : null);
+        accounts.requireLocked(actor, action.role);
         check(current, version, action.sources.contains(current.status()));
         WorkOrder moved =
                 jdbc.sql(
