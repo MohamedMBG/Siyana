@@ -372,7 +372,114 @@ class SyncFirstLoadIntegrationTest {
             var refused = round.call("GET", "sync/bootstrap", round.technicianToken(), null);
             assertProblem(refused, 409, "SNAPSHOT_TOO_LARGE");
             assertThat(refused.body()).doesNotContain("workOrders", "equipment", "nextCursor");
+
+            // The changes have the same limit as the work orders.
+            round.status(
+                    jdbc.queryForObject(
+                            "SELECT id FROM siyana.work_orders WHERE status = 'IN_PROGRESS'",
+                            String.class),
+                    "CANCELLED");
+            notesInBulk(jdbc, round, 1, 500);
+            String notes = round.bootstrap(round.technicianToken());
+            assertThat((List<?>) JsonPath.read(notes, "$.workOrders")).hasSize(500);
+            assertThat((List<?>) JsonPath.read(notes, "$.changes")).hasSize(500);
+            assertThat((Integer) JsonPath.read(notes, "$.nextCursor")).isEqualTo(500);
+
+            notesInBulk(jdbc, round, 501, 501);
+            var tooManyNotes = round.call("GET", "sync/bootstrap", round.technicianToken(), null);
+            assertProblem(tooManyNotes, 409, "SNAPSHOT_TOO_LARGE");
+            assertThat(tooManyNotes.body())
+                    .doesNotContain("workOrders", "equipment", "changes", "nextCursor");
         });
+    }
+
+    @Test
+    void SYN01_noteCommittedDuringTheLoadArrivesOnceInTheNextPull() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
+            String order = round.plan(press, round.technician(), "2027-06-01T07:00:00Z");
+            assertThat(note(round, order).statusCode()).isEqualTo(200);
+
+            // The load reads the cursor and the journal, then waits on the machines while a
+            // second note commits.
+            HttpResponse<String> during;
+            try (var pool = Executors.newSingleThreadExecutor();
+                    var connection = jdbc.getDataSource().getConnection()) {
+                connection.setAutoCommit(false);
+                try (var lock = connection.createStatement()) {
+                    lock.execute("LOCK TABLE siyana.equipment IN ACCESS EXCLUSIVE MODE");
+                }
+                var load =
+                        CompletableFuture.supplyAsync(
+                                () -> {
+                                    try {
+                                        return round.call(
+                                                "GET",
+                                                "sync/bootstrap",
+                                                round.technicianToken(),
+                                                null);
+                                    } catch (Exception failure) {
+                                        throw new CompletionException(failure);
+                                    }
+                                },
+                                pool);
+                await().atMost(Duration.ofSeconds(30))
+                        .until(() ->
+                                jdbc.queryForObject(
+                                                """
+                                                SELECT count(*) FROM pg_stat_activity
+                                                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                                                """,
+                                                Integer.class)
+                                        > 0);
+                assertThat(note(round, order).statusCode()).isEqualTo(200);
+                connection.rollback();
+                during = load.get(30, TimeUnit.SECONDS);
+            }
+            assertThat(during.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Integer>>read(during.body(), "$.changes[*].revision"))
+                    .containsExactly(1);
+            assertThat((Integer) JsonPath.read(during.body(), "$.nextCursor")).isEqualTo(1);
+
+            // The pull from the initial cursor brings the second note, and only it.
+            var page = round.call("GET", "sync/changes?cursor=1", round.technicianToken(), null);
+            assertThat(page.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Integer>>read(page.body(), "$.changes[*].revision"))
+                    .containsExactly(2);
+            assertThat((Integer) JsonPath.read(page.body(), "$.nextCursor")).isEqualTo(2);
+            assertThat((Boolean) JsonPath.read(page.body(), "$.hasMore")).isFalse();
+        });
+    }
+
+    private static HttpResponse<String> note(Round round, String order) throws Exception {
+        return round.call(
+                "POST",
+                "sync/operations",
+                round.technicianToken(),
+                """
+                {"deviceId":"%s","operationId":"%s","workOrderId":"%s","baseVersion":0,
+                 "observedAt":"2027-06-01T08:00:00Z","narrative":"Note fictive"}
+                """
+                        .formatted(UUID.randomUUID(), UUID.randomUUID(), order));
+    }
+
+    /** Inserts notes of the technician with the given revisions on one of their planned OTs. */
+    private static void notesInBulk(JdbcTemplate jdbc, Round round, int first, int last) {
+        jdbc.update(
+                """
+                INSERT INTO siyana.sync_report (revision, account_id, device_id, operation_id,
+                    work_order_id, base_version, narrative, observed_at, received_at,
+                    acknowledged_version)
+                SELECT n, ?, gen_random_uuid(), gen_random_uuid(),
+                    (SELECT id FROM siyana.work_orders WHERE status = 'PLANNED' LIMIT 1),
+                    0, 'Note fictive', now(), now(), 0
+                FROM generate_series(?, ?) AS n
+                """,
+                round.technician(),
+                first,
+                last);
+        jdbc.update("UPDATE siyana.sync_clock SET revision = ?", last);
     }
 
     @Test
