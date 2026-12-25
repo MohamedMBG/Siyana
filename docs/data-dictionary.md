@@ -194,7 +194,7 @@ Les événements d’audit des DI sont des données métier : ils ne sont pas se
 
 | Serveur | Fonction |
 |---|---|
-| `registered_devices` | Relier un appareil à un compte et pouvoir le révoquer |
+| `sync_devices` | Relier un appareil à un compte (V14) ; la révocation relève de SOC-06 |
 | `processed_operations` | Mémoriser l'identifiant, l'empreinte du contenu et le résultat d'une opération reçue |
 | `sync_changes` | Journal durable des mises à jour, suppressions logiques et retraits d'accès |
 | `sync_clock` | Produire un ordre de changement compatible avec les commits |
@@ -220,6 +220,18 @@ la même transaction : `account_id` désigne le technicien affecté et
 `equipment_id` la machine de l’OT ; `equipment_name` reprend le nom de la
 fiche machine à chaque planification. `version` reste celle des accusés de
 note ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
+
+La migration `V14__sync_devices.sql` crée `sync_devices` (SYN-01,
+[ADR-039](decisions.md#adr-039--enregistrement-de-lappareil-et-contenu-du-chargement-initial-61-62)).
+Toutes les colonnes sont obligatoires.
+
+| Colonne ou contrainte | Règle |
+|---|---|
+| `account_id` | UUID, clé étrangère vers `users.id` : le compte de la session qui enregistre l’appareil. |
+| `device_id` | UUID créé une fois par l’application et envoyé dans chaque commande. |
+| `registered_at` | Date UTC du premier enregistrement par le serveur (`timestamptz`). |
+| `last_registered_at` | Date UTC du dernier enregistrement par le serveur (`timestamptz`), seule valeur modifiée par une répétition. |
+| Clé primaire `(account_id, device_id)` | Le même appareil enregistré par deux comptes donne deux lignes. |
 
 | SQLite | Fonction |
 |---|---|

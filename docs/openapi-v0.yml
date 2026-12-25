@@ -46,6 +46,46 @@ paths:
     "$ref": "./openapi/requests.yml#/paths/~1api~1v1~1intervention-requests~1{requestId}~1accept"
   /api/v1/intervention-requests/{requestId}/reject:
     "$ref": "./openapi/requests.yml#/paths/~1api~1v1~1intervention-requests~1{requestId}~1reject"
+  /api/v1/sync/devices/{deviceId}:
+    put:
+      operationId: "registerSyncDevice"
+      security:
+        - bearerAuth: []
+      summary: "Enregistrer l’appareil du compte avant le chargement initial"
+      description: >-
+        Sans corps. Tout compte qui peut charger la synchronisation enregistre l’appareil (SYN-01, ADR-039).
+        La répétition ne change que la date du dernier enregistrement. Le même identifiant enregistré par
+        deux comptes donne deux enregistrements distincts. Le chargement initial et les commandes n’exigent
+        pas cet enregistrement.
+      parameters:
+        -
+          name: "deviceId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+          description: "Identifiant créé une fois par l’application et envoyé dans chaque commande (deviceId)."
+      responses:
+        "204":
+          description: "Appareil enregistré pour le compte de la session."
+        "400":
+          description: "Le code INVALID_REQUEST indique un identifiant qui n’est pas un UUID canonique."
+          content:
+            "application/problem+json":
+              schema:
+                allOf:
+                  - "$ref": "./openapi/auth.yml#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "INVALID_REQUEST"
+        "401":
+          "$ref": "#/components/responses/SessionRejected"
+        "403":
+          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
   /api/v1/sync/bootstrap:
     get:
       operationId: "getSyncBootstrap"
@@ -54,7 +94,10 @@ paths:
       summary: "Charger les ordres de travail autorisés"
       responses:
         "200":
-          description: "Compte, ordres assignés sur les sites affectés au compte, changements et curseur relevés dans le même snapshot. Une planification ou une réaffectation (INT-04, ADR-038) s’y reflète dès le chargement suivant."
+          description: >-
+            Compte, OT planifiés, en cours ou en attente de pièce assignés au compte sur ses sites affectés,
+            machines de ces OT, changements et curseur relevés dans le même snapshot. Une planification ou une
+            réaffectation (INT-04, ADR-038) s’y reflète dès le chargement suivant (ADR-039).
           content:
             application/json:
               schema:
@@ -64,7 +107,7 @@ paths:
         "403":
           "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
         "409":
-          description: "Le code SNAPSHOT_TOO_LARGE indique qu’une collection dépasse 500 résultats. Aucun résultat partiel. La pagination du snapshot relève de SYN-01 (G3)."
+          description: "Le code SNAPSHOT_TOO_LARGE indique que les OT, les machines ou les changements dépassent 500 résultats. Aucun résultat partiel (ADR-039)."
           content:
             "application/problem+json":
               schema:
@@ -262,10 +305,17 @@ components:
   schemas:
     WorkOrder:
       type: "object"
+      description: "Triés par date prévue puis par identifiant."
       required:
         - "id"
         - "version"
         - "equipmentName"
+        - "equipmentId"
+        - "kind"
+        - "priority"
+        - "status"
+        - "dueAt"
+        - "plannedAt"
       properties:
         id:
           type: "string"
@@ -273,14 +323,93 @@ components:
         version:
           type: "integer"
           minimum: 0
+          description: "Version des accusés de note de la synchronisation."
         equipmentName:
           type: "string"
-          description: "Nom de la machine copié dans la projection lors de la planification de l’OT (INT-04, ADR-038), ou nom de l’OT du pilote."
+          description: "Nom de la machine copié dans la projection lors de la planification de l’OT (INT-04, ADR-038), conservé pour les versions antérieures de l’application."
+        equipmentId:
+          type: "string"
+          format: "uuid"
+          description: "Machine de l’OT, présente dans la collection equipment du même chargement."
+        kind:
+          type: "string"
+          enum:
+            - "CORRECTIVE"
+            - "PREVENTIVE"
+        priority:
+          type: "string"
+          enum:
+            - "LOW"
+            - "NORMAL"
+            - "HIGH"
+            - "CRITICAL"
+        status:
+          type: "string"
+          enum:
+            - "PLANNED"
+            - "IN_PROGRESS"
+            - "WAITING_PART"
+        dueAt:
+          type: "string"
+          format: "date-time"
+          description: "Échéance en UTC."
+        plannedAt:
+          type: "string"
+          format: "date-time"
+          description: "Date prévue en UTC."
+    Machine:
+      type: "object"
+      description: "Fiche d’une machine des OT du chargement (ADR-036), triées par code sans tenir compte de la casse."
+      required:
+        - "id"
+        - "code"
+        - "name"
+        - "model"
+        - "serialNumber"
+        - "criticality"
+        - "state"
+        - "location"
+        - "siteId"
+        - "lineId"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        code:
+          type: "string"
+        name:
+          type: "string"
+        model:
+          type: "string"
+          nullable: true
+        serialNumber:
+          type: "string"
+          nullable: true
+        criticality:
+          type: "string"
+          enum:
+            - "HIGH"
+            - "MEDIUM"
+            - "LOW"
+        state:
+          type: "string"
+          enum:
+            - "IN_SERVICE"
+            - "OUT_OF_SERVICE"
+        location:
+          type: "string"
+        siteId:
+          type: "string"
+          format: "uuid"
+        lineId:
+          type: "string"
+          format: "uuid"
     Bootstrap:
       type: "object"
       required:
         - "accountId"
         - "workOrders"
+        - "equipment"
         - "changes"
         - "nextCursor"
       properties:
@@ -292,6 +421,12 @@ components:
           maxItems: 500
           items:
             "$ref": "#/components/schemas/WorkOrder"
+        equipment:
+          type: "array"
+          maxItems: 500
+          description: "Machines distinctes des OT listés, lues dans le même snapshot."
+          items:
+            "$ref": "#/components/schemas/Machine"
         changes:
           type: "array"
           maxItems: 500
@@ -311,7 +446,7 @@ components:
         - "narrative"
       properties:
         deviceId:
-          description: "Identifiant stable du client conservé à chaque reprise. Gestion et révocation des appareils hors G2."
+          description: "Identifiant stable du client conservé à chaque reprise, celui de l’enregistrement de l’appareil. La liste et la révocation des appareils relèvent de SOC-06."
           type: "string"
           format: "uuid"
         operationId:

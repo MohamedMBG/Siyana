@@ -382,6 +382,7 @@ class SyncIntegrationTest {
                                     assertThat(refused.getReason())
                                             .isEqualTo("WORK_ORDER_NOT_FOUND"));
             assertThat(sync.bootstrap(owner).workOrders()).isEmpty();
+            assertThat(sync.bootstrap(owner).equipment()).isEmpty();
             assertThat(sync.changes(owner, 0, 50).changes()).isEmpty();
             assertThat(sync.equipment(owner)).isEmpty();
             assertThat(
@@ -410,12 +411,11 @@ class SyncIntegrationTest {
         run((jdbc, http, api) -> {
             UUID site = site(jdbc, "CAS");
             UUID machine = equipment(jdbc, site, line(jdbc, site, "CAS-L1"));
-            UUID manager = account(jdbc, "manager@example.invalid", "MAINTENANCE_MANAGER");
             UUID technician = account(jdbc, "technician@example.invalid", "TECHNICIAN");
             assign(jdbc, technician, site);
             String token = SiteIntegrationTest.login(http, api, "technician@example.invalid");
             UUID order = UUID.randomUUID();
-            workOrder(jdbc, order, site, machine, manager);
+            workOrder(jdbc, order, site, machine, technician);
             jdbc.update(
                     "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name) values (?, ?, ?, ?)",
                     order,
@@ -504,19 +504,20 @@ class SyncIntegrationTest {
         });
     }
 
-    /** The OT that a pilot row with the same id projects for its technician. */
+    /** The OT, planned for its technician, that a pilot row with the same id projects. */
     private static void workOrder(
-            JdbcTemplate jdbc, UUID order, UUID site, UUID equipment, UUID creator) {
+            JdbcTemplate jdbc, UUID order, UUID site, UUID equipment, UUID technician) {
         jdbc.update(
                 """
-                insert into siyana.work_orders
-                    (id, site_id, equipment_id, kind, priority, due_at, created_by, created_at)
-                values (?, ?, ?, 'CORRECTIVE', 'NORMAL', now(), ?, now())
+                insert into siyana.work_orders (id, site_id, equipment_id, kind, priority, due_at,
+                    status, assignee_id, planned_at, created_by, created_at)
+                values (?, ?, ?, 'CORRECTIVE', 'NORMAL', now(), 'PLANNED', ?, now(), ?, now())
                 """,
                 order,
                 site,
                 equipment,
-                creator);
+                technician,
+                technician);
     }
 
     private static String login(HttpClient http, String url, String email, String password)

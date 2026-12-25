@@ -1,0 +1,473 @@
+package ma.siyana.sync;
+
+import static ma.siyana.assets.SiteIntegrationTest.account;
+import static ma.siyana.assets.SiteIntegrationTest.assertProblem;
+import static ma.siyana.assets.SiteIntegrationTest.assign;
+import static ma.siyana.assets.SiteIntegrationTest.line;
+import static ma.siyana.assets.SiteIntegrationTest.login;
+import static ma.siyana.assets.SiteIntegrationTest.run;
+import static ma.siyana.assets.SiteIntegrationTest.send;
+import static ma.siyana.assets.SiteIntegrationTest.site;
+import static ma.siyana.assets.SiteIntegrationTest.unassign;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.jayway.jsonpath.JsonPath;
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class SyncFirstLoadIntegrationTest {
+    private static final String DEVICES =
+            """
+            SELECT account_id, registered_at, last_registered_at FROM siyana.sync_devices
+            WHERE device_id = ? ORDER BY account_id
+            """;
+
+    /** One site with a manager and two technicians, all logged in. */
+    private record Round(
+            JdbcTemplate jdbc,
+            HttpClient http,
+            String api,
+            UUID site,
+            UUID line,
+            UUID technician,
+            UUID colleague,
+            String managerToken,
+            String technicianToken,
+            String colleagueToken) {
+        HttpResponse<String> call(String method, String path, String token, String body)
+                throws Exception {
+            return send(http, method, api + path, token, body);
+        }
+
+        /** Creates an OT on the machine and plans it for the assignee, through the API. */
+        String plan(UUID machine, UUID assignee, String plannedAt) throws Exception {
+            var created =
+                    call(
+                            "POST",
+                            "work-orders",
+                            managerToken,
+                            "{\"equipmentId\":\"%s\",\"kind\":\"CORRECTIVE\",\"priority\":\"HIGH\",\"dueAt\":\"2027-06-30T00:00:00Z\"}"
+                                    .formatted(machine));
+            assertThat(created.statusCode()).isEqualTo(201);
+            String id = JsonPath.read(created.body(), "$.id");
+            assertThat(reassign(id, assignee, plannedAt, 0).statusCode()).isEqualTo(200);
+            return id;
+        }
+
+        HttpResponse<String> reassign(String id, UUID assignee, String plannedAt, long version)
+                throws Exception {
+            return call(
+                    "PUT",
+                    "work-orders/" + id + "/assignment",
+                    managerToken,
+                    "{\"technicianId\":\"%s\",\"plannedAt\":\"%s\",\"version\":%d}"
+                            .formatted(assignee, plannedAt, version));
+        }
+
+        String bootstrap(String token) throws Exception {
+            var response = call("GET", "sync/bootstrap", token, null);
+            assertThat(response.statusCode()).isEqualTo(200);
+            return response.body();
+        }
+
+        void status(String id, String status) {
+            jdbc.update(
+                    "UPDATE siyana.work_orders SET status = ? WHERE id = ?",
+                    status,
+                    UUID.fromString(id));
+        }
+    }
+
+    private interface RoundScenario {
+        void run(Round round) throws Exception;
+    }
+
+    private static void withRound(RoundScenario scenario) throws Exception {
+        run((jdbc, http, api) -> {
+            UUID casablanca = site(jdbc, "CAS");
+            UUID line = line(jdbc, casablanca, "CAS-L1");
+            UUID manager = account(jdbc, "manager@example.invalid", "MAINTENANCE_MANAGER");
+            UUID technician = account(jdbc, "technician@example.invalid", "TECHNICIAN");
+            UUID colleague = account(jdbc, "colleague@example.invalid", "TECHNICIAN");
+            for (UUID member : List.of(manager, technician, colleague)) {
+                assign(jdbc, member, casablanca);
+            }
+            scenario.run(
+                    new Round(
+                            jdbc,
+                            http,
+                            api,
+                            casablanca,
+                            line,
+                            technician,
+                            colleague,
+                            login(http, api, "manager@example.invalid"),
+                            login(http, api, "technician@example.invalid"),
+                            login(http, api, "colleague@example.invalid")));
+        });
+    }
+
+    private static UUID machine(
+            JdbcTemplate jdbc, UUID site, UUID line, String code, String model, String serial) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO siyana.equipment (id, site_id, line_id, code, name, model,
+                    serial_number, criticality, state, location)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'HIGH', 'OUT_OF_SERVICE', 'Atelier fictif')
+                """,
+                id,
+                site,
+                line,
+                code,
+                "Machine fictive " + code,
+                model,
+                serial);
+        return id;
+    }
+
+    @Test
+    void SYN01_devicesRegisterIdempotentlyPerAccount() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            String device = UUID.randomUUID().toString();
+            String path = "sync/devices/" + device;
+
+            var first = round.call("PUT", path, round.technicianToken(), null);
+            assertThat(first.statusCode()).isEqualTo(204);
+            assertThat(first.body()).isEmpty();
+            var registered = jdbc.queryForList(DEVICES, UUID.fromString(device));
+            assertThat(registered).hasSize(1);
+            assertThat(registered.get(0).get("account_id")).isEqualTo(round.technician());
+            assertThat(registered.get(0).get("last_registered_at"))
+                    .isEqualTo(registered.get(0).get("registered_at"));
+
+            assertThat(round.call("PUT", path, round.technicianToken(), null).statusCode())
+                    .isEqualTo(204);
+            var repeated = jdbc.queryForList(DEVICES, UUID.fromString(device));
+            assertThat(repeated).hasSize(1);
+            assertThat(repeated.get(0).get("registered_at"))
+                    .isEqualTo(registered.get(0).get("registered_at"));
+            assertThat((Timestamp) repeated.get(0).get("last_registered_at"))
+                    .isAfterOrEqualTo((Timestamp) registered.get(0).get("last_registered_at"));
+
+            // The same device id under another account is a separate registration (MOB-07).
+            assertThat(round.call("PUT", path, round.colleagueToken(), null).statusCode())
+                    .isEqualTo(204);
+            var accounts = jdbc.queryForList(DEVICES, UUID.fromString(device));
+            assertThat(accounts)
+                    .extracting(row -> row.get("account_id"))
+                    .containsExactlyInAnyOrder(round.technician(), round.colleague());
+            assertThat(
+                            accounts.stream()
+                                    .filter(row -> round.technician().equals(row.get("account_id")))
+                                    .findFirst()
+                                    .orElseThrow())
+                    .isEqualTo(repeated.get(0));
+
+            for (String malformed :
+                    List.of(
+                            "not-a-uuid",
+                            "1-1-1-1-1",
+                            device.replace("-", ""),
+                            device + "0",
+                            "%7B" + device + "%7D")) {
+                assertProblem(
+                        round.call(
+                                "PUT", "sync/devices/" + malformed, round.technicianToken(), null),
+                        400,
+                        "INVALID_REQUEST");
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM siyana.sync_devices", Long.class))
+                    .isEqualTo(2L);
+        });
+    }
+
+    @Test
+    void NFRSEC01_deviceRegistrationNeedsAValidSessionWithAChangedPassword() throws Exception {
+        withRound(round -> {
+            String path = "sync/devices/" + UUID.randomUUID();
+            for (String token : Arrays.asList("invalid", null)) {
+                var refused = round.call("PUT", path, token, null);
+                assertProblem(refused, 401, "SESSION_REJECTED");
+                assertThat(refused.headers().firstValue("WWW-Authenticate"))
+                        .contains("Bearer realm=\"siyana\"");
+            }
+            assertProblem(
+                    round.call("PUT", "sync/devices/not-a-uuid", null, null),
+                    401,
+                    "SESSION_REJECTED");
+            round.jdbc()
+                    .update(
+                            "UPDATE siyana.users SET must_change_password = true WHERE id = ?",
+                            round.technician());
+            assertProblem(
+                    round.call("PUT", path, round.technicianToken(), null),
+                    403,
+                    "PASSWORD_CHANGE_REQUIRED");
+            round.jdbc()
+                    .update(
+                            "UPDATE siyana.users SET enabled = false WHERE id = ?",
+                            round.colleague());
+            assertProblem(
+                    round.call("PUT", path, round.colleagueToken(), null), 401, "SESSION_REJECTED");
+            assertThat(
+                            round.jdbc()
+                                    .queryForObject(
+                                            "SELECT count(*) FROM siyana.sync_devices", Long.class))
+                    .isZero();
+        });
+    }
+
+    @Test
+    void MOB01_SOC02_bootstrapServesOnlyTheCallersRoundWithItsMachines() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            UUID press = machine(jdbc, round.site(), round.line(), "a-press", "Modèle P", "SN-P");
+            UUID pump = machine(jdbc, round.site(), round.line(), "B-PUMP", null, null);
+            UUID fan = machine(jdbc, round.site(), round.line(), "C-FAN", null, null);
+            String planned = round.plan(pump, round.technician(), "2027-06-02T07:00:00Z");
+            String started = round.plan(press, round.technician(), "2027-06-01T07:00:00.5Z");
+            round.status(started, "IN_PROGRESS");
+            String waiting = round.plan(press, round.technician(), "2027-06-03T07:00:00Z");
+            round.status(waiting, "WAITING_PART");
+            String cancelled = round.plan(fan, round.technician(), "2027-06-01T06:00:00Z");
+            round.status(cancelled, "CANCELLED");
+            String colleagues = round.plan(fan, round.colleague(), "2027-06-01T07:00:00Z");
+            // A new OT that still has a pilot projection, as the G2 seed created them.
+            UUID unplanned = UUID.randomUUID();
+            jdbc.update(
+                    """
+                    INSERT INTO siyana.work_orders
+                        (id, site_id, equipment_id, kind, priority, due_at, created_by, created_at)
+                    VALUES (?, ?, ?, 'PREVENTIVE', 'LOW', now(), ?, now())
+                    """,
+                    unplanned,
+                    round.site(),
+                    fan,
+                    round.technician());
+            jdbc.update(
+                    "INSERT INTO siyana.sync_work_order (id, account_id, equipment_id, equipment_name) VALUES (?, ?, ?, 'Pilote')",
+                    unplanned,
+                    round.technician(),
+                    fan);
+            // An OT of a site the technician does not hold, assigned to the technician.
+            UUID rabat = site(jdbc, "RAB");
+            UUID rabatMachine =
+                    machine(jdbc, rabat, line(jdbc, rabat, "RAB-L1"), "RAB-01", null, null);
+            UUID elsewhere = UUID.randomUUID();
+            jdbc.update(
+                    """
+                    INSERT INTO siyana.work_orders (id, site_id, equipment_id, kind, priority,
+                        due_at, status, assignee_id, planned_at, created_by, created_at)
+                    VALUES (?, ?, ?, 'CORRECTIVE', 'NORMAL', now(), 'PLANNED', ?, now(), ?, now())
+                    """,
+                    elsewhere,
+                    rabat,
+                    rabatMachine,
+                    round.technician(),
+                    round.technician());
+            jdbc.update(
+                    "INSERT INTO siyana.sync_work_order (id, account_id, equipment_id, equipment_name) VALUES (?, ?, ?, 'Rabat')",
+                    elsewhere,
+                    round.technician(),
+                    rabatMachine);
+
+            String snapshot = round.bootstrap(round.technicianToken());
+            assertThat(JsonPath.<List<String>>read(snapshot, "$.workOrders[*].id"))
+                    .containsExactly(started, planned, waiting);
+            assertThat(JsonPath.<List<String>>read(snapshot, "$.workOrders[*].status"))
+                    .containsExactly("IN_PROGRESS", "PLANNED", "WAITING_PART");
+            Map<String, Object> first = JsonPath.read(snapshot, "$.workOrders[0]");
+            assertThat(first)
+                    .containsExactlyInAnyOrderEntriesOf(
+                            Map.of(
+                                    "id", started,
+                                    "version", 0,
+                                    "equipmentName", "Machine fictive a-press",
+                                    "equipmentId", press.toString(),
+                                    "kind", "CORRECTIVE",
+                                    "priority", "HIGH",
+                                    "status", "IN_PROGRESS",
+                                    "dueAt", "2027-06-30T00:00:00Z",
+                                    "plannedAt", "2027-06-01T07:00:00.5Z"));
+            assertThat(JsonPath.<List<String>>read(snapshot, "$.equipment[*].id"))
+                    .containsExactly(press.toString(), pump.toString());
+            Map<String, Object> pressRecord = JsonPath.read(snapshot, "$.equipment[0]");
+            assertThat(pressRecord)
+                    .containsExactlyInAnyOrderEntriesOf(
+                            Map.of(
+                                    "id", press.toString(),
+                                    "code", "a-press",
+                                    "name", "Machine fictive a-press",
+                                    "model", "Modèle P",
+                                    "serialNumber", "SN-P",
+                                    "criticality", "HIGH",
+                                    "state", "OUT_OF_SERVICE",
+                                    "location", "Atelier fictif",
+                                    "siteId", round.site().toString(),
+                                    "lineId", round.line().toString()));
+            Map<String, Object> pumpRecord = JsonPath.read(snapshot, "$.equipment[1]");
+            assertThat(pumpRecord).containsEntry("model", null).containsEntry("serialNumber", null);
+            assertThat(JsonPath.<List<String>>read(snapshot, "$.workOrders[*].id"))
+                    .doesNotContain(
+                            cancelled, colleagues, unplanned.toString(), elsewhere.toString());
+
+            String colleagueSnapshot = round.bootstrap(round.colleagueToken());
+            assertThat(JsonPath.<List<String>>read(colleagueSnapshot, "$.workOrders[*].id"))
+                    .containsExactly(colleagues);
+            assertThat(JsonPath.<List<String>>read(colleagueSnapshot, "$.equipment[*].id"))
+                    .containsExactly(fan.toString());
+
+            // A reassignment moves the OT and its machine to the new technician's next load.
+            assertThat(
+                            round.reassign(planned, round.colleague(), "2027-06-04T07:00:00Z", 1)
+                                    .statusCode())
+                    .isEqualTo(200);
+            String moved = round.bootstrap(round.technicianToken());
+            assertThat(JsonPath.<List<String>>read(moved, "$.workOrders[*].id"))
+                    .containsExactly(started, waiting);
+            assertThat(JsonPath.<List<String>>read(moved, "$.equipment[*].id"))
+                    .containsExactly(press.toString());
+            String received = round.bootstrap(round.colleagueToken());
+            assertThat(JsonPath.<List<String>>read(received, "$.workOrders[*].id"))
+                    .containsExactly(colleagues, planned);
+            assertThat(JsonPath.<List<String>>read(received, "$.equipment[*].id"))
+                    .containsExactly(pump.toString(), fan.toString());
+
+            // A removed site hides its OTs and machines at the next load.
+            unassign(jdbc, round.technician(), round.site());
+            String hidden = round.bootstrap(round.technicianToken());
+            assertThat((List<?>) JsonPath.read(hidden, "$.workOrders")).isEmpty();
+            assertThat((List<?>) JsonPath.read(hidden, "$.equipment")).isEmpty();
+        });
+    }
+
+    @Test
+    void SYN01_snapshotOverTheLimitIsRefusedWithoutPartialResult() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
+            plannedInBulk(jdbc, round, press, "PLANNED", 500);
+            plannedInBulk(jdbc, round, press, "CANCELLED", 1);
+            String full = round.bootstrap(round.technicianToken());
+            assertThat((List<?>) JsonPath.read(full, "$.workOrders")).hasSize(500);
+            assertThat(JsonPath.<List<String>>read(full, "$.equipment[*].id"))
+                    .containsExactly(press.toString());
+
+            plannedInBulk(jdbc, round, press, "IN_PROGRESS", 1);
+            var refused = round.call("GET", "sync/bootstrap", round.technicianToken(), null);
+            assertProblem(refused, 409, "SNAPSHOT_TOO_LARGE");
+            assertThat(refused.body()).doesNotContain("workOrders", "equipment", "nextCursor");
+        });
+    }
+
+    @Test
+    void SYN01_concurrentAssignmentIsWhollyInOrOutOfTheSnapshot() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
+            UUID pump = machine(jdbc, round.site(), round.line(), "PUMP", null, null);
+            String kept = round.plan(press, round.technician(), "2027-06-01T07:00:00Z");
+            var created =
+                    round.call(
+                            "POST",
+                            "work-orders",
+                            round.managerToken(),
+                            "{\"equipmentId\":\"%s\",\"kind\":\"PREVENTIVE\",\"priority\":\"LOW\",\"dueAt\":\"2027-06-30T00:00:00Z\"}"
+                                    .formatted(pump));
+            assertThat(created.statusCode()).isEqualTo(201);
+            String added = JsonPath.read(created.body(), "$.id");
+
+            // The load takes its snapshot, then waits on the journal while both plannings commit.
+            HttpResponse<String> during;
+            try (var pool = Executors.newSingleThreadExecutor();
+                    var connection = jdbc.getDataSource().getConnection()) {
+                connection.setAutoCommit(false);
+                try (var lock = connection.createStatement()) {
+                    lock.execute("LOCK TABLE siyana.sync_report IN ACCESS EXCLUSIVE MODE");
+                }
+                var load =
+                        CompletableFuture.supplyAsync(
+                                () -> {
+                                    try {
+                                        return round.call(
+                                                "GET",
+                                                "sync/bootstrap",
+                                                round.technicianToken(),
+                                                null);
+                                    } catch (Exception failure) {
+                                        throw new CompletionException(failure);
+                                    }
+                                },
+                                pool);
+                await().atMost(Duration.ofSeconds(30))
+                        .until(() ->
+                                jdbc.queryForObject(
+                                                """
+                                                SELECT count(*) FROM pg_stat_activity
+                                                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                                                """,
+                                                Integer.class)
+                                        > 0);
+                assertThat(
+                                round.reassign(added, round.technician(), "2027-06-02T07:00:00Z", 0)
+                                        .statusCode())
+                        .isEqualTo(200);
+                assertThat(
+                                round.reassign(kept, round.colleague(), "2027-06-03T07:00:00Z", 1)
+                                        .statusCode())
+                        .isEqualTo(200);
+                connection.rollback();
+                during = load.get(30, TimeUnit.SECONDS);
+            }
+            assertThat(during.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<String>>read(during.body(), "$.workOrders[*].id"))
+                    .containsExactly(kept);
+            assertThat(JsonPath.<List<String>>read(during.body(), "$.equipment[*].id"))
+                    .containsExactly(press.toString());
+
+            String after = round.bootstrap(round.technicianToken());
+            assertThat(JsonPath.<List<String>>read(after, "$.workOrders[*].id"))
+                    .containsExactly(added);
+            assertThat(JsonPath.<List<String>>read(after, "$.equipment[*].id"))
+                    .containsExactly(pump.toString());
+        });
+    }
+
+    /** Inserts OTs of the technician in the given state with their projection rows. */
+    private static void plannedInBulk(
+            JdbcTemplate jdbc, Round round, UUID machine, String status, int count) {
+        jdbc.update(
+                """
+                WITH orders AS (
+                    INSERT INTO siyana.work_orders (id, site_id, equipment_id, kind, priority,
+                        due_at, status, assignee_id, planned_at, created_by, created_at)
+                    SELECT gen_random_uuid(), ?, ?, 'CORRECTIVE', 'NORMAL', now(), ?, ?, now(), ?,
+                        now()
+                    FROM generate_series(1, ?)
+                    RETURNING id, assignee_id, equipment_id)
+                INSERT INTO siyana.sync_work_order (id, account_id, equipment_id, equipment_name)
+                SELECT id, assignee_id, equipment_id, 'Machine fictive' FROM orders
+                """,
+                round.site(),
+                machine,
+                status,
+                round.technician(),
+                round.technician(),
+                count);
+    }
+}
