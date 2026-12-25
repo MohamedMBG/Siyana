@@ -59,6 +59,7 @@ class WorkOrderIntegrationTest {
             assertThat(JsonPath.<String>read(preventive.body(), "$.dueAt"))
                     .isEqualTo("2027-01-15T08:00:00.123456Z");
             assertThat(JsonPath.<String>read(preventive.body(), "$.status")).isEqualTo("NEW");
+            assertThat(JsonPath.<String>read(preventive.body(), "$.requestId")).isNull();
             assertThat(JsonPath.<Integer>read(preventive.body(), "$.version")).isZero();
             assertThat(JsonPath.<String>read(preventive.body(), "$.createdBy"))
                     .isEqualTo(manager.toString());

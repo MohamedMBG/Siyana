@@ -107,7 +107,7 @@ La migration `V7__work_orders.sql` ajoute à `equipment` l’unicité du couple 
 
 | Table | Colonnes et contraintes |
 |---|---|
-| `work_orders` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `equipment_id` UUID. La clé étrangère composite `(equipment_id, site_id)` vers `equipment(id, site_id)` impose que l’OT porte le site de sa machine. `kind` vaut `CORRECTIVE` ou `PREVENTIVE`. `priority` vaut `LOW`, `NORMAL`, `HIGH` ou `CRITICAL`. `due_at` est l’échéance UTC (`timestamptz`). `status` vaut `NEW` par défaut, seul état admis jusqu’à INT-05. `version` entier positif ou nul, 0 par défaut. `created_by` UUID, clé étrangère vers `users.id`, tiré de la session. `created_at` date UTC d’enregistrement par le serveur (`timestamptz`). Aucune colonne ne désigne une DI : un OT, préventif ou correctif, existe sans DI. |
+| `work_orders` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `equipment_id` UUID. La clé étrangère composite `(equipment_id, site_id)` vers `equipment(id, site_id)` impose que l’OT porte le site de sa machine. `kind` vaut `CORRECTIVE` ou `PREVENTIVE`. `priority` vaut `LOW`, `NORMAL`, `HIGH` ou `CRITICAL`. `due_at` est l’échéance UTC (`timestamptz`). `status` vaut `NEW` par défaut, seul état admis jusqu’à INT-05. `version` entier positif ou nul, 0 par défaut. `created_by` UUID, clé étrangère vers `users.id`, tiré de la session. `created_at` date UTC d’enregistrement par le serveur (`timestamptz`). V7 ne porte aucune colonne de DI : un OT, préventif ou correctif, existe sans DI. Le lien facultatif vers une DI acceptée est ajouté par V13. |
 
 ### Mots de passe temporaires ajoutés par V8 (SOC-07)
 
@@ -189,6 +189,19 @@ Les événements d’audit des DI sont des données métier : ils ne sont pas se
 | `REQUEST_SUBMITTED` | `INTERVENTION_REQUEST` | `status` (`SUBMITTED`), `siteId`, `equipmentId`, `severity`, `machineStopped` ; jamais le symptôme, texte libre |
 | `REQUEST_ACCEPTED` | `INTERVENTION_REQUEST` | `status` (`ACCEPTED`), `reason`, motif de la décision |
 | `REQUEST_REJECTED` | `INTERVENTION_REQUEST` | `status` (`REJECTED`), `reason`, motif de la décision |
+
+### Lien entre un OT et sa DI ajouté par V13 (INT-03, INT-02)
+
+La migration `V13__work_order_request_link.sql` relie un OT correctif à la DI acceptée à laquelle il répond ([ADR-041](decisions.md#adr-041--ot-créé-depuis-une-di-acceptée-52-51)). Une DI acceptée peut être liée à plusieurs OT (CDC, section 8). Les OT existants gardent un lien vide.
+
+| Colonne ou contrainte | Règle |
+|---|---|
+| `intervention_requests (id, site_id, equipment_id)` | Unicité ajoutée pour servir de cible à la clé composite de `work_orders`. |
+| `work_orders.request_id` | UUID facultatif, indexé : la DI à laquelle répond l’OT, `NULL` pour un OT sans DI, préventif notamment. |
+| Clé étrangère `(request_id, site_id, equipment_id)` | Vers `intervention_requests (id, site_id, equipment_id)` : un OT lié porte le site et la machine de sa DI. Elle n’est pas contrôlée quand `request_id` est `NULL`. |
+| `work_orders_request_kind_check` | Un OT lié à une DI est `CORRECTIVE`. |
+
+L’état `ACCEPTED` de la DI est contrôlé par le serveur à la création de l’OT, sous un verrou partagé de la ligne de la DI ; une DI acceptée ne change plus d’état. La création d’un OT n’écrit pas d’événement d’audit.
 
 ## 3. Tables de synchronisation
 
