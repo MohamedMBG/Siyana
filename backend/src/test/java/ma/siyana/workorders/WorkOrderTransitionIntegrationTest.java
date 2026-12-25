@@ -68,6 +68,11 @@ class WorkOrderTransitionIntegrationTest {
                             "resume",
                             "wait-for-part",
                             "interrupt")) {
+                if (command.equals("interrupt")) {
+                    // Work recorded before the interruption is kept (ADR-002).
+                    assertThat(site.note(site.technicianToken(), interrupted).statusCode())
+                            .isEqualTo(200);
+                }
                 var moved = act(site, interrupted, command);
                 assertThat(moved.statusCode()).isEqualTo(200);
                 assertThat(
@@ -127,7 +132,15 @@ class WorkOrderTransitionIntegrationTest {
                                     site.call("GET", "sync/changes", site.technicianToken(), null)
                                             .body(),
                                     "$.changes[*].workOrderId"))
-                    .containsExactly(interrupted);
+                    .containsExactly(interrupted, interrupted);
+
+            String started = site.create();
+            for (String command : List.of("assignment", "start", "interrupt")) {
+                assertThat(act(site, started, command).statusCode()).isEqualTo(200);
+            }
+            assertThat(site.state(started).get("status")).isEqualTo("CANCELLED");
+            assertThat(site.events(started).getLast().get("action"))
+                    .isEqualTo("WORK_ORDER_INTERRUPTED");
 
             String unplanned = site.create();
             String planned = site.create();
