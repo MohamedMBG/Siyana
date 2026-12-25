@@ -3,13 +3,14 @@ info:
   title: Siyana, ordres de travail
   version: 0.1.0
   description: >-
-    Création, lecture et planification d’un OT par le responsable maintenance, limitées aux sites
-    affectés au compte authentifié (CDC, sections 3, 7 C et 8, INT-03, INT-04, SOC-02 ; ADR-031,
+    Création, lecture et planification d’un OT par le responsable maintenance, et transitions
+    d’état par le responsable ou le technicien affecté, limitées aux sites affectés au compte
+    authentifié (CDC, sections 3, 7 C et 8, INT-03, INT-04, INT-05, SOC-02 ; ADR-002, ADR-031,
     ADR-033 et ADR-038). Les rôles et les affectations sont relus à chaque requête : un changement
     s’applique aux sessions déjà ouvertes. Le technicien reçoit ses OT affectés par la
-    synchronisation mobile. Une planification porte la version de l’OT sur laquelle elle a été
-    décidée et écrit un événement d’audit avec l’auteur de la session et la date du serveur
-    (SOC-05). Données fictives uniquement.
+    synchronisation mobile. Chaque commande porte la version de l’OT sur laquelle elle a été
+    décidée ; chaque planification et chaque transition écrit un événement d’audit avec l’auteur
+    de la session et la date du serveur (SOC-05). Données fictives uniquement.
 paths:
   /api/v1/work-orders:
     post:
@@ -171,6 +172,77 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: './auth.yml#/components/responses/Error'
+  /api/v1/work-orders/{workOrderId}/{command}:
+    post:
+      operationId: transitionWorkOrder
+      summary: Appliquer une transition d’état
+      description: >-
+        `start` (PLANNED vers IN_PROGRESS), `wait-for-part` (IN_PROGRESS vers WAITING_PART) et
+        `resume` (WAITING_PART vers IN_PROGRESS) sont réservés au rôle TECHNICIAN, sur un OT qui
+        lui est affecté. `cancel` (NEW ou PLANNED vers CANCELLED) et `interrupt` (IN_PROGRESS ou
+        WAITING_PART vers CANCELLED, travaux conservés) sont réservés au rôle
+        MAINTENANCE_MANAGER et demandent un motif (ADR-002). Le corps est lu après le contrôle du
+        rôle. Toute autre transition est refusée sans modification. La fin d’intervention, le
+        retour et la clôture arrivent avec INT-06 et INT-07. Événements `WORK_ORDER_STARTED`,
+        `WORK_ORDER_WAITING_PART`, `WORK_ORDER_RESUMED`, `WORK_ORDER_CANCELLED` et
+        `WORK_ORDER_INTERRUPTED`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkOrderId'
+        - name: command
+          in: path
+          required: true
+          description: Une commande inconnue reçoit 400 INVALID_REQUEST.
+          schema:
+            type: string
+            enum: [start, wait-for-part, resume, cancel, interrupt]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitionInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/Changed'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          description: Le compte n’a pas le rôle exigé par la commande.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [ACCESS_DENIED]
+        '404':
+          description: >-
+            OT inconnu, d’un site non affecté au compte ou, pour une commande du technicien, non
+            affecté à l’appelant. La réponse est identique dans ces cas, hormis le chemin repris
+            dans `instance`.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [WORK_ORDER_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
 components:
   parameters:
     WorkOrderId:
@@ -189,9 +261,10 @@ components:
             $ref: '#/components/schemas/WorkOrder'
     InvalidRequest:
       description: >-
-        Identifiant ou corps invalide (clé absente, en double ou en trop, version négative ou non
-        entière, date non UTC, UUID non canonique), signalé après le contrôle du rôle. Rien n’est
-        modifié.
+        Identifiant, commande ou corps invalide (clé absente, en double ou en trop, version
+        négative ou non entière, date non UTC, UUID non canonique, motif absent, vide, de plus de
+        1 000 caractères, contenant un caractère de contrôle ou donné à une commande sans motif),
+        signalé après le contrôle du rôle. Rien n’est modifié.
       content:
         application/problem+json:
           schema:
@@ -205,9 +278,10 @@ components:
                     enum: [INVALID_REQUEST]
     Conflict:
       description: >-
-        La version envoyée n’est plus celle de l’OT. Rien n’est modifié ; la réponse donne l’état
-        et la version actuels. De deux commandes concurrentes sur la même version, une seule
-        réussit.
+        `VERSION_CONFLICT` : la version envoyée n’est plus celle de l’OT. `TRANSITION_NOT_ALLOWED`
+        : la commande n’est pas permise dans l’état actuel. Rien n’est modifié ; la réponse donne
+        l’état et la version actuels. De deux commandes concurrentes sur la même version, une
+        seule réussit.
       content:
         application/problem+json:
           schema:
@@ -218,7 +292,7 @@ components:
                 properties:
                   code:
                     type: string
-                    enum: [VERSION_CONFLICT]
+                    enum: [VERSION_CONFLICT, TRANSITION_NOT_ALLOWED]
                   currentStatus:
                     $ref: '#/components/schemas/Status'
                   currentVersion:
@@ -253,8 +327,8 @@ components:
       type: string
       enum: [NEW, PLANNED, IN_PROGRESS, WAITING_PART, CANCELLED]
       description: >-
-        Nouveau, Planifié, En cours, Attente pièce et Annulé (CDC, section 8). Les transitions vers
-        les trois derniers arrivent avec INT-05 ; Terminé et Clôturé avec INT-06 et INT-07.
+        Nouveau, Planifié, En cours, Attente pièce et Annulé (CDC, section 8). Les états Terminé
+        et Clôturé arrivent avec INT-06 et INT-07.
     Version:
       type: integer
       format: int64
@@ -276,6 +350,21 @@ components:
           description: Date prévue en UTC, au même format que `dueAt`.
         version:
           $ref: '#/components/schemas/Version'
+    TransitionInput:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          $ref: '#/components/schemas/Version'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: >-
+            Obligatoire pour `cancel` et `interrupt`, interdit pour les autres commandes. Débarrassé
+            des espaces de début et de fin, non vide, 1 000 caractères au plus, sans caractère de
+            contrôle ni demi-paire de substitution. Conservé dans l’événement d’audit.
     WorkOrderInput:
       type: object
       additionalProperties: false
@@ -345,7 +434,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: Augmente de 1 à chaque planification.
+          description: Augmente de 1 à chaque planification et à chaque transition.
         createdBy:
           type: string
           format: uuid

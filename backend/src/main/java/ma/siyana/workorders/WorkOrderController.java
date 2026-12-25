@@ -1,5 +1,7 @@
 package ma.siyana.workorders;
 
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.UUID;
 import ma.siyana.JsonRequests;
 import ma.siyana.ProblemResponses;
@@ -22,7 +24,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Creation, reading and planning of OT by the maintenance manager, within the caller's sites. */
+/**
+ * OT within the caller's sites: creation, reading and planning by the maintenance manager, and the
+ * transitions of CDC section 8 by the manager or the assigned technician.
+ */
 @RestController
 @RequestMapping("/api/v1/work-orders")
 public class WorkOrderController {
@@ -88,11 +93,39 @@ public class WorkOrderController {
                 version(body.path("version")));
     }
 
-    @ExceptionHandler(WorkOrders.StaleVersion.class)
-    public ProblemDetail staleVersion(WorkOrders.StaleVersion stale) {
-        var problem = ProblemResponses.problem(messages, HttpStatus.CONFLICT, "VERSION_CONFLICT");
-        problem.setProperty("currentStatus", stale.status);
-        problem.setProperty("currentVersion", stale.version);
+    // The command fixes the role, so the body is read only after the role check.
+    @PostMapping("/{workOrderId}/{command}")
+    public WorkOrders.WorkOrder transition(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable String workOrderId,
+            @PathVariable String command,
+            @RequestBody(required = false) String json) {
+        UUID actor = sessions.authorize(auth);
+        WorkOrders.Action action =
+                Arrays.stream(WorkOrders.Action.values())
+                        .filter(candidate ->
+                                candidate
+                                        .name()
+                                        .toLowerCase(Locale.ROOT)
+                                        .replace('_', '-')
+                                        .equals(command))
+                        .findFirst()
+                        .orElseThrow(JsonRequests.Invalid::new);
+        accounts.require(actor, action.role);
+        UUID id = JsonRequests.uuid(workOrderId);
+        JsonNode body = JsonRequests.object(json);
+        String reason = action.needsReason() ? JsonRequests.text(body.path("reason"), 1000) : null;
+        if (body.size() != (reason == null ? 1 : 2)) {
+            throw new JsonRequests.Invalid();
+        }
+        return workOrders.transition(actor, id, action, version(body.path("version")), reason);
+    }
+
+    @ExceptionHandler(WorkOrders.Conflict.class)
+    public ProblemDetail conflict(WorkOrders.Conflict conflict) {
+        var problem = ProblemResponses.problem(messages, HttpStatus.CONFLICT, conflict.code);
+        problem.setProperty("currentStatus", conflict.status);
+        problem.setProperty("currentVersion", conflict.version);
         return problem;
     }
 

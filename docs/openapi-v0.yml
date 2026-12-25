@@ -36,6 +36,8 @@ paths:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}"
   /api/v1/work-orders/{workOrderId}/assignment:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1assignment"
+  /api/v1/work-orders/{workOrderId}/{command}:
+    "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1{command}"
   /api/v1/intervention-requests:
     "$ref": "./openapi/requests.yml#/paths/~1api~1v1~1intervention-requests"
   /api/v1/intervention-requests/mine:
@@ -54,7 +56,7 @@ paths:
       summary: "Charger les ordres de travail autorisés"
       responses:
         "200":
-          description: "Compte, ordres assignés sur les sites affectés au compte, changements et curseur relevés dans le même snapshot. Une planification ou une réaffectation (INT-04, ADR-038) s’y reflète dès le chargement suivant."
+          description: "Compte, ordres assignés sur les sites affectés au compte, hors OT annulés, changements et curseur relevés dans le même snapshot. Une planification ou une réaffectation (INT-04, ADR-038) s’y reflète dès le chargement suivant."
           content:
             application/json:
               schema:
@@ -214,7 +216,7 @@ paths:
       summary: "Lister les équipements accessibles"
       responses:
         "200":
-          description: "Équipements des OT assignés au compte sur ses sites affectés."
+          description: "Équipements des OT assignés au compte sur ses sites affectés, hors OT annulés."
           content:
             application/json:
               schema:
