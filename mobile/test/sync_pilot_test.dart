@@ -326,7 +326,7 @@ void main() {
         final store = await fixture.bootstrap();
         final device = await store.deviceId();
         final register = 'PUT /api/v1/sync/devices/$device';
-        // The first load learns the account, then registers before applying.
+        // Without an open store, the snapshot names the account file first.
         expect(fixture.calls, ['GET /api/v1/sync/bootstrap', register]);
 
         await store.saveDraft(
