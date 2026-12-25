@@ -76,7 +76,11 @@ public class AuditTrail {
                 .update();
     }
 
-    /** Newest first; {@code before} is the id of the oldest event already read, or null. */
+    /**
+     * Administration events only, newest first; {@code before} is the id of the oldest event
+     * already read, or null. Business events, such as machine changes, stay within the sites of
+     * their readers and are not served here (ADR-035, ADR-036).
+     */
     @Transactional(readOnly = true)
     Page page(int limit, Long before) {
         var events =
@@ -85,7 +89,8 @@ public class AuditTrail {
                                 SELECT id, occurred_at, actor_id, action, resource_type, resource_id,
                                        CAST(details AS text) AS details
                                 FROM siyana.audit_events
-                                WHERE CAST(:before AS bigint) IS NULL OR id < :before
+                                WHERE resource_type IN ('ACCOUNT', 'SITE', 'LINE')
+                                    AND (CAST(:before AS bigint) IS NULL OR id < :before)
                                 ORDER BY id DESC LIMIT :limit
                                 """)
                         .param("before", before)

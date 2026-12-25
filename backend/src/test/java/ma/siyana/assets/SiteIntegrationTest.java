@@ -47,12 +47,10 @@ public class SiteIntegrationTest {
             UUID rabat = site(jdbc, "RAB");
             UUID casablancaLine = line(jdbc, casablanca, "CAS-L1");
             UUID rabatLine = line(jdbc, rabat, "RAB-L1");
-            String machine = "INSERT INTO siyana.equipment (id, site_id, line_id) VALUES (?, ?, ?)";
 
-            assertThatThrownBy(() -> jdbc.update(machine, UUID.randomUUID(), casablanca, rabatLine))
+            assertThatThrownBy(() -> equipment(jdbc, casablanca, rabatLine))
                     .isInstanceOf(DataIntegrityViolationException.class);
-            assertThat(jdbc.update(machine, UUID.randomUUID(), casablanca, casablancaLine))
-                    .isEqualTo(1);
+            equipment(jdbc, casablanca, casablancaLine);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM siyana.equipment", Integer.class))
                     .isEqualTo(1);
             // Codes and names are stored trimmed and non-blank whatever the write path.
@@ -411,13 +409,21 @@ public class SiteIntegrationTest {
         }
     }
 
+    /** Inserts a fictional machine whose code is derived from its generated id. */
     public static UUID equipment(JdbcTemplate jdbc, UUID site, UUID line) {
         UUID id = UUID.randomUUID();
+        String code = id.toString().replace("-", "");
         jdbc.update(
-                "INSERT INTO siyana.equipment (id, site_id, line_id) VALUES (?, ?, ?)",
+                """
+                INSERT INTO siyana.equipment
+                    (id, site_id, line_id, code, name, criticality, state, location)
+                VALUES (?, ?, ?, ?, ?, 'MEDIUM', 'IN_SERVICE', 'Atelier fictif')
+                """,
                 id,
                 site,
-                line);
+                line,
+                code,
+                "Machine " + code);
         return id;
     }
 
