@@ -10,18 +10,22 @@ const severityLabels: Record<Severity, string> = fr.severityLabels;
 const statusLabels: Record<Status, string> = fr.statusLabels;
 const localTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
+type Refusal = { field: keyof InterventionRequestInput; message: string };
+
 // Mirrors the server rules of INT-01 (ADR-037) so that an incomplete request is refused before sending.
-export function readRequest(data: FormData): InterventionRequestInput | string {
+export function readRequest(data: FormData): InterventionRequestInput | Refusal {
   const equipmentId = String(data.get('equipmentId') ?? '');
   const symptom = String(data.get('symptom') ?? '').trim();
   const severity = Severity.find((level) => level === data.get('severity'));
   const stopped = data.get('machineStopped');
   const stoppedAt = String(data.get('stoppedAt') ?? '');
-  if (!equipmentId) return fr.missingEquipment;
-  if (!symptom || [...symptom].length > 1000 || /\p{Cc}/u.test(symptom)) return fr.invalidSymptom;
-  if (!severity) return fr.missingSeverity;
-  if (stopped !== 'true' && stopped !== 'false') return fr.missingStop;
-  if (stopped === 'true' && !localTime.test(stoppedAt)) return fr.missingStopTime;
+  if (!equipmentId) return { field: 'equipmentId', message: fr.missingEquipment };
+  if (!symptom || [...symptom].length > 1000 || /\p{Cc}/u.test(symptom)) {
+    return { field: 'symptom', message: fr.invalidSymptom };
+  }
+  if (!severity) return { field: 'severity', message: fr.missingSeverity };
+  if (stopped !== 'true' && stopped !== 'false') return { field: 'machineStopped', message: fr.missingStop };
+  if (stopped === 'true' && !localTime.test(stoppedAt)) return { field: 'stoppedAt', message: fr.missingStopTime };
   return {
     equipmentId, symptom, severity, machineStopped: stopped === 'true',
     stoppedAt: stopped === 'true' ? siteTimeToUtc(stoppedAt) : null,
@@ -169,10 +173,12 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = readRequest(new FormData(event.currentTarget));
+    const form = event.currentTarget;
+    const input = readRequest(new FormData(form));
     setNotice('');
-    if (typeof input === 'string') {
-      setError(input);
+    if ('message' in input) {
+      setError(input.message);
+      form.querySelector<HTMLElement>(`[name="${input.field}"]`)?.focus();
       return false;
     }
     setBusy(true);

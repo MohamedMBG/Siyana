@@ -45,16 +45,16 @@ test('INT01_stop time typed in site time is sent in UTC', () => {
 });
 
 test.each([
-  ['without equipment', { equipmentId: '' }, fr.missingEquipment],
-  ['with a blank symptom', { symptom: '   ' }, fr.invalidSymptom],
-  ['with a symptom over 1 000 characters', { symptom: 'é'.repeat(1001) }, fr.invalidSymptom],
-  ['with a multiline symptom', { symptom: 'Fuite\nau joint' }, fr.invalidSymptom],
-  ['without severity', { severity: '' }, fr.missingSeverity],
-  ['with an unknown severity', { severity: 'URGENT' }, fr.missingSeverity],
-  ['without stoppage presence', { machineStopped: '' }, fr.missingStop],
-  ['with a stoppage but no time', { machineStopped: 'true', stoppedAt: '' }, fr.missingStopTime],
-])('INT01_incomplete request %s is refused before any request', (_case, change, message) => {
-  expect(readRequest(form({ ...complete, ...change }))).toBe(message);
+  ['without equipment', { equipmentId: '' }, 'equipmentId', fr.missingEquipment],
+  ['with a blank symptom', { symptom: '   ' }, 'symptom', fr.invalidSymptom],
+  ['with a symptom over 1 000 characters', { symptom: 'é'.repeat(1001) }, 'symptom', fr.invalidSymptom],
+  ['with a multiline symptom', { symptom: 'Fuite\nau joint' }, 'symptom', fr.invalidSymptom],
+  ['without severity', { severity: '' }, 'severity', fr.missingSeverity],
+  ['with an unknown severity', { severity: 'URGENT' }, 'severity', fr.missingSeverity],
+  ['without stoppage presence', { machineStopped: '' }, 'machineStopped', fr.missingStop],
+  ['with a stoppage but no time', { machineStopped: 'true', stoppedAt: '' }, 'stoppedAt', fr.missingStopTime],
+])('INT01_incomplete request %s is refused before any request', (_case, change, field, message) => {
+  expect(readRequest(form({ ...complete, ...change }))).toEqual({ field, message });
 });
 
 test.each([
