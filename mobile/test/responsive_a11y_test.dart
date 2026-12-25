@@ -123,6 +123,27 @@ final _cases = <_Case>[
           ? null
           : _fieldByLabel('Mot de passe'),
     ),
+  for (final (name, message, busy) in [
+    ('idle', '', false),
+    ('refused', 'Mot de passe actuel incorrect.', false),
+    ('busy', '', true),
+  ])
+    _Case(
+      'SiyanaPasswordChange $name',
+      (f) => SiyanaPasswordChange(
+        current: f.password,
+        next: f.email,
+        confirmation: f.narrative,
+        busy: busy,
+        message: message,
+        onSubmit: _noop,
+        onSignOut: _noop,
+      ),
+      action: find.byType(FilledButton),
+      field: busy
+          ? null
+          : _fieldByLabel('Confirmation du nouveau mot de passe'),
+    ),
   for (final (name, orders, busy, offline, hasAccount, failed, action) in [
     (
       'loaded',

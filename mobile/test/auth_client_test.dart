@@ -202,6 +202,121 @@ void main() {
     expect(await client.restore(), isNull);
   });
 
+  test('SOC07_password_change_keeps_the_session_and_maps_refusals', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const temporary = 'temporary-fictional';
+    const chosen = 'chosen fictional secret';
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final replies = [
+      (400, 'CURRENT_PASSWORD_INVALID'),
+      (400, 'PASSWORD_POLICY'),
+      (400, 'INVALID_REQUEST'),
+      (429, 'LOGIN_THROTTLED'),
+      (204, null),
+    ];
+    var attempts = 0;
+    server.listen((request) async {
+      final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+      if (request.uri.path == '/api/v1/auth/login') {
+        request.response.write(
+          '{"accessToken":"access","refreshToken":"first",'
+          '"accountId":"fictional-account","passwordChangeRequired":true}',
+        );
+      } else {
+        expect(request.uri.path, '/api/v1/auth/password');
+        expect(request.headers.value('Authorization'), 'Bearer access');
+        expect(body, {'currentPassword': temporary, 'newPassword': chosen});
+        final (status, code) = replies[attempts++];
+        request.response.statusCode = status;
+        if (code != null) request.response.write('{"code":"$code"}');
+      }
+      await request.response.close();
+    });
+    final client = AuthClient(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      now: () => DateTime.utc(2026, 12, 25),
+    );
+    final session = await client.login('member@example.invalid', temporary);
+    expect(session.passwordChangeRequired, isTrue);
+    for (final expected in [
+      PasswordChangeError.currentPasswordInvalid,
+      PasswordChangeError.passwordPolicy,
+      PasswordChangeError.currentPasswordInvalid,
+      PasswordChangeError.throttled,
+    ]) {
+      await expectLater(
+        client.changePassword(temporary, chosen),
+        throwsA(
+          isA<PasswordChangeFailure>().having(
+            (f) => f.error,
+            'error',
+            expected,
+          ),
+        ),
+      );
+      expect((await client.restore())?.accessToken, 'access');
+    }
+    await client.changePassword(temporary, chosen);
+    expect(attempts, replies.length);
+    expect((await client.restore())?.accessToken, 'access');
+    expect(await client.accessToken(), 'access');
+    final stored = (await const FlutterSecureStorage().readAll()).values;
+    expect(
+      stored.join(),
+      allOf(isNot(contains(temporary)), isNot(contains(chosen))),
+    );
+  });
+
+  test('SOC07_session_expiry_during_the_change_keeps_drafts', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    sqfliteFfiInit();
+    final directory = await Directory.systemTemp.createTemp('siyana_change_');
+    addTearDown(() => directory.delete(recursive: true));
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      await request.drain<void>();
+      if (request.uri.path == '/api/v1/auth/login') {
+        request.response.write(
+          '{"accessToken":"access","refreshToken":"first",'
+          '"passwordChangeRequired":true}',
+        );
+      } else {
+        request.response.statusCode = HttpStatus.unauthorized;
+        request.response.write('{"code":"SESSION_REJECTED"}');
+      }
+      await request.response.close();
+    });
+    final client = AuthClient(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+    );
+    await client.login('member@example.invalid', 'temporary-fictional');
+    final store = await ReportStore.open(
+      databaseFactoryFfi,
+      directory.path,
+      accountId: 'fictional-account',
+    );
+    addTearDown(store.close);
+    final id = await store.saveDraft(
+      reportId: 'report',
+      workOrderId: 'ot',
+      baseVersion: 2,
+      narrative: 'Fictional inspection',
+    );
+    await expectLater(
+      client.changePassword('temporary-fictional', 'chosen fictional secret'),
+      throwsA(
+        isA<AuthFailure>().having((f) => f.unauthorized, 'unauthorized', true),
+      ),
+    );
+    expect(await client.restore(), isNull);
+    final row = (await store.pending()).single;
+    expect(row['operation_id'], id);
+    expect(row['narrative'], 'Fictional inspection');
+    expect(row['base_version'], 2);
+  });
+
   test('SOC01_plain_HTTP_is_only_for_debug_loopback', () {
     AuthClient client(String uri) => AuthClient(baseUri: Uri.parse(uri));
     expect(() => client('http://example.invalid'), throwsArgumentError);

@@ -57,6 +57,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-034 | Comptes, mots de passe temporaires et premier administrateur (#45) | acceptée | 2026-12-24 |
 | ADR-035 | Trace d’audit métier (#44) | acceptée | 2026-12-24 |
 | ADR-036 | Fiche machine (#47) | acceptée | 2026-12-25 |
+| ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -557,7 +558,7 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
   - Commande ponctuelle en ligne de commande pour créer le premier administrateur : elle ajoute une procédure manuelle hors de Docker Compose et une seconde manière de démarrer l’application.
   - Mot de passe temporaire saisi par l’administrateur : il le connaîtrait et pourrait le réutiliser, et sa qualité dépendrait de la saisie.
   - Réinitialisation en libre-service par courriel : le CDC ne la demande pas et elle exigerait un service d’envoi de courriels.
-- Conséquences : l’administrateur transmet le mot de passe temporaire à l’utilisateur hors de l’application. Une réponse perdue ne peut pas être relue ; il faut réinitialiser de nouveau. Les variables d’amorçage sont des secrets du fichier `.env` privé ou du gestionnaire de secrets ; Spring interprétant `${` comme une référence de propriété, le mot de passe d’amorçage ne contient pas cette séquence. Une connexion qui a vérifié l’ancien mot de passe pendant une réinitialisation peut ouvrir une session, mais celle-ci reste soumise au changement obligatoire, qui exige le mot de passe temporaire. Le back-office web propose le changement obligatoire ; l’écran de l’application mobile reste à livrer et, d’ici là, l’application mobile traite le refus 403 comme une session à rétablir et conserve ses brouillons.
+- Conséquences : l’administrateur transmet le mot de passe temporaire à l’utilisateur hors de l’application. Une réponse perdue ne peut pas être relue ; il faut réinitialiser de nouveau. Les variables d’amorçage sont des secrets du fichier `.env` privé ou du gestionnaire de secrets ; Spring interprétant `${` comme une référence de propriété, le mot de passe d’amorçage ne contient pas cette séquence. Une connexion qui a vérifié l’ancien mot de passe pendant une réinitialisation peut ouvrir une session, mais celle-ci reste soumise au changement obligatoire, qui exige le mot de passe temporaire. Le back-office web propose le changement obligatoire ; l’application mobile suit [ADR-040](#adr-040--changement-obligatoire-du-mot-de-passe-dans-lapplication-mobile-45).
 - Condition de réexamen : exigence de réinitialisation en libre-service ou d’expiration des mots de passe temporaires, fournisseur d’identité externe, ou mot de passe temporaire perdu de façon répétée pendant le pilote.
 
 ### ADR-035 — Trace d’audit métier (#44)
@@ -593,3 +594,25 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : quatre niveaux de criticité calqués sur la priorité de l’OT, que le CDC ne demande pas ; un état « archivé », qui confondrait EQ-01 et EQ-05 ; un code sensible à la casse, qui laisserait coexister `P-01` et `p-01` ; une liste sous `GET /api/v1/equipment` distinguée par ses paramètres, qui mêlerait deux contrats et changerait la route mobile ; répondre `400` à un filtre incohérent, qui révélerait qu’une ligne existe sur un autre site ; laisser `ADMIN` saisir les fiches, contraire à ADR-031 sans texte plus précis du CDC.
 - Conséquences : `scripts/seed-g2-pilot.sh` renseigne la fiche de la machine fictive ; relancé sur une base pilote existante, il conserve la fiche remplie par V10. La liste des équipements de la synchronisation lit toujours le nom de `sync_work_order` ; MOB-01 la reliera à la fiche. Le déplacement d’une machine vers une autre ligne n’est pas proposé. La lecture de l’historique d’audit d’une fiche relève d’EQ-04. Le web et le mobile n’affichent pas encore les fiches.
 - Condition de réexamen : CDC validé qui fixe d’autres niveaux, états ou champs obligatoires ; demande de déplacer une machine ; ou lecture de la configuration par l’administrateur précisée par l’encadrant.
+
+### ADR-040 — Changement obligatoire du mot de passe dans l’application mobile (#45)
+
+- Date : 2026-12-25
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2026-12-25 selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests).
+- Exigences concernées : SOC-07, NFR-SEC-02, R31.
+- Contexte : [ADR-034](#adr-034--comptes-mots-de-passe-temporaires-et-premier-administrateur-45) laisse l’écran mobile de changement obligatoire à livrer. D’ici là, l’application traite le refus `403 PASSWORD_CHANGE_REQUIRED` comme une session à rétablir : elle efface les jetons et redemande la connexion. La connexion avec le mot de passe temporaire réussit, puis la synchronisation est refusée de nouveau : le technicien tourne en boucle sans pouvoir envoyer ses rapports.
+- Décision :
+  - Quand la connexion renvoie `passwordChangeRequired: true`, ou qu’une route protégée, synchronisation comprise, répond `403 PASSWORD_CHANGE_REQUIRED`, l’application garde la session enregistrée et affiche l’écran de changement : mot de passe actuel, nouveau mot de passe et confirmation. Aucune synchronisation ne démarre ni ne continue avant un changement réussi ; le retour au premier plan et le retour du réseau ne la relancent pas. Les brouillons, la file d’envoi, les `operationId` et les contenus figés restent intacts : une opération figée avant le refus est renvoyée à l’identique.
+  - L’application envoie `POST /api/v1/auth/password` avec le jeton d’accès de la session. Sur `204`, elle garde les mêmes jetons, recharge le compte puis synchronise.
+  - Sur `401 SESSION_REJECTED`, les jetons sont effacés et l’écran « Session à renouveler » s’affiche, brouillons conservés, comme pour toute session révoquée.
+  - `400 CURRENT_PASSWORD_INVALID`, `400 PASSWORD_POLICY` et `429` affichent un message en français. `400 INVALID_REQUEST`, que la validation de saisie ne laisse atteindre qu’avec un mot de passe actuel de plus de 72 octets, est présenté comme un mot de passe actuel incorrect.
+  - La validation de saisie reprend la politique d’ADR-034 sans la remplacer : mot de passe actuel non vide ; nouveau mot de passe non blanc, d’au moins 12 unités UTF-16 comme le serveur, d’au plus 72 octets en UTF-8 et différent de l’actuel ; confirmation identique. Le serveur reste seul juge.
+  - L’écran propose la déconnexion existante, avec sa confirmation.
+  - Les mots de passe ne sont ni journalisés ni enregistrés, ni dans le stockage sécurisé ni dans SQLite. Les champs sont vidés à chaque envoi au serveur. L’indicateur de changement obligatoire n’est pas enregistré : après un redémarrage, le premier refus `403` réaffiche l’écran.
+- Alternatives écartées :
+  - Garder le refus `403` comme session à rétablir : le technicien se reconnecte en boucle et ne synchronise jamais.
+  - Enregistrer l’indicateur dans le stockage sécurisé : il ajoute un champ à l’enregistrement de session d’[ADR-026](#adr-026--stockage-des-jetons-de-session-android-149), alors que le refus du serveur ramène l’écran dès l’appel suivant.
+  - Déconnecter après le changement pour imposer une nouvelle connexion : le serveur garde la session appelante, la reconnexion n’apporte rien.
+- Conséquences : cette décision remplace ce que les conséquences d’ADR-034 disent de l’application mobile ; le back-office web propose déjà le changement obligatoire. Après un redémarrage hors ligne, la tournée en cache reste lisible et les brouillons restent modifiables ; leur envoi attend le changement. L’écran propose la déconnexion habituelle : elle signale les rapports non synchronisés et les conserve sur l’appareil, comme depuis l’onglet « Compte » (CDC, section 9.9).
+- Condition de réexamen : expiration des mots de passe temporaires ou changement volontaire demandés par le CDC, ou technicien bloqué de façon répétée sur l’écran pendant le pilote.

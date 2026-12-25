@@ -219,6 +219,59 @@ void main() {
     }
   });
 
+  test('SOC07_password_change_refusal_keeps_the_exact_command', () async {
+    final temporary = await Directory.systemTemp.createTemp('siyana_forced_');
+    const account = ReportStore.demoAccountId;
+    final store = await ReportStore.open(
+      databaseFactoryFfi,
+      temporary.path,
+      accountId: account,
+    );
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final api = PilotApi(
+      origin: Uri.parse('http://127.0.0.1:${server.port}'),
+      accessToken: () async => 'fictional-access',
+    );
+    var pullAllowed = false;
+    server.listen((request) async {
+      if (request.method == 'GET' && pullAllowed) {
+        request.response.write(
+          '{"protocolVersion":0,"changes":[],"nextCursor":0,"hasMore":false}',
+        );
+      } else {
+        request.response.statusCode = HttpStatus.forbidden;
+        request.response.write('{"code":"PASSWORD_CHANGE_REQUIRED"}');
+      }
+      await request.response.close();
+    });
+    final refusal = isA<PilotFailure>().having(
+      (failure) => failure.passwordChangeRequired,
+      'passwordChangeRequired',
+      true,
+    );
+    try {
+      final id = await store.saveDraft(
+        reportId: 'report',
+        workOrderId: 'demo-order',
+        baseVersion: 3,
+        narrative: 'Fictional report',
+      );
+      final before = (await store.pending()).single;
+      await expectLater(SyncPilot(store, api).sync(account), throwsA(refusal));
+      expect((await store.reports()).single['state'], 'draft');
+      pullAllowed = true;
+      await expectLater(SyncPilot(store, api).sync(account), throwsA(refusal));
+      expect((await store.pending()).single, before);
+      expect((await store.reports()).single['operation_id'], id);
+      expect((await store.reports()).single['state'], 'frozen');
+    } finally {
+      api.close();
+      await server.close(force: true);
+      await store.close();
+      await temporary.delete(recursive: true);
+    }
+  });
+
   test('SYN02_upgrade_keeps_an_undated_frozen_payload', () async {
     final temporary = await Directory.systemTemp.createTemp('siyana_legacy_');
     const account = ReportStore.demoAccountId;
