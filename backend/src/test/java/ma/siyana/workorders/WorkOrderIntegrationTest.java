@@ -38,7 +38,7 @@ class WorkOrderIntegrationTest {
             String technicianToken = login(http, api, "technician@example.invalid");
             String orders = api + "work-orders";
 
-            // No DI exists in the schema: a preventive OT is created on its own.
+            // A preventive OT is created without any DI.
             Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
             var preventive =
                     send(

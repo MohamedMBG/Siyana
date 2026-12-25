@@ -34,6 +34,16 @@ paths:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders"
   /api/v1/work-orders/{workOrderId}:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}"
+  /api/v1/intervention-requests:
+    "$ref": "./openapi/requests.yml#/paths/~1api~1v1~1intervention-requests"
+  /api/v1/intervention-requests/mine:
+    "$ref": "./openapi/requests.yml#/paths/~1api~1v1~1intervention-requests~1mine"
+  /api/v1/intervention-requests/{requestId}:
+    "$ref": "./openapi/requests.yml#/paths/~1api~1v1~1intervention-requests~1{requestId}"
+  /api/v1/intervention-requests/{requestId}/accept:
+    "$ref": "./openapi/requests.yml#/paths/~1api~1v1~1intervention-requests~1{requestId}~1accept"
+  /api/v1/intervention-requests/{requestId}/reject:
+    "$ref": "./openapi/requests.yml#/paths/~1api~1v1~1intervention-requests~1{requestId}~1reject"
   /api/v1/sync/bootstrap:
     get:
       operationId: "getSyncBootstrap"
