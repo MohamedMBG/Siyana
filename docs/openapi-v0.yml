@@ -265,7 +265,7 @@ components:
           minimum: 0
         equipmentName:
           type: "string"
-          description: "Nom copié sur l’OT du pilote. Vide pour un OT planifié par INT-04, tant que la fiche machine ne porte pas de nom (EQ-01, ADR-038)."
+          description: "Nom de la machine copié dans la projection lors de la planification de l’OT (INT-04, ADR-038), ou nom de l’OT du pilote."
     Bootstrap:
       type: "object"
       required:
@@ -429,4 +429,4 @@ components:
           format: "uuid"
         name:
           type: "string"
-          description: "Nom copié sur les OT du pilote. Si ces OT portent plusieurs noms pour un même id, le premier dans l’ordre alphabétique est renvoyé. Un OT planifié par INT-04 apporte un nom vide (ADR-038). La fiche machine EQ-01 fournira le nom de référence."
+          description: "Nom copié sur les OT du pilote. Si ces OT portent plusieurs noms pour un même id, le premier dans l’ordre alphabétique est renvoyé. Une planification (INT-04, ADR-038) copie le nom de la fiche machine."

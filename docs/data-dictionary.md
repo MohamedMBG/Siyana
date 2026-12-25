@@ -201,9 +201,9 @@ l’OT soit affecté au compte (SOC-02, ADR-033). La colonne `version` de
 
 Depuis INT-04, la planification d’un OT écrit sa ligne `sync_work_order` dans
 la même transaction : `account_id` désigne le technicien affecté et
-`equipment_id` la machine de l’OT. Une réaffectation ne change que ces deux
-colonnes ; `version` et un nom existant restent inchangés. Une nouvelle ligne
-porte un nom d’équipement vide, faute de nom sur la fiche machine ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
+`equipment_id` la machine de l’OT ; `equipment_name` reprend le nom de la
+fiche machine à chaque planification. `version` reste celle des accusés de
+note ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
 
 | SQLite | Fonction |
 |---|---|

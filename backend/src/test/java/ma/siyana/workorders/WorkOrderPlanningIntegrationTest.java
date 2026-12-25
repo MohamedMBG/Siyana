@@ -163,9 +163,21 @@ class WorkOrderPlanningIntegrationTest {
             assertThat(JsonPath.<List<String>>read(snapshot, "$.workOrders[*].id"))
                     .containsExactly(id);
             assertThat(JsonPath.<Integer>read(snapshot, "$.workOrders[0].version")).isZero();
+            assertThat(JsonPath.<String>read(snapshot, "$.workOrders[0].equipmentName"))
+                    .isEqualTo(
+                            site.jdbc()
+                                    .queryForObject(
+                                            "SELECT name FROM siyana.equipment WHERE id = ?",
+                                            String.class,
+                                            site.machine()));
             assertThat(site.assigned(site.colleagueToken())).isEmpty();
             assertThat(site.note(site.technicianToken(), id).statusCode()).isEqualTo(200);
 
+            // A reassignment also carries the machine's current name.
+            site.jdbc()
+                    .update(
+                            "UPDATE siyana.equipment SET name = 'Presse fictive' WHERE id = ?",
+                            site.machine());
             var reassigned = site.plan(id, site.colleague(), JULY, 1);
             assertThat(reassigned.statusCode()).isEqualTo(200);
             assertThat(JsonPath.<String>read(reassigned.body(), "$.status")).isEqualTo("PLANNED");
@@ -173,6 +185,12 @@ class WorkOrderPlanningIntegrationTest {
             assertThat(JsonPath.<Integer>read(reassigned.body(), "$.version")).isEqualTo(2);
             assertThat(site.assigned(site.technicianToken())).isEmpty();
             assertThat(site.assigned(site.colleagueToken())).containsExactly(id);
+            assertThat(
+                            JsonPath.<List<String>>read(
+                                    site.call("GET", "sync/bootstrap", site.colleagueToken(), null)
+                                            .body(),
+                                    "$.workOrders[*].equipmentName"))
+                    .containsExactly("Presse fictive");
             // The former technician's new notes are refused and stay on the phone (CDC 9.7).
             assertProblem(site.note(site.technicianToken(), id), 404, "WORK_ORDER_NOT_FOUND");
             assertThat(site.note(site.colleagueToken(), id).statusCode()).isEqualTo(200);
