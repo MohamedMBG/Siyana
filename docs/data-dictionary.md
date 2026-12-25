@@ -260,6 +260,16 @@ conserve en UTC la date de la dernière synchronisation terminée. Elle est
 écrite avec la dernière page appliquée. Une tentative interrompue conserve
 la date précédente. Un cache antérieur sans cette clé reste lisible.
 
+SQLite v5 (MOB-01) ajoute à `pilot_work_order` l’équipement, le type, la
+priorité, l’état, l’échéance et le début planifié de l’OT, en UTC pour les
+dates, et crée `pilot_equipment` pour les machines des OT téléchargés : code,
+nom, modèle, numéro de série, criticité, état, emplacement, site et ligne.
+Le chargement initial remplace ces deux tables, les changements et le curseur
+dans une même transaction ; brouillons et file restent intacts. La migration
+garde les brouillons, la file, les `operationId` et l’UUID de l’appareil. Les
+OT déjà en cache gardent leurs nouvelles colonnes vides et restent ouvrables
+hors ligne jusqu’au prochain chargement initial.
+
 ## 4. Contraintes communes
 
 - Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.

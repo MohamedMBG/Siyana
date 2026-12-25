@@ -11,6 +11,73 @@ const _lift = PilotWorkOrder('order-b', 2, 'Élévateur à godets');
 const _belt = PilotWorkOrder('order-c', 3, 'Convoyeur principal');
 
 void main() {
+  testWidgets('MOB01_card_shows_machine_priority_due_date_and_status', (
+    tester,
+  ) async {
+    _phone(tester, size: const Size(402, 2400));
+    final due = DateTime.utc(2026, 12, 26, 10);
+    final orders = [
+      for (final (id, code, priority, status) in [
+        ('order-a', 'PR-12', 'CRITICAL', 'WAITING_PART'),
+        ('order-b', 'EL-03', 'HIGH', 'IN_PROGRESS'),
+        ('order-c', 'CV-01', 'NORMAL', 'PLANNED'),
+        ('order-d', 'EN-07', 'LOW', 'PLANNED'),
+      ])
+        PilotWorkOrder(
+          id,
+          1,
+          'Machine $code',
+          equipmentId: 'machine-$code',
+          equipmentCode: code,
+          kind: 'CORRECTIVE',
+          priority: priority,
+          status: status,
+          dueAt: due,
+          plannedAt: due,
+        ),
+    ];
+    Future<void> show({double scale = 1}) => tester.pumpWidget(
+      _surface(
+        SiyanaWorkOrders(
+          orders: orders,
+          message: '',
+          busy: false,
+          offline: true,
+          hasAccount: true,
+          onSelect: (_) {},
+          onRetry: null,
+        ),
+        scale: scale,
+      ),
+    );
+    await show();
+
+    expect(find.text('PR-12'), findsOneWidget);
+    expect(find.text('Machine PR-12'), findsOneWidget);
+    for (final label in [
+      'Priorité\u00a0: Critique',
+      'Priorité\u00a0: Haute',
+      'Priorité\u00a0: Normale',
+      'Priorité\u00a0: Basse',
+      'En attente de pièce',
+      'En cours',
+    ]) {
+      expect(_badge(label), findsOneWidget);
+    }
+    expect(_badge('Planifié'), findsNWidgets(2));
+    expect(
+      find.text(const ReportLocalizations().orderDue(due.toLocal())),
+      findsNWidgets(4),
+    );
+    // The machine code replaces the work order ID.
+    expect(find.text('order-a'), findsNothing);
+
+    // Badges wrap instead of overflowing on a small phone at 200 % text.
+    tester.view.physicalSize = const Size(320, 620);
+    await show(scale: 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('MOB03 filters assigned orders and opens the selected report', (
     tester,
   ) async {

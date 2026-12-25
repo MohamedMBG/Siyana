@@ -43,7 +43,7 @@ void main() {
     expect(pending.single['narrative'], narrative);
     expect(await save(text: 'Edited offline'), id);
     expect((await store.pending()).single['narrative'], 'Edited offline');
-    expect(await store.db.getVersion(), 4);
+    expect(await store.db.getVersion(), 5);
   });
 
   test('MOB03_two_accounts_use_separate_database_files', () async {
@@ -77,7 +77,12 @@ void main() {
     );
     await store.db.execute('ALTER TABLE pending_operation DROP COLUMN state');
     await store.db.execute('ALTER TABLE report_draft DROP COLUMN observed_at');
-    for (final table in ['pilot_meta', 'pilot_change', 'pilot_work_order']) {
+    for (final table in [
+      'pilot_meta',
+      'pilot_change',
+      'pilot_work_order',
+      'pilot_equipment',
+    ]) {
       await store.db.execute('DROP TABLE $table');
     }
     await store.db.setVersion(1);
@@ -96,7 +101,12 @@ void main() {
     final id = await save();
     await store.db.execute('ALTER TABLE pending_operations DROP COLUMN state');
     await store.db.execute('ALTER TABLE report_draft DROP COLUMN observed_at');
-    for (final table in ['pilot_meta', 'pilot_change', 'pilot_work_order']) {
+    for (final table in [
+      'pilot_meta',
+      'pilot_change',
+      'pilot_work_order',
+      'pilot_equipment',
+    ]) {
       await store.db.execute('DROP TABLE $table');
     }
     await store.db.setVersion(2);
@@ -120,7 +130,7 @@ void main() {
     await downgraded.close();
     store = await open(ReportStore.demoAccountId);
     expect((await store.pending()).single['operation_id'], id);
-    expect(await store.db.getVersion(), 4);
+    expect(await store.db.getVersion(), 5);
   });
 
   test('MOB03_narrative_limit_counts_grapheme_clusters', () async {

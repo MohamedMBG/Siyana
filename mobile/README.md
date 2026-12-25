@@ -10,7 +10,13 @@ En débogage sans `SIYANA_API_ORIGIN`, la démonstration locale conserve le
 fichier historique `siyana.db`. Avec une origine, le pilote ouvre un fichier
 par compte et importe les données de l’ancien pilote lors de la première
 ouverture. Le [dictionnaire](../docs/data-dictionary.md) décrit la migration
-SQLite v4 et les états de la file.
+SQLite v5 et les états de la file.
+
+Chaque synchronisation enregistre l’appareil puis télécharge la tournée :
+OT affectés planifiés, en cours ou en attente de pièce, et leurs machines.
+« Tournée » affiche pour chaque OT le code et le nom de la machine, l’état,
+la priorité et l’échéance, également hors ligne. Les checklists ne sont pas
+encore téléchargées.
 
 Dans « Tournée », ouvrir un OT affecté pour rédiger ou relire son rapport.
 La confirmation locale apparaît après l’enregistrement dans SQLite.

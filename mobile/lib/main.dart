@@ -809,7 +809,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       },
       child: sent || savedLocally
           ? SiyanaReportConfirmation(
-              orderLabel: order.equipmentName,
+              orderLabel: order.label,
               narrative: narrative.text,
               sent: sent,
               state: state ?? 'draft',
@@ -818,7 +818,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
               onAction: sent ? closeReport : () => closeReport(destination: 1),
             )
           : SiyanaReport(
-              orderLabel: order.equipmentName,
+              orderLabel: order.label,
               narrative: narrative,
               fieldLabel: strings.narrative,
               status: label,

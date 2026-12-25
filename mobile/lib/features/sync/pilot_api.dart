@@ -38,6 +38,9 @@ class PilotApi {
   Future<Map<String, dynamic>> get(String path, {Map<String, String>? query}) =>
       _request('GET', path, query: query);
 
+  /// Commands without a response body; the server answers 204.
+  Future<void> put(String path) => _request('PUT', path);
+
   Future<Map<String, dynamic>> submit(Map<String, Object?> command) async {
     if (_manualRetryRequired) throw const PilotFailure(503);
     final response = await _request(
@@ -71,10 +74,11 @@ class PilotApi {
     }
     final response = await request.close().timeout(timeout);
     final json = await utf8.decoder.bind(response).join().timeout(timeout);
-    if (response.statusCode != 200) {
+    final noContent = method == 'PUT';
+    if (response.statusCode != (noContent ? 204 : 200)) {
       throw PilotFailure(response.statusCode, token, _problemCode(json));
     }
-    return jsonDecode(json) as Map<String, dynamic>;
+    return noContent ? const {} : jsonDecode(json) as Map<String, dynamic>;
   }
 
   static String? _problemCode(String body) {

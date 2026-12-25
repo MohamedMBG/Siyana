@@ -37,7 +37,7 @@ class ReportStore {
       factory.openDatabase(
         path,
         options: OpenDatabaseOptions(
-          version: 4,
+          version: 5,
           onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
           onUpgrade: (db, oldVersion, newVersion) async {
             // A v1 reinstall resets the version but keeps the new name.
@@ -59,6 +59,10 @@ class ReportStore {
                 'ALTER TABLE report_draft ADD COLUMN observed_at TEXT',
               );
             }
+            if ((await db.rawQuery('PRAGMA table_info(pilot_equipment)'))
+                .isEmpty) {
+              await _addRound(db);
+            }
           },
           onCreate: (db, version) async {
             await db.execute('''
@@ -79,6 +83,7 @@ class ReportStore {
             )
           ''');
             await _addSync(db);
+            await _addRound(db);
           },
         ),
       );
@@ -164,6 +169,30 @@ class ReportStore {
     ''');
   }
 
+  // Columns stay nullable: work orders cached before v5 keep only their name
+  // until the next bootstrap replaces them.
+  static Future<void> _addRound(DatabaseExecutor db) async {
+    for (final column in [
+      'equipment_id',
+      'kind',
+      'priority',
+      'status',
+      'due_at',
+      'planned_at',
+    ]) {
+      await db.execute('ALTER TABLE pilot_work_order ADD COLUMN $column TEXT');
+    }
+    await db.execute('''
+      CREATE TABLE pilot_equipment (
+        account_id TEXT NOT NULL, id TEXT NOT NULL, code TEXT NOT NULL,
+        name TEXT NOT NULL, model TEXT, serial_number TEXT,
+        criticality TEXT NOT NULL, state TEXT NOT NULL, location TEXT NOT NULL,
+        site_id TEXT NOT NULL, line_id TEXT NOT NULL,
+        PRIMARY KEY (account_id, id)
+      )
+    ''');
+  }
+
   Future<String> deviceId() => db.transaction((txn) async {
     final current = await _meta(txn, 'device');
     if (current != null) return current;
@@ -175,21 +204,34 @@ class ReportStore {
   Future<void> cacheAccount(
     String account,
     List<PilotWorkOrder> orders,
+    List<PilotEquipment> equipment,
     int nextCursor,
     List<Map<String, dynamic>> changes,
   ) => db.transaction((txn) async {
     if (account != _accountId) throw StateError('Account mismatch');
 
-    await txn.delete(
+    for (final table in [
       'pilot_work_order',
-      where: 'account_id = ?',
-      whereArgs: [account],
-    );
-    await txn.delete(
+      'pilot_equipment',
       'pilot_change',
-      where: 'account_id = ?',
-      whereArgs: [account],
-    );
+    ]) {
+      await txn.delete(table, where: 'account_id = ?', whereArgs: [account]);
+    }
+    for (final machine in equipment) {
+      await txn.insert('pilot_equipment', {
+        'account_id': account,
+        'id': machine.id,
+        'code': machine.code,
+        'name': machine.name,
+        'model': machine.model,
+        'serial_number': machine.serialNumber,
+        'criticality': machine.criticality,
+        'state': machine.state,
+        'location': machine.location,
+        'site_id': machine.siteId,
+        'line_id': machine.lineId,
+      });
+    }
     for (final change in changes) {
       await txn.insert('pilot_change', {
         'account_id': account,
@@ -204,17 +246,23 @@ class ReportStore {
         'id': order.id,
         'version': order.version,
         'equipment_name': order.equipmentName,
+        'equipment_id': order.equipmentId,
+        'kind': order.kind,
+        'priority': order.priority,
+        'status': order.status,
+        'due_at': order.dueAt?.toUtc().toIso8601String(),
+        'planned_at': order.plannedAt?.toUtc().toIso8601String(),
       });
     }
   });
 
   Future<PilotAccount> cachedAccount() => db.transaction((txn) async {
     final id = _accountId;
-    final rows = await txn.query(
-      'pilot_work_order',
-      where: 'account_id = ?',
-      whereArgs: [id],
-      orderBy: 'id',
+    final rows = await txn.rawQuery(
+      '''SELECT w.*, e.code FROM pilot_work_order w LEFT JOIN pilot_equipment e
+         ON e.account_id = w.account_id AND e.id = w.equipment_id
+         WHERE w.account_id = ? ORDER BY w.planned_at, w.id''',
+      [id],
     );
     final latestSync = await _meta(txn, 'last_sync:$id');
     return PilotAccount(
@@ -225,12 +273,22 @@ class ReportStore {
               r['id'] as String,
               r['version'] as int,
               r['equipment_name'] as String,
+              equipmentId: r['equipment_id'] as String?,
+              equipmentCode: r['code'] as String?,
+              kind: r['kind'] as String?,
+              priority: r['priority'] as String?,
+              status: r['status'] as String?,
+              dueAt: _instant(r['due_at']),
+              plannedAt: _instant(r['planned_at']),
             ),
           )
           .toList(),
       lastSyncedAt: latestSync == null ? null : DateTime.parse(latestSync),
     );
   });
+
+  static DateTime? _instant(Object? value) =>
+      value == null ? null : DateTime.parse(value as String);
 
   Future<int> cursor(String account) async =>
       int.parse(await _meta(db, 'cursor:$account') ?? '0');
@@ -379,11 +437,58 @@ class PilotIndex {
   }
 }
 
+/// Round fields are null only for a work order cached before SQLite v5.
 class PilotWorkOrder {
-  const PilotWorkOrder(this.id, this.version, this.equipmentName);
+  const PilotWorkOrder(
+    this.id,
+    this.version,
+    this.equipmentName, {
+    this.equipmentId,
+    this.equipmentCode,
+    this.kind,
+    this.priority,
+    this.status,
+    this.dueAt,
+    this.plannedAt,
+  });
   final String id;
   final int version;
   final String equipmentName;
+  final String? equipmentId;
+  final String? equipmentCode;
+  final String? kind;
+  final String? priority;
+  final String? status;
+  final DateTime? dueAt;
+  final DateTime? plannedAt;
+
+  String get label =>
+      equipmentCode == null ? equipmentName : '$equipmentCode · $equipmentName';
+}
+
+class PilotEquipment {
+  const PilotEquipment({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.model,
+    required this.serialNumber,
+    required this.criticality,
+    required this.state,
+    required this.location,
+    required this.siteId,
+    required this.lineId,
+  });
+  final String id;
+  final String code;
+  final String name;
+  final String? model;
+  final String? serialNumber;
+  final String criticality;
+  final String state;
+  final String location;
+  final String siteId;
+  final String lineId;
 }
 
 class PilotAccount {
