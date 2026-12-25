@@ -2,6 +2,7 @@ package ma.siyana.identity;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -86,6 +87,15 @@ public class Accounts {
         if (!roles(account).contains(role)) {
             throw new Forbidden();
         }
+    }
+
+    /** Returns the account's roles when it holds at least one of {@code allowed}. */
+    public Set<Role> requireOneOf(UUID account, Set<Role> allowed) {
+        Set<Role> roles = roles(account);
+        if (Collections.disjoint(roles, allowed)) {
+            throw new Forbidden();
+        }
+        return roles;
     }
 
     /** Returns the roles read for this check, so a caller can branch on them without a reread. */

@@ -1,0 +1,403 @@
+openapi: 3.0.3
+info:
+  title: Siyana, demandes d’intervention
+  version: 0.1.0
+  description: >-
+    Soumission et suivi d’une DI par son auteur, acceptation ou rejet motivé par le responsable
+    maintenance, limités aux sites affectés au compte authentifié (CDC, sections 3 et 8, INT-01,
+    INT-02, SOC-02 ; ADR-010, ADR-031 et ADR-037). Les rôles et les affectations sont relus à
+    chaque requête : un changement s’applique aux sessions déjà ouvertes. Une DI d’un site non
+    affecté au compte est traitée comme inexistante. Le corps et les paramètres sont lus après le
+    contrôle du rôle. La photo facultative d’INT-01 n’est pas encore prise en charge (ADR-037).
+    Données fictives uniquement.
+paths:
+  /api/v1/intervention-requests:
+    post:
+      operationId: submitInterventionRequest
+      summary: Soumettre une DI
+      description: >-
+        Réservé aux rôles MAINTENANCE_MANAGER, TECHNICIAN et OPERATOR ; les rôles ADMIN,
+        STOREKEEPER et MANAGEMENT seuls ne suffisent pas. Le serveur génère l’identifiant, reprend
+        le site de l’équipement, fixe l’état SUBMITTED (« Soumise ») et la version 0, et
+        enregistre l’auteur d’après la session, jamais d’après le corps. Aucun OT n’est créé.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterventionRequestInput'
+      responses:
+        '201':
+          description: DI soumise.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterventionRequest'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >-
+            Équipement inconnu ou rattaché à un site non affecté au compte. La réponse est
+            identique dans les deux cas. Aucune DI n’est créée.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [EQUIPMENT_NOT_FOUND]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+    get:
+      operationId: listInterventionRequests
+      summary: Lister les DI des sites du responsable dans un état
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER. Renvoie les DI de tous les auteurs sur les sites
+        affectés au compte, de la plus ancienne à la plus récente.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Status'
+      responses:
+        '200':
+          description: DI dans l’état demandé.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InterventionRequest'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/ManagerOnly'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/intervention-requests/mine:
+    get:
+      operationId: listMyInterventionRequests
+      summary: Lister ses propres DI
+      description: >-
+        Réservé aux rôles MAINTENANCE_MANAGER, TECHNICIAN et OPERATOR. Renvoie les DI soumises
+        par le compte sur ses sites affectés, de la plus récente à la plus ancienne, avec leur
+        état, la décision, son auteur et son motif (ADR-010).
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: DI du compte.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InterventionRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/intervention-requests/{requestId}:
+    get:
+      operationId: getInterventionRequest
+      summary: Lire une DI
+      description: >-
+        Réservé aux rôles MAINTENANCE_MANAGER, TECHNICIAN et OPERATOR. Un auteur lit ses propres
+        DI ; le responsable maintenance lit toutes les DI de ses sites.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: DI lisible par le compte.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterventionRequest'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/intervention-requests/{requestId}/accept:
+    post:
+      operationId: acceptInterventionRequest
+      summary: Accepter une DI soumise
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER. Le serveur fixe l’état ACCEPTED, l’auteur de la
+        décision d’après la session, la date de décision et le motif, et incrémente la version.
+        L’acceptation ne crée aucun OT.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        $ref: '#/components/requestBodies/Decision'
+      responses:
+        '200':
+          $ref: '#/components/responses/Decided'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/ManagerOnly'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyDecided'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/intervention-requests/{requestId}/reject:
+    post:
+      operationId: rejectInterventionRequest
+      summary: Rejeter une DI soumise
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER. Le serveur fixe l’état REJECTED, l’auteur de la
+        décision d’après la session, la date de décision et le motif, et incrémente la version.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        $ref: '#/components/requestBodies/Decision'
+      responses:
+        '200':
+          $ref: '#/components/responses/Decided'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/ManagerOnly'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyDecided'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+components:
+  parameters:
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      description: Identifiant sous sa forme canonique, contrôlé après le rôle.
+      schema:
+        type: string
+        format: uuid
+  requestBodies:
+    Decision:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [reason]
+            properties:
+              reason:
+                $ref: '#/components/schemas/Text'
+  responses:
+    Decided:
+      description: DI décidée.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/InterventionRequest'
+    InvalidRequest:
+      description: >-
+        Corps illisible, clé absente, en double ou en trop, valeur invalide, ou paramètre invalide.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [INVALID_REQUEST]
+    Forbidden:
+      description: >-
+        Le compte authentifié n’a aucun des rôles MAINTENANCE_MANAGER, TECHNICIAN et OPERATOR.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/AccessDenied'
+    ManagerOnly:
+      description: Le compte authentifié n’a pas le rôle MAINTENANCE_MANAGER.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/AccessDenied'
+    NotFound:
+      description: >-
+        DI inconnue, rattachée à un site non affecté au compte, ou soumise par un autre compte
+        lorsque le lecteur n’est pas responsable maintenance. La réponse est identique dans tous
+        les cas, hormis le chemin de la requête repris dans `instance`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [REQUEST_NOT_FOUND]
+    AlreadyDecided:
+      description: >-
+        La DI est déjà acceptée ou rejetée. De deux décisions concurrentes, une seule aboutit.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: './auth.yml#/components/schemas/Problem'
+              - type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [REQUEST_ALREADY_DECIDED]
+  schemas:
+    AccessDenied:
+      allOf:
+        - $ref: './auth.yml#/components/schemas/Problem'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum: [ACCESS_DENIED]
+    Text:
+      type: string
+      description: >-
+        Texte sans caractère de contrôle, de 1 à 1 000 caractères après suppression des espaces
+        de début et de fin, conservé sans ces espaces.
+    Severity:
+      type: string
+      enum: [LOW, NORMAL, HIGH, CRITICAL]
+      description: >-
+        Gravité déclarée : basse, normale, haute ou critique (ADR-037). Elle ne fixe ni la
+        priorité d’un OT ni un arrêt de production.
+    Status:
+      type: string
+      enum: [SUBMITTED, ACCEPTED, REJECTED]
+      description: Soumise, acceptée ou rejetée (CDC, section 8).
+    InterventionRequestInput:
+      type: object
+      additionalProperties: false
+      required: [equipmentId, symptom, severity, machineStopped, stoppedAt]
+      properties:
+        equipmentId:
+          type: string
+          format: uuid
+          description: Identifiant sous sa forme canonique.
+        symptom:
+          $ref: '#/components/schemas/Text'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        machineStopped:
+          type: boolean
+          description: Présence d’un arrêt de la machine.
+        stoppedAt:
+          type: string
+          format: date-time
+          nullable: true
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'
+          description: >-
+            Heure de l’arrêt en UTC avec le suffixe Z et au plus six décimales de seconde.
+            Obligatoire lorsque machineStopped vaut true, null sinon.
+    InterventionRequest:
+      type: object
+      required:
+        - id
+        - siteId
+        - equipmentId
+        - symptom
+        - severity
+        - machineStopped
+        - stoppedAt
+        - status
+        - requestedBy
+        - requestedAt
+        - decidedBy
+        - decidedAt
+        - decisionReason
+        - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+          description: Site de l’équipement, repris à la soumission.
+        equipmentId:
+          type: string
+          format: uuid
+        symptom:
+          type: string
+        severity:
+          $ref: '#/components/schemas/Severity'
+        machineStopped:
+          type: boolean
+        stoppedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Heure de l’arrêt, null sans arrêt.
+        status:
+          $ref: '#/components/schemas/Status'
+        requestedBy:
+          type: string
+          format: uuid
+          description: Compte qui a soumis la DI, tiré de la session.
+        requestedAt:
+          type: string
+          format: date-time
+          description: Date UTC de soumission enregistrée par le serveur.
+        decidedBy:
+          type: string
+          format: uuid
+          nullable: true
+          description: Responsable qui a décidé, tiré de la session ; null tant que la DI est soumise.
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Date UTC de la décision ; null tant que la DI est soumise.
+        decisionReason:
+          type: string
+          nullable: true
+          description: Motif de la décision ; null tant que la DI est soumise.
+        version:
+          type: integer
+          format: int64
+          minimum: 0
