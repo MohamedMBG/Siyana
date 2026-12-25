@@ -22,7 +22,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Creation, reading and planning of OT by the maintenance manager, within the caller's sites. */
+/**
+ * Creation, from an accepted DI or without one, reading and planning of OT by the maintenance
+ * manager, within the caller's sites.
+ */
 @RestController
 @RequestMapping("/api/v1/work-orders")
 public class WorkOrderController {
@@ -42,7 +45,8 @@ public class WorkOrderController {
         this.messages = messages;
     }
 
-    // Parsed after the role check, so an unauthorised caller learns nothing from body errors.
+    // Parsed after the role check, so an unauthorised caller learns nothing from body errors. Only
+    // a corrective OT answers a DI (ADR-041).
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public WorkOrders.WorkOrder create(
@@ -50,13 +54,20 @@ public class WorkOrderController {
             @RequestBody(required = false) String json) {
         UUID author = manager(auth);
         JsonNode body = JsonRequests.object(json);
-        if (body.size() != 4) {
+        JsonNode requestId = body.path("requestId");
+        if (body.size() != (requestId.isMissingNode() ? 4 : 5)) {
+            throw new JsonRequests.Invalid();
+        }
+        UUID request = requestId.isMissingNode() ? null : JsonRequests.uuid(text(requestId));
+        WorkOrders.Kind kind = JsonRequests.choice(WorkOrders.Kind.class, body.path("kind"));
+        if (request != null && kind != WorkOrders.Kind.CORRECTIVE) {
             throw new JsonRequests.Invalid();
         }
         return workOrders.create(
                 author,
                 JsonRequests.uuid(text(body.path("equipmentId"))),
-                JsonRequests.choice(WorkOrders.Kind.class, body.path("kind")),
+                request,
+                kind,
                 JsonRequests.choice(WorkOrders.Priority.class, body.path("priority")),
                 JsonRequests.instant(text(body.path("dueAt"))));
     }
@@ -104,6 +115,22 @@ public class WorkOrderController {
     @ExceptionHandler(WorkOrders.NotFound.class)
     public ProblemDetail notFound() {
         return ProblemResponses.problem(messages, HttpStatus.NOT_FOUND, "WORK_ORDER_NOT_FOUND");
+    }
+
+    @ExceptionHandler(InterventionRequests.NotFound.class)
+    public ProblemDetail requestNotFound() {
+        return ProblemResponses.problem(messages, HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
+    }
+
+    @ExceptionHandler(WorkOrders.RequestNotAccepted.class)
+    public ProblemDetail requestNotAccepted() {
+        return ProblemResponses.problem(messages, HttpStatus.CONFLICT, "REQUEST_NOT_ACCEPTED");
+    }
+
+    @ExceptionHandler(WorkOrders.RequestEquipmentMismatch.class)
+    public ProblemDetail requestEquipmentMismatch() {
+        return ProblemResponses.problem(
+                messages, HttpStatus.BAD_REQUEST, "REQUEST_EQUIPMENT_MISMATCH");
     }
 
     @ExceptionHandler(WorkOrders.EquipmentNotFound.class)
