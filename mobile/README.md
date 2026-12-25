@@ -18,6 +18,11 @@ La confirmation locale apparaît après l’enregistrement dans SQLite.
 erreur. « Compte » donne accès à la déconnexion et signale les rapports
 non synchronisés qui resteront sur l’appareil.
 
+Un compte au mot de passe temporaire voit d’abord l’écran de changement du
+mot de passe. La synchronisation attend le changement ; la session, les
+brouillons et la file restent en place.
+[ADR-040](../docs/decisions.md#adr-040--changement-obligatoire-du-mot-de-passe-dans-lapplication-mobile-45)
+
 ## Vérifications
 
 Avec Flutter 3.47.9, Dart fourni par Flutter, JDK 21 et un SDK Android

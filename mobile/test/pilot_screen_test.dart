@@ -300,6 +300,132 @@ void main() {
     expect(syncError.hitTestable(), findsOneWidget);
   });
 
+  testWidgets('SOC07_temporary_password_holds_sync_until_changed', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final auth = _Auth(restoreOffline: false, temporaryPassword: true);
+    final api = await _signIn(tester, auth: auth);
+    expect(find.text(strings.passwordChangeIntro), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(api.requests, 0);
+
+    await _submitPasswords(tester, _temporary, _chosen);
+    expect(auth.changes, [(_temporary, _chosen)]);
+    expect(auth.clearedSessions, 0);
+    expect(find.text(_order.equipmentName), findsOneWidget);
+    expect(find.text(strings.ordersSynced), findsOneWidget);
+    expect(api.requests, greaterThan(1));
+  });
+
+  testWidgets('SOC07_local_validation_mirrors_the_password_policy', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final auth = _Auth(restoreOffline: false, temporaryPassword: true);
+    await _signIn(tester, auth: auth);
+    for (final (current, next, again, error) in [
+      ('', _chosen, _chosen, strings.currentPasswordRequired),
+      (_temporary, 'too short', 'too short', strings.passwordPolicy),
+      (_temporary, ' ' * 12, ' ' * 12, strings.passwordPolicy),
+      (_temporary, 'é' * 37, 'é' * 37, strings.passwordPolicy),
+      (_temporary, _temporary, _temporary, strings.passwordPolicy),
+      (_temporary, _chosen, 'other fictional secret', strings.passwordMismatch),
+    ]) {
+      await _submitPasswords(tester, current, next, again);
+      expect(find.text(error), findsOneWidget, reason: next);
+    }
+    expect(auth.changes, isEmpty);
+    expect(find.text(strings.passwordChangeIntro), findsOneWidget);
+  });
+
+  testWidgets('SOC07_server_refusals_are_shown_and_clear_the_fields', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final auth = _Auth(restoreOffline: false, temporaryPassword: true);
+    final api = await _signIn(tester, auth: auth);
+    for (final (failure, message) in [
+      (
+        const PasswordChangeFailure(PasswordChangeError.currentPasswordInvalid),
+        strings.currentPasswordInvalid,
+      ),
+      (
+        const PasswordChangeFailure(PasswordChangeError.passwordPolicy),
+        strings.passwordPolicy,
+      ),
+      (
+        const PasswordChangeFailure(PasswordChangeError.throttled),
+        strings.passwordThrottled,
+      ),
+      (
+        const AuthFailure('Connexion au serveur impossible.'),
+        'Connexion au serveur impossible.',
+      ),
+    ]) {
+      auth.changeFailure = failure;
+      await _submitPasswords(tester, _temporary, _chosen);
+      expect(find.text(message), findsOneWidget);
+      expect(_passwordFieldsEmpty(tester), isTrue);
+      expect(find.text(strings.passwordChangeIntro), findsOneWidget);
+    }
+    expect(auth.changes, hasLength(4));
+    expect(api.requests, 0);
+  });
+
+  testWidgets('SOC07_sync_refusal_switches_to_the_change_and_keeps_drafts', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final auth = _Auth(restoreOffline: false);
+    final api = await _signIn(
+      tester,
+      auth: auth,
+      reports: [
+        {
+          'work_order_id': _order.id,
+          'state': 'draft',
+          'narrative': 'Inspection fictive',
+        },
+      ],
+    );
+    api.passwordChangeRequired = true;
+    await _tap(tester, find.text('Synchro'));
+    await _tap(tester, find.text('Synchroniser'));
+    expect(find.text(strings.passwordChangeIntro), findsOneWidget);
+    expect(auth.clearedSessions, 0);
+    final refused = api.requests;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(api.requests, refused);
+
+    api.passwordChangeRequired = false;
+    await _submitPasswords(tester, _temporary, _chosen);
+    expect(api.requests, greaterThan(refused));
+    expect(find.text(strings.syncFailed), findsNothing);
+    expect(find.text(strings.reportForOrder(_order.equipmentName)), findsOne);
+    expect(find.text(strings.draftRecorded), findsOneWidget);
+  });
+
+  testWidgets('SOC07_session_expiry_during_the_change_asks_to_sign_in', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final auth = _Auth(restoreOffline: false, temporaryPassword: true)
+      ..changeFailure = const AuthFailure(
+        'Identifiants ou session invalides.',
+        unauthorized: true,
+      );
+    await _signIn(tester, auth: auth);
+    await _submitPasswords(tester, _temporary, _chosen);
+    expect(find.text(strings.renewSession), findsOneWidget);
+    expect(find.text(strings.draftsKept), findsOneWidget);
+    expect(find.text(strings.passwordChangeIntro), findsNothing);
+  });
+
   testWidgets('NFRUX01_save_failure_stays_in_the_open_report', (tester) async {
     await _signIn(tester, failSave: true);
     await _tap(tester, find.text(_order.equipmentName));
@@ -322,6 +448,26 @@ void main() {
     expect(saveError, findsNothing);
   });
 }
+
+const _temporary = 'temporary-fictional';
+const _chosen = 'chosen fictional secret';
+
+Future<void> _submitPasswords(
+  WidgetTester tester,
+  String current,
+  String next, [
+  String? again,
+]) async {
+  final fields = find.byType(TextField);
+  await tester.enterText(fields.at(0), current);
+  await tester.enterText(fields.at(1), next);
+  await tester.enterText(fields.at(2), again ?? next);
+  await _tap(tester, find.text('Changer le mot de passe'));
+}
+
+bool _passwordFieldsEmpty(WidgetTester tester) => tester
+    .widgetList<TextField>(find.byType(TextField))
+    .every((field) => field.controller!.text.isEmpty);
 
 Future<void> _tap(WidgetTester tester, Finder button) async {
   await tester.ensureVisible(button);
@@ -355,6 +501,7 @@ Future<_Api> _signIn(
   bool failSave = false,
   _ReadFailure? readFailure,
   bool storeUnavailable = false,
+  _Auth? auth,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(440, 900);
@@ -386,7 +533,7 @@ Future<_Api> _signIn(
     ),
     failOpen: storeUnavailable,
   );
-  final auth = _Auth(restoreOffline: cachedSync != null);
+  final client = auth ?? _Auth(restoreOffline: cachedSync != null);
   await tester.pumpWidget(
     MaterialApp(
       theme: siyanaTheme(),
@@ -396,7 +543,7 @@ Future<_Api> _signIn(
       ],
       supportedLocales: ReportLocalizations.supportedLocales,
       home: PilotScreen(
-        connect: () async => (auth: auth, index: index, api: api),
+        connect: () async => (auth: client, index: index, api: api),
       ),
     ),
   );
@@ -407,16 +554,23 @@ Future<_Api> _signIn(
     await tester.enterText(fields.at(1), 'fictional password');
     await _tap(tester, find.text('Se connecter'));
   }
-  if (!bootstrapUnavailable && readFailure == null && !storeUnavailable) {
+  if (!bootstrapUnavailable &&
+      readFailure == null &&
+      !storeUnavailable &&
+      !client.temporaryPassword) {
     expect(find.text(_order.equipmentName), findsOneWidget);
   }
   return api;
 }
 
 class _Auth extends Fake implements AuthClient {
-  _Auth({required this.restoreOffline});
+  _Auth({required this.restoreOffline, this.temporaryPassword = false});
 
   final bool restoreOffline;
+  final bool temporaryPassword;
+  final changes = <(String, String)>[];
+  Object? changeFailure;
+  int clearedSessions = 0;
 
   @override
   Future<MobileSession?> restore() async =>
@@ -424,7 +578,21 @@ class _Auth extends Fake implements AuthClient {
 
   @override
   Future<MobileSession> login(String email, String password) async =>
-      MobileSession(email, 'fictional-access');
+      MobileSession(
+        email,
+        'fictional-access',
+        passwordChangeRequired: temporaryPassword,
+      );
+
+  @override
+  Future<void> changePassword(String current, String next) async {
+    changes.add((current, next));
+    if (changeFailure case final failure?) throw failure;
+  }
+
+  @override
+  Future<void> clearSession(String rejectedAccessToken) async =>
+      clearedSessions++;
 
   @override
   Future<void> logout() async => throw const AuthFailure(_signOutError);
@@ -436,6 +604,7 @@ class _Api extends Fake implements PilotApi {
   final List<PilotWorkOrder> orders;
   bool unavailable = false;
   bool changesUnavailable = false;
+  bool passwordChangeRequired = false;
   int requests = 0;
   int failedRequests = 0;
   Future<void>? bootstrapGate;
@@ -447,6 +616,14 @@ class _Api extends Fake implements PilotApi {
   }) async {
     requests++;
     if (bootstrapGate case final gate?) await gate;
+    if (passwordChangeRequired) {
+      failedRequests++;
+      throw const PilotFailure(
+        403,
+        'fictional-access',
+        'PASSWORD_CHANGE_REQUIRED',
+      );
+    }
     if (unavailable || (changesUnavailable && path == '/api/v1/sync/changes')) {
       failedRequests++;
       throw const PilotFailure(503);

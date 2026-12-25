@@ -56,6 +56,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-033 | Priorité, modèle de l’OT et périmètre de site de la synchronisation (#52, #164) | acceptée | 2026-12-24 |
 | ADR-034 | Comptes, mots de passe temporaires et premier administrateur (#45) | acceptée | 2026-12-24 |
 | ADR-035 | Trace d’audit métier (#44) | acceptée | 2026-12-24 |
+| ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | proposée | 2026-12-25 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -570,3 +571,24 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : des déclencheurs qui copient chaque modification de ligne, qui ne connaissent pas l’auteur de la session et enregistrent des colonnes plutôt que l’action métier ; un journal dans les logs applicatifs, qui n’est ni transactionnel avec le changement ni interrogeable, et dont la conservation dépend de l’exploitation.
 - Conséquences : chaque nouvelle opération auditée appelle `AuditTrail` dans sa transaction et documente son action dans le dictionnaire de données. Une correction se trace par un nouvel événement. Le curseur `before` sert la consultation : contrairement au journal de synchronisation (ADR-021), il ne garantit pas qu’une lecture page par page voie un événement validé après une transaction plus récente. La table grandit sans purge ; aucune durée de conservation n’est fixée à ce jour.
 - Condition de réexamen : une durée de conservation ou une purge demandée par le CDC, ou une mesure NFR-PERF-01 montrant que l’écriture de l’événement dépasse l’objectif de latence.
+
+### ADR-040 — Changement obligatoire du mot de passe dans l’application mobile (#45)
+
+- Date : 2026-12-25
+- Statut : proposée
+- Décideurs : Mohamed BAGHDAD (développeur A), à accepter selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests).
+- Exigences concernées : SOC-07, NFR-SEC-02, R31.
+- Contexte : [ADR-034](#adr-034--comptes-mots-de-passe-temporaires-et-premier-administrateur-45) laisse l’écran mobile de changement obligatoire à livrer. D’ici là, l’application traite le refus `403 PASSWORD_CHANGE_REQUIRED` comme une session à rétablir : elle efface les jetons et redemande la connexion. La connexion avec le mot de passe temporaire réussit, puis la synchronisation est refusée de nouveau : le technicien tourne en boucle sans pouvoir envoyer ses rapports.
+- Décision :
+  - Quand la connexion renvoie `passwordChangeRequired: true`, ou qu’une route protégée, synchronisation comprise, répond `403 PASSWORD_CHANGE_REQUIRED`, l’application garde la session enregistrée et affiche l’écran de changement : mot de passe actuel, nouveau mot de passe et confirmation. Aucune synchronisation ne démarre ni ne continue avant un changement réussi ; le retour au premier plan et le retour du réseau ne la relancent pas. Les brouillons, la file d’envoi, les `operationId` et les contenus figés restent intacts : une opération figée avant le refus est renvoyée à l’identique.
+  - L’application envoie `POST /api/v1/auth/password` avec le jeton d’accès de la session. Sur `204`, elle garde les mêmes jetons, recharge le compte puis synchronise.
+  - Sur `401 SESSION_REJECTED`, les jetons sont effacés et l’écran « Session à renouveler » s’affiche, brouillons conservés, comme pour toute session révoquée.
+  - `400 CURRENT_PASSWORD_INVALID`, `400 PASSWORD_POLICY` et `429` affichent un message en français. `400 INVALID_REQUEST`, que la validation de saisie ne laisse atteindre qu’avec un mot de passe actuel de plus de 72 octets, est présenté comme un mot de passe actuel incorrect.
+  - La validation de saisie reprend la politique d’ADR-034 sans la remplacer : mot de passe actuel non vide ; nouveau mot de passe non blanc, d’au moins 12 unités UTF-16 comme le serveur, d’au plus 72 octets en UTF-8 et différent de l’actuel ; confirmation identique. Le serveur reste seul juge.
+  - Les mots de passe ne sont ni journalisés ni enregistrés, ni dans le stockage sécurisé ni dans SQLite. Les champs sont vidés à chaque envoi au serveur. L’indicateur de changement obligatoire n’est pas enregistré : après un redémarrage, le premier refus `403` réaffiche l’écran.
+- Alternatives écartées :
+  - Garder le refus `403` comme session à rétablir : le technicien se reconnecte en boucle et ne synchronise jamais.
+  - Enregistrer l’indicateur dans le stockage sécurisé : il ajoute un champ à l’enregistrement de session d’[ADR-026](#adr-026--stockage-des-jetons-de-session-android-149), alors que le refus du serveur ramène l’écran dès l’appel suivant.
+  - Déconnecter après le changement pour imposer une nouvelle connexion : le serveur garde la session appelante, la reconnexion n’apporte rien.
+- Conséquences : cette décision remplace, pour l’application mobile, la dernière phrase des conséquences d’ADR-034 ; l’écran du back-office web reste à livrer. Après un redémarrage hors ligne, la tournée en cache reste lisible et les brouillons restent modifiables ; leur envoi attend le changement. L’écran ne propose pas de déconnexion : un autre compte ne peut pas se connecter sur l’appareil avant le changement.
+- Condition de réexamen : écran de changement du back-office web, ou besoin constaté au pilote de quitter l’écran sans changer le mot de passe, par exemple sur un appareil partagé.

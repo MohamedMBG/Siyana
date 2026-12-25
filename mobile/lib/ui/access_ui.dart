@@ -167,6 +167,101 @@ class _SiyanaSignInState extends State<SiyanaSignIn> {
   }
 }
 
+/// Forced replacement of a temporary password (SOC-07); drafts stay local.
+class SiyanaPasswordChange extends StatelessWidget {
+  const SiyanaPasswordChange({
+    super.key,
+    required this.current,
+    required this.next,
+    required this.confirmation,
+    required this.busy,
+    required this.message,
+    required this.onSubmit,
+  });
+
+  final TextEditingController current;
+  final TextEditingController next;
+  final TextEditingController confirmation;
+  final bool busy;
+  final String message;
+  final VoidCallback? onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = ReportLocalizations.of(context);
+    final submit = busy || onSubmit == null
+        ? null
+        : () {
+            FocusScope.of(context).unfocus();
+            onSubmit!();
+          };
+    Widget field(
+      String label,
+      TextEditingController controller,
+      String hint, {
+      bool last = false,
+    }) => _AccessField(
+      label: label,
+      child: TextField(
+        controller: controller,
+        enabled: submit != null,
+        obscureText: true,
+        textInputAction: last ? TextInputAction.done : TextInputAction.next,
+        autofillHints: [hint],
+        autocorrect: false,
+        enableSuggestions: false,
+        onSubmitted: last ? (_) => submit?.call() : null,
+        style: _fieldTextStyle,
+        decoration: _fieldDecoration(),
+      ),
+    );
+    return _AccessScaffold(
+      autofill: true,
+      title: strings.passwordChangeTitle,
+      busy: busy,
+      action: strings.changePassword,
+      onAction: submit,
+      children: [
+        const SizedBox(height: 13),
+        Text(
+          strings.passwordChangeIntro,
+          style: const TextStyle(
+            color: SiyanaColors.muted,
+            fontSize: 15,
+            height: 23 / 15,
+          ),
+        ),
+        const SizedBox(height: 33),
+        field(strings.currentPassword, current, AutofillHints.password),
+        const SizedBox(height: 19),
+        field(strings.newPassword, next, AutofillHints.newPassword),
+        const SizedBox(height: 19),
+        field(
+          strings.confirmPassword,
+          confirmation,
+          AutofillHints.newPassword,
+          last: true,
+        ),
+        const SizedBox(height: 31),
+        if (message.isNotEmpty)
+          SiyanaNotice(
+            tone: SiyanaTone.error,
+            icon: Icons.warning_amber_rounded,
+            title: strings.passwordChangeError,
+            detail: message,
+          )
+        else
+          SiyanaNotice(
+            tone: SiyanaTone.info,
+            icon: Icons.lock_outline_rounded,
+            title: strings.draftsKept,
+            detail: strings.accessSuspendedDetail,
+          ),
+      ],
+    );
+  }
+}
+
 class _SessionAccess extends StatelessWidget {
   const _SessionAccess({required this.message, required this.onContinue});
 

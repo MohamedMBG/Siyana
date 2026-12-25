@@ -272,6 +272,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   final email = TextEditingController();
   final password = TextEditingController();
   final narrative = TextEditingController();
+  final currentPassword = TextEditingController();
+  final newPassword = TextEditingController();
+  final confirmPassword = TextEditingController();
   ReportStore? store;
   AuthClient? auth;
   PilotApi? api;
@@ -284,6 +287,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   StreamSubscription<List<ConnectivityResult>>? linkSubscription;
   bool? hasLink;
   bool syncAfterAction = false;
+  // Protected routes, sync included, answer 403 until the change succeeds.
+  bool passwordChangeRequired = false;
   bool busy = true;
   String message = _strings.signingIn;
   SiyanaAccessNotice? accessNotice;
@@ -361,6 +366,16 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       } else {
         syncOnStart = await openAccount(allowCache: true);
       }
+    } on PilotFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          if (failure.passwordChangeRequired) {
+            passwordChangeRequired = true;
+          } else {
+            showActionError(_strings.startupError, forSync: true);
+          }
+        });
+      }
     } on AuthFailure catch (failure) {
       if (mounted) {
         setState(() {
@@ -394,6 +409,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       if (e.unauthorized) rethrow;
       if (allowCache) store = await index!.forEmail(active.email);
     } on PilotFailure catch (e) {
+      if (e.passwordChangeRequired) rethrow;
       if (e.status == 401 || e.status == 403) {
         throw AuthFailure(_strings.sessionRejected, unauthorized: true);
       }
@@ -466,6 +482,17 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
         showActionError(e.message, forSync: forSync);
       });
     } on PilotFailure catch (e) {
+      if (e.passwordChangeRequired) {
+        // Same session, drafts and pending operations; only sync waits.
+        if (mounted) {
+          setState(() {
+            passwordChangeRequired = true;
+            message = '';
+            messageIsError = false;
+          });
+        }
+        return;
+      }
       final rejected = e.accessToken;
       if (rejected != null && (e.status == 401 || e.status == 403)) {
         await auth?.clearSession(rejected);
@@ -508,7 +535,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
 
   void requestSync() {
     syncAfterAction = false;
-    if (session == null) return;
+    if (session == null || passwordChangeRequired) return;
     if (busy) {
       syncAfterAction = true;
     } else {
@@ -528,11 +555,19 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     syncedThisSession = false;
     syncError = null;
     tab = 0;
+    passwordChangeRequired = false;
+    clearPasswords();
     session = null;
     account = null;
     reports = null;
     selected = null;
     narrative.clear();
+  }
+
+  void clearPasswords() {
+    currentPassword.clear();
+    newPassword.clear();
+    confirmPassword.clear();
   }
 
   Future<void> save() async {
@@ -610,6 +645,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     email.dispose();
     password.dispose();
     narrative.dispose();
+    currentPassword.dispose();
+    newPassword.dispose();
+    confirmPassword.dispose();
     api?.close();
     final registry = index;
     if (registry != null) unawaited(registry.close());
@@ -636,9 +674,61 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     password.clear();
     setState(() {
       session = loggedIn;
+      passwordChangeRequired = loggedIn.passwordChangeRequired;
       message = '';
     });
+    if (passwordChangeRequired) return;
     if (await openAccount(allowCache: false)) syncAfterAction = true;
+  });
+
+  /// UX check only; the server applies the policy of ADR-034.
+  static String? _passwordProblem(String current, String next, String again) {
+    if (current.isEmpty) return _strings.currentPasswordRequired;
+    if (next.trim().isEmpty ||
+        next.length < 12 ||
+        utf8.encode(next).length > 72 ||
+        next == current) {
+      return _strings.passwordPolicy;
+    }
+    return next == again ? null : _strings.passwordMismatch;
+  }
+
+  Future<void> changePassword() => action(() async {
+    final current = currentPassword.text;
+    final next = newPassword.text;
+    final problem = _passwordProblem(current, next, confirmPassword.text);
+    if (problem != null) {
+      setState(() {
+        message = problem;
+        messageIsError = true;
+      });
+      return;
+    }
+    clearPasswords();
+    try {
+      await auth!.changePassword(current, next);
+    } on PasswordChangeFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          message = switch (failure.error) {
+            PasswordChangeError.currentPasswordInvalid =>
+              _strings.currentPasswordInvalid,
+            PasswordChangeError.passwordPolicy => _strings.passwordPolicy,
+            PasswordChangeError.throttled => _strings.passwordThrottled,
+          };
+          messageIsError = true;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      passwordChangeRequired = false;
+      message = '';
+    });
+    if (store != null || await openAccount(allowCache: true)) {
+      syncAfterAction = true;
+    }
   });
 
   Future<void> signOut() => action(() async {
@@ -763,6 +853,17 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
         message: message,
         notice: accessNotice,
         onSignIn: busy || auth == null ? null : signIn,
+      );
+    }
+
+    if (passwordChangeRequired) {
+      return SiyanaPasswordChange(
+        current: currentPassword,
+        next: newPassword,
+        confirmation: confirmPassword,
+        busy: busy,
+        message: messageIsError ? message : '',
+        onSubmit: busy ? null : changePassword,
       );
     }
 
