@@ -42,12 +42,19 @@ INSERT INTO siyana.user_sites (user_id, site_id)
 VALUES ('23000000-0000-4000-8000-000000000001', '23000000-0000-4000-8000-000000000004')
 ON CONFLICT DO NOTHING;
 
--- The pilot has no manager account, so the fictional technician is recorded as the author.
-INSERT INTO siyana.work_orders (id, site_id, equipment_id, kind, priority, due_at, created_by, created_at)
+-- The pilot has no manager account, so the fictional technician is recorded as the author. The OT
+-- is planned for that technician, as only planned or started OTs reach the round; a still new OT
+-- of an existing pilot database is planned the same way.
+INSERT INTO siyana.work_orders (id, site_id, equipment_id, kind, priority, due_at, status,
+                                assignee_id, planned_at, version, created_by, created_at)
 VALUES ('23000000-0000-4000-8000-000000000002', '23000000-0000-4000-8000-000000000004',
         '23000000-0000-4000-8000-000000000003', 'CORRECTIVE', 'NORMAL',
-        now() + interval '7 days', '23000000-0000-4000-8000-000000000001', now())
-ON CONFLICT (id) DO NOTHING;
+        now() + interval '7 days', 'PLANNED', '23000000-0000-4000-8000-000000000001',
+        now(), 1, '23000000-0000-4000-8000-000000000001', now())
+ON CONFLICT (id) DO UPDATE
+    SET status = excluded.status, assignee_id = excluded.assignee_id,
+        planned_at = excluded.planned_at, version = siyana.work_orders.version + 1
+    WHERE siyana.work_orders.status = 'NEW';
 
 INSERT INTO siyana.sync_work_order (id, account_id, equipment_id, equipment_name)
 VALUES ('23000000-0000-4000-8000-000000000002',

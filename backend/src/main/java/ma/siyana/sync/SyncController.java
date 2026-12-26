@@ -10,10 +10,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -22,7 +25,6 @@ import tools.jackson.databind.JsonNode;
 public class SyncController {
     private final SessionService sessions;
     private final SyncService sync;
-
     private final MessageSource messages;
 
     public SyncController(SessionService sessions, SyncService sync, MessageSource messages) {
@@ -35,6 +37,14 @@ public class SyncController {
     public SyncService.Bootstrap bootstrap(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
         return sync.bootstrap(account(auth));
+    }
+
+    @PutMapping("/api/v1/sync/devices/{deviceId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void registerDevice(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable String deviceId) {
+        sync.registerDevice(account(auth), deviceId);
     }
 
     @PostMapping("/api/v1/sync/operations")
@@ -84,7 +94,10 @@ public class SyncController {
 
     private static UUID uuid(JsonNode value) {
         String text = text(value);
-        if (text == null) return null;
+        return text == null ? null : uuid(text);
+    }
+
+    private static UUID uuid(String text) {
         try {
             UUID id = UUID.fromString(text);
             if (id.toString().equalsIgnoreCase(text)) return id;
