@@ -339,6 +339,7 @@ public class SyncService {
             UUID lineId) {}
 
     // The OTs that reach the technician: assigned to the account on its sites, planned or started.
+    // Any other OT leaves the list; its notes stay in the journal (ADR-038).
     private static final String ROUND =
             """
             from siyana.sync_work_order w
@@ -409,7 +410,7 @@ public class SyncService {
                         """
                                 + SITE_SCOPE
                                 + """
-                                where w.account_id = :account
+                                where w.account_id = :account and o.status <> 'CANCELLED'
                                 group by w.equipment_id
                                 order by equipment_name, w.equipment_id
                                 """)
