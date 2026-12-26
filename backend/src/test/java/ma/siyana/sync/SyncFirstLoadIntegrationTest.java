@@ -15,6 +15,8 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.Arrays;
@@ -237,6 +239,52 @@ class SyncFirstLoadIntegrationTest {
                                             "SELECT count(*) FROM siyana.sync_devices", Long.class))
                     .isZero();
         });
+    }
+
+    @Test
+    void NFRSEC01_registrationWaitsForRoleRevocationAndLeavesNoDevice() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            UUID device = UUID.randomUUID();
+            try (var pool = Executors.newSingleThreadExecutor();
+                    var connection = jdbc.getDataSource().getConnection()) {
+                connection.setAutoCommit(false);
+                int blocker = backendPid(connection);
+                try (var revoke =
+                        connection.prepareStatement(
+                                "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = 'TECHNICIAN'")) {
+                    revoke.setObject(1, round.technician());
+                    assertThat(revoke.executeUpdate()).isEqualTo(1);
+                }
+                var response =
+                        pool.submit(() ->
+                                round.call(
+                                        "PUT",
+                                        "sync/devices/" + device,
+                                        round.technicianToken(),
+                                        null));
+                await().atMost(Duration.ofSeconds(30))
+                        .until(() ->
+                                jdbc.queryForObject(
+                                        """
+                                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                                        WHERE ? = ANY(pg_blocking_pids(pid)))
+                                        """,
+                                        Boolean.class,
+                                        blocker));
+                connection.commit();
+                assertProblem(response.get(30, TimeUnit.SECONDS), 403, "ACCESS_DENIED");
+            }
+            assertThat(jdbc.queryForList(DEVICES, device)).isEmpty();
+        });
+    }
+
+    private static int backendPid(Connection connection) throws SQLException {
+        try (var statement = connection.createStatement();
+                var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+            result.next();
+            return result.getInt(1);
+        }
     }
 
     @Test
@@ -524,7 +572,8 @@ class SyncFirstLoadIntegrationTest {
     }
 
     @Test
-    void SYN01_concurrentAssignmentIsWhollyInOrOutOfTheSnapshot() throws Exception {
+    void SYN01_NFRSEC01_concurrentAssignmentIsWhollyInOrOutOfTheAuthorizedSnapshot()
+            throws Exception {
         withRound(round -> {
             var jdbc = round.jdbc();
             UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
@@ -545,6 +594,7 @@ class SyncFirstLoadIntegrationTest {
             try (var pool = Executors.newSingleThreadExecutor();
                     var connection = jdbc.getDataSource().getConnection()) {
                 connection.setAutoCommit(false);
+                int blocker = backendPid(connection);
                 try (var lock = connection.createStatement()) {
                     lock.execute("LOCK TABLE siyana.sync_report IN ACCESS EXCLUSIVE MODE");
                 }
@@ -565,12 +615,23 @@ class SyncFirstLoadIntegrationTest {
                 await().atMost(Duration.ofSeconds(30))
                         .until(() ->
                                 jdbc.queryForObject(
-                                                """
-                                                SELECT count(*) FROM pg_stat_activity
-                                                WHERE datname = current_database() AND wait_event_type = 'Lock'
-                                                """,
-                                                Integer.class)
-                                        > 0);
+                                        """
+                                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                                        WHERE ? = ANY(pg_blocking_pids(pid)))
+                                        """,
+                                        Boolean.class,
+                                        blocker));
+                // A role read in the snapshot holds this table lock until the snapshot ends.
+                assertThat(
+                                jdbc.queryForObject(
+                                        """
+                                        SELECT EXISTS (SELECT 1 FROM pg_locks
+                                        WHERE relation = 'siyana.user_roles'::regclass AND granted
+                                          AND mode = 'AccessShareLock' AND ? = ANY(pg_blocking_pids(pid)))
+                                        """,
+                                        Boolean.class,
+                                        blocker))
+                        .isTrue();
                 assertThat(
                                 round.reassign(added, round.technician(), "2027-06-02T07:00:00Z", 0)
                                         .statusCode())
@@ -579,6 +640,11 @@ class SyncFirstLoadIntegrationTest {
                                 round.reassign(kept, round.colleague(), "2027-06-03T07:00:00Z", 1)
                                         .statusCode())
                         .isEqualTo(200);
+                assertThat(
+                                jdbc.update(
+                                        "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = 'TECHNICIAN'",
+                                        round.technician()))
+                        .isEqualTo(1);
                 connection.rollback();
                 during = load.get(30, TimeUnit.SECONDS);
             }
@@ -588,6 +654,14 @@ class SyncFirstLoadIntegrationTest {
             assertThat(JsonPath.<List<String>>read(during.body(), "$.equipment[*].id"))
                     .containsExactly(press.toString());
 
+            var refused = round.call("GET", "sync/bootstrap", round.technicianToken(), null);
+            assertProblem(refused, 403, "ACCESS_DENIED");
+            assertThat(refused.body())
+                    .doesNotContain(kept, added, press.toString(), pump.toString());
+
+            jdbc.update(
+                    "INSERT INTO siyana.user_roles (user_id, role) VALUES (?, 'TECHNICIAN')",
+                    round.technician());
             String after = round.bootstrap(round.technicianToken());
             assertThat(JsonPath.<List<String>>read(after, "$.workOrders[*].id"))
                     .containsExactly(added);

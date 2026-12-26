@@ -56,6 +56,7 @@ paths:
       summary: "Enregistrer l’appareil du compte avant le chargement initial"
       description: >-
         Sans corps. Tout compte qui peut charger la synchronisation enregistre l’appareil (SYN-01, ADR-039).
+        Si un retrait concurrent du rôle TECHNICIAN est validé en premier, l’enregistrement est refusé.
         La répétition ne change que la date du dernier enregistrement. Le même identifiant enregistré par
         deux comptes donne deux enregistrements distincts. Le chargement initial et les commandes n’exigent
         pas cet enregistrement.
@@ -98,7 +99,8 @@ paths:
         "200":
           description: >-
             Compte, OT planifiés, en cours ou en attente de pièce assignés au compte sur ses sites affectés,
-            machines de ces OT, changements et curseur relevés dans le même snapshot. Une planification ou une
+            machines de ces OT, changements et curseur relevés dans le même snapshot que le rôle TECHNICIAN.
+            Une planification ou une
             réaffectation (INT-04, ADR-038) s’y reflète dès le chargement suivant (ADR-039).
           content:
             application/json:
@@ -285,7 +287,7 @@ components:
       description: >-
         ACCESS_DENIED si le compte authentifié n’a pas le rôle TECHNICIAN, relu à chaque requête (ADR-039).
         PASSWORD_CHANGE_REQUIRED si son mot de passe est temporaire et n’a pas encore été changé (voir
-        ./openapi/auth.yml#/components/responses/PasswordChangeRequired). Aucune donnée n’est lue ni écrite.
+        ./openapi/auth.yml#/components/responses/PasswordChangeRequired). Aucune donnée de synchronisation n’est renvoyée ni modifiée.
       content:
         "application/problem+json":
           schema:

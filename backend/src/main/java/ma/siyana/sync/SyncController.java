@@ -3,8 +3,6 @@ package ma.siyana.sync;
 import java.util.List;
 import java.util.UUID;
 import ma.siyana.ProblemResponses;
-import ma.siyana.identity.Accounts;
-import ma.siyana.identity.Role;
 import ma.siyana.identity.SessionService;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
@@ -27,22 +25,18 @@ import tools.jackson.databind.JsonNode;
 public class SyncController {
     private final SessionService sessions;
     private final SyncService sync;
-    private final Accounts accounts;
-
     private final MessageSource messages;
 
-    public SyncController(
-            SessionService sessions, SyncService sync, Accounts accounts, MessageSource messages) {
+    public SyncController(SessionService sessions, SyncService sync, MessageSource messages) {
         this.sessions = sessions;
         this.sync = sync;
-        this.accounts = accounts;
         this.messages = messages;
     }
 
     @GetMapping("/api/v1/sync/bootstrap")
     public SyncService.Bootstrap bootstrap(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-        return sync.bootstrap(technician(auth));
+        return sync.bootstrap(account(auth));
     }
 
     @PutMapping("/api/v1/sync/devices/{deviceId}")
@@ -50,7 +44,7 @@ public class SyncController {
     public void registerDevice(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @PathVariable String deviceId) {
-        sync.registerDevice(technician(auth), uuid(deviceId));
+        sync.registerDevice(account(auth), deviceId);
     }
 
     @PostMapping("/api/v1/sync/operations")
@@ -134,13 +128,5 @@ public class SyncController {
 
     private UUID account(String header) {
         return sessions.authorize(header);
-    }
-
-    // The round carries full machine records and OT details (CDC section 3); devices are bounded to
-    // the accounts that load it.
-    private UUID technician(String header) {
-        UUID account = account(header);
-        accounts.require(account, Role.TECHNICIAN);
-        return account;
     }
 }

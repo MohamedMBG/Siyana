@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import ma.siyana.JsonRequests;
+import ma.siyana.identity.Accounts;
+import ma.siyana.identity.Role;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -27,9 +29,12 @@ public class SyncService {
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    public SyncService(JdbcClient jdbc, Clock clock) {
+    private final Accounts accounts;
+
+    public SyncService(JdbcClient jdbc, Clock clock, Accounts accounts) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.accounts = accounts;
     }
 
     public record Operation(
@@ -87,7 +92,10 @@ public class SyncService {
     }
 
     /** Records the device for the account (SYN-01); a repeat only moves the last registration. */
-    public void registerDevice(UUID account, UUID device) {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void registerDevice(UUID account, String deviceId) {
+        accounts.requireLocked(account, Role.TECHNICIAN);
+        UUID device = JsonRequests.uuid(deviceId);
         jdbc.sql(
                         """
                         insert into siyana.sync_devices
@@ -302,6 +310,7 @@ public class SyncService {
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Bootstrap bootstrap(UUID account) {
+        accounts.require(account, Role.TECHNICIAN);
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
                         .query(Long.class)
