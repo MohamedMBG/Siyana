@@ -6,9 +6,12 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import ma.siyana.identity.Accounts;
 import ma.siyana.identity.AuditTrail;
+import ma.siyana.identity.Role;
 import ma.siyana.sync.WorkOrderProjection;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -20,12 +23,19 @@ class WorkOrders {
     private final Clock clock;
     private final AuditTrail audit;
     private final WorkOrderProjection projection;
+    private final Accounts accounts;
 
-    WorkOrders(JdbcClient jdbc, Clock clock, AuditTrail audit, WorkOrderProjection projection) {
+    WorkOrders(
+            JdbcClient jdbc,
+            Clock clock,
+            AuditTrail audit,
+            WorkOrderProjection projection,
+            Accounts accounts) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.audit = audit;
         this.projection = projection;
+        this.accounts = accounts;
     }
 
     static final class NotFound extends RuntimeException {
@@ -48,13 +58,15 @@ class WorkOrders {
         private static final long serialVersionUID = 1L;
     }
 
-    /** A command decided on another version than the current one, which the answer reports. */
-    static final class StaleVersion extends RuntimeException {
+    /** A command refused on the current state of the OT, which the answer reports. */
+    static final class Conflict extends RuntimeException {
         private static final long serialVersionUID = 1L;
+        final String code;
         final Status status;
         final long version;
 
-        StaleVersion(WorkOrder current) {
+        Conflict(String code, WorkOrder current) {
+            this.code = code;
             this.status = current.status();
             this.version = current.version();
         }
@@ -73,13 +85,53 @@ class WorkOrders {
         CRITICAL
     }
 
-    /** States of CDC section 8 that V12 allows (ADR-038). */
+    /** States of CDC section 8 reachable at G3 (ADR-038). */
     enum Status {
         NEW,
         PLANNED,
         IN_PROGRESS,
         WAITING_PART,
         CANCELLED
+    }
+
+    /** Transitions after planning (INT-05, ADR-002, ADR-038). */
+    enum Action {
+        START(Role.TECHNICIAN, Status.IN_PROGRESS, "WORK_ORDER_STARTED", Status.PLANNED),
+        WAIT_FOR_PART(
+                Role.TECHNICIAN,
+                Status.WAITING_PART,
+                "WORK_ORDER_WAITING_PART",
+                Status.IN_PROGRESS),
+        RESUME(Role.TECHNICIAN, Status.IN_PROGRESS, "WORK_ORDER_RESUMED", Status.WAITING_PART),
+        CANCEL(
+                Role.MAINTENANCE_MANAGER,
+                Status.CANCELLED,
+                "WORK_ORDER_CANCELLED",
+                Status.NEW,
+                Status.PLANNED),
+        INTERRUPT(
+                Role.MAINTENANCE_MANAGER,
+                Status.CANCELLED,
+                "WORK_ORDER_INTERRUPTED",
+                Status.IN_PROGRESS,
+                Status.WAITING_PART);
+
+        final Role role;
+        final Status target;
+        final String event;
+        private final List<Status> sources;
+
+        Action(Role role, Status target, String event, Status... sources) {
+            this.role = role;
+            this.target = target;
+            this.event = event;
+            this.sources = List.of(sources);
+        }
+
+        /** A cancellation or an interruption is a manager decision with a reason (ADR-002). */
+        boolean needsReason() {
+            return target == Status.CANCELLED;
+        }
     }
 
     record WorkOrder(
@@ -202,11 +254,12 @@ class WorkOrders {
     @Transactional
     WorkOrder assign(
             UUID manager, UUID id, UUID technician, OffsetDateTime plannedAt, long version) {
-        WorkOrder current = lock(id, manager);
-        // No last-write-wins (CDC section 9.7): the command names the version it was decided on.
-        if (current.version() != version) {
-            throw new StaleVersion(current);
-        }
+        WorkOrder current = lock(id, manager, null);
+        accounts.requireLocked(manager, Role.MAINTENANCE_MANAGER);
+        check(
+                current,
+                version,
+                current.status() == Status.NEW || current.status() == Status.PLANNED);
         // Locks keep a concurrent role or site removal from committing under the new assignment.
         jdbc.sql(
                         """
@@ -248,23 +301,65 @@ class WorkOrders {
     }
 
     /**
-     * Locks the OT within the actor's sites. A concurrent command waits for this transaction and
-     * then sees the new version, so two commands on the same version cannot both succeed; a
-     * concurrent site removal waits as well.
+     * Applies a transition of CDC section 8 (INT-05). A technician acts only on an OT assigned to
+     * them; another OT is answered like an unknown one.
      */
-    private WorkOrder lock(UUID id, UUID actor) {
+    @Transactional
+    WorkOrder transition(UUID actor, UUID id, Action action, long version, String reason) {
+        WorkOrder current = lock(id, actor, action.role == Role.TECHNICIAN ? actor : null);
+        accounts.requireLocked(actor, action.role);
+        check(current, version, action.sources.contains(current.status()));
+        WorkOrder moved =
+                jdbc.sql(
+                                """
+                                UPDATE siyana.work_orders SET status = :status, version = version + 1
+                                WHERE id = :id RETURNING *
+                                """)
+                        .param("status", action.target.name())
+                        .param("id", id)
+                        .query(WorkOrders::row)
+                        .single();
+        audit.record(
+                actor,
+                action.event,
+                "WORK_ORDER",
+                id,
+                reason == null
+                        ? Map.of("status", moved.status())
+                        : Map.of("status", moved.status(), "reason", reason));
+        return moved;
+    }
+
+    /**
+     * Locks the OT within the actor's sites, and assigned to {@code assignee} when given. A
+     * concurrent command waits for this transaction and then sees the new version, so two commands
+     * on the same version cannot both succeed; a concurrent site removal waits as well.
+     */
+    private WorkOrder lock(UUID id, UUID actor, UUID assignee) {
         return jdbc.sql(
                         """
                         SELECT o.* FROM siyana.work_orders AS o
                         JOIN siyana.user_sites AS s ON s.site_id = o.site_id AND s.user_id = :actor
                         WHERE o.id = :id
+                          AND (CAST(:assignee AS uuid) IS NULL OR o.assignee_id = :assignee)
                         FOR NO KEY UPDATE OF o FOR KEY SHARE OF s
                         """)
                 .param("id", id)
                 .param("actor", actor)
+                .param("assignee", assignee)
                 .query(WorkOrders::row)
                 .optional()
                 .orElseThrow(NotFound::new);
+    }
+
+    /** No last-write-wins (CDC section 9.7): the command names the version it was decided on. */
+    private static void check(WorkOrder current, long version, boolean allowed) {
+        if (current.version() != version) {
+            throw new Conflict("VERSION_CONFLICT", current);
+        }
+        if (!allowed) {
+            throw new Conflict("TRANSITION_NOT_ALLOWED", current);
+        }
     }
 
     private static WorkOrder row(ResultSet row, int index) throws SQLException {

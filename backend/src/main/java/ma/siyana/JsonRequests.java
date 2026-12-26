@@ -54,7 +54,8 @@ public final class JsonRequests {
 
     /**
      * Returns the string stripped of surrounding white space. Refuses another JSON type, an empty
-     * value, a control character and more than {@code maxLength} characters (code points).
+     * value, a control character, a lone surrogate (which PostgreSQL cannot store) and more than
+     * {@code maxLength} characters (code points).
      */
     public static String text(JsonNode node, int maxLength) {
         String value = node.stringValue(null);
@@ -65,7 +66,10 @@ public final class JsonRequests {
         int length = value.codePointCount(0, value.length());
         if (length == 0
                 || length > maxLength
-                || value.codePoints().anyMatch(Character::isISOControl)) {
+                || value.codePoints()
+                        .anyMatch(cp ->
+                                Character.isISOControl(cp)
+                                        || Character.getType(cp) == Character.SURROGATE)) {
             throw new Invalid();
         }
         return value;

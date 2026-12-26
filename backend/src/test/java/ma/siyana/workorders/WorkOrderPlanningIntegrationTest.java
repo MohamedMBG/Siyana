@@ -41,11 +41,11 @@ class WorkOrderPlanningIntegrationTest {
             FROM siyana.audit_events WHERE resource_type = 'WORK_ORDER' AND resource_id = ?
             ORDER BY id
             """;
-    private static final String JUNE = "2027-06-01T07:00:00Z";
+    static final String JUNE = "2027-06-01T07:00:00Z";
     private static final String JULY = "2027-07-01T07:00:00.5Z";
 
     /** One site with its machine, a manager and two technicians, all logged in. */
-    private record Site(
+    record Site(
             JdbcTemplate jdbc,
             HttpClient http,
             String api,
@@ -112,11 +112,11 @@ class WorkOrderPlanningIntegrationTest {
         }
     }
 
-    private interface SiteScenario {
+    interface SiteScenario {
         void run(Site site) throws Exception;
     }
 
-    private static void withSite(SiteScenario scenario) throws Exception {
+    static void withSite(SiteScenario scenario) throws Exception {
         run((jdbc, http, api) -> {
             UUID casablanca = site(jdbc, "CAS");
             UUID machine = equipment(jdbc, casablanca, line(jdbc, casablanca, "CAS-L1"));
