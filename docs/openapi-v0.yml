@@ -87,7 +87,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
-          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
+          "$ref": "#/components/responses/TechnicianOnly"
   /api/v1/sync/bootstrap:
     get:
       operationId: "getSyncBootstrap"
@@ -107,7 +107,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
-          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
+          "$ref": "#/components/responses/TechnicianOnly"
         "409":
           description: "Le code SNAPSHOT_TOO_LARGE indique que les OT, les machines ou les changements dépassent 500 résultats. Aucun résultat partiel (ADR-039)."
           content:
@@ -281,6 +281,24 @@ components:
         de validité, l’émetteur et le destinataire attendus, puis vérifie que la session n’est ni révoquée ni
         expirée et que le compte est actif. Le client peut traiter le jeton comme une chaîne opaque.
   responses:
+    TechnicianOnly:
+      description: >-
+        ACCESS_DENIED si le compte authentifié n’a pas le rôle TECHNICIAN, relu à chaque requête (ADR-039).
+        PASSWORD_CHANGE_REQUIRED si son mot de passe est temporaire et n’a pas encore été changé (voir
+        ./openapi/auth.yml#/components/responses/PasswordChangeRequired). Aucune donnée n’est lue ni écrite.
+      content:
+        "application/problem+json":
+          schema:
+            allOf:
+              - "$ref": "./openapi/auth.yml#/components/schemas/Problem"
+              - type: "object"
+                required: ["code"]
+                properties:
+                  code:
+                    type: "string"
+                    enum:
+                      - "ACCESS_DENIED"
+                      - "PASSWORD_CHANGE_REQUIRED"
     SessionRejected:
       description: >-
         Le code SESSION_REJECTED couvre des identifiants invalides et une session absente, expirée ou révoquée,

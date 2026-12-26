@@ -83,6 +83,10 @@ class SyncIntegrationTest {
                     other,
                     "other@example.invalid",
                     hash);
+            jdbc.update(
+                    "insert into siyana.user_roles (user_id, role) values (?, 'TECHNICIAN'), (?, 'TECHNICIAN')",
+                    owner,
+                    other);
             assign(jdbc, owner, site);
             assign(jdbc, other, site);
             workOrder(jdbc, order, site, equipment, owner);

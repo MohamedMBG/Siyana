@@ -197,7 +197,7 @@ class SyncFirstLoadIntegrationTest {
     }
 
     @Test
-    void NFRSEC01_deviceRegistrationNeedsAValidSessionWithAChangedPassword() throws Exception {
+    void NFRSEC01_deviceRegistrationNeedsATechnicianSessionWithAChangedPassword() throws Exception {
         withRound(round -> {
             String path = "sync/devices/" + UUID.randomUUID();
             for (String token : Arrays.asList("invalid", null)) {
@@ -210,6 +210,13 @@ class SyncFirstLoadIntegrationTest {
                     round.call("PUT", "sync/devices/not-a-uuid", null, null),
                     401,
                     "SESSION_REJECTED");
+            // The role is checked before the identifier is read.
+            for (String refused : List.of(path, "sync/devices/not-a-uuid")) {
+                assertProblem(
+                        round.call("PUT", refused, round.managerToken(), null),
+                        403,
+                        "ACCESS_DENIED");
+            }
             round.jdbc()
                     .update(
                             "UPDATE siyana.users SET must_change_password = true WHERE id = ?",
@@ -229,6 +236,40 @@ class SyncFirstLoadIntegrationTest {
                                     .queryForObject(
                                             "SELECT count(*) FROM siyana.sync_devices", Long.class))
                     .isZero();
+        });
+    }
+
+    @Test
+    void NFRSEC01_bootstrapIsRefusedWithoutTheTechnicianRole() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            UUID press = machine(jdbc, round.site(), round.line(), "A-PRESS", "Modèle P", "SN-P");
+            String planned = round.plan(press, round.technician(), "2027-06-01T07:00:00Z");
+            var manager = round.call("GET", "sync/bootstrap", round.managerToken(), null);
+            assertProblem(manager, 403, "ACCESS_DENIED");
+
+            // A removed role applies at once, although the OT stays planned for the account.
+            String roles = "DELETE FROM siyana.user_roles WHERE user_id = ?";
+            jdbc.update(roles, round.technician());
+            jdbc.update(
+                    "INSERT INTO siyana.user_roles (user_id, role) VALUES (?, 'OPERATOR')",
+                    round.technician());
+            var operator = round.call("GET", "sync/bootstrap", round.technicianToken(), null);
+            assertProblem(operator, 403, "ACCESS_DENIED");
+            assertThat(operator.body()).doesNotContain(planned, "SN-P");
+            jdbc.update(roles, round.technician());
+            assertProblem(
+                    round.call("GET", "sync/bootstrap", round.technicianToken(), null),
+                    403,
+                    "ACCESS_DENIED");
+
+            jdbc.update(
+                    "INSERT INTO siyana.user_roles (user_id, role) VALUES (?, 'TECHNICIAN')",
+                    round.technician());
+            assertThat(
+                            JsonPath.<List<String>>read(
+                                    round.bootstrap(round.technicianToken()), "$.workOrders[*].id"))
+                    .containsExactly(planned);
         });
     }
 
