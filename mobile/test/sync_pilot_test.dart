@@ -381,6 +381,7 @@ void main() {
       // Sorted by planned start, as the server sends them.
       expect(orders.map((order) => order.id), ['ot-2', 'ot-1']);
       final order = orders.last;
+      // The machine record name wins over the projection copy (ADR-039).
       expect(order.label, 'PR-12 · Presse m1');
       expect(order.equipmentId, 'm1');
       expect(order.kind, 'CORRECTIVE');
@@ -449,7 +450,9 @@ void main() {
   });
 
   final malformed = <String, void Function(Map<String, dynamic>)>{
+    'missing account': (body) => body.remove('accountId'),
     'missing equipment': (body) => body.remove('equipment'),
+    'text version': (body) => _orders(body).first['version'] = '1',
     'unknown machine': (body) => _orders(body).first['equipmentId'] = 'm9',
     'bad kind': (body) => _orders(body).first['kind'] = 'URGENT',
     'bad priority': (body) => _orders(body).first['priority'] = 'Haute',
@@ -479,7 +482,7 @@ void main() {
         corrupt(fixture.snapshot);
         await expectLater(
           fixture.bootstrap(current: store),
-          throwsA(anyOf(isA<FormatException>(), isA<TypeError>())),
+          throwsFormatException,
         );
         final after = await store.cachedAccount();
         expect(
@@ -515,7 +518,13 @@ void main() {
           final before = await store.pending();
           fixture
             ..registration = status
-            ..registrationCode = code;
+            ..registrationCode = code
+            ..snapshot = _snapshot(
+              'a',
+              [_order('ot-3', 'm3')],
+              [_machine('m3')],
+              9,
+            );
           fixture.calls.clear();
           await expectLater(
             fixture.bootstrap(current: store),
@@ -531,6 +540,7 @@ void main() {
           );
           expect(fixture.calls, hasLength(1));
           expect(fixture.calls.single, startsWith('PUT '));
+          expect(await store.cursor('a'), 7);
           expect(await store.pending(), before);
           expect((await store.reports()).single['operation_id'], id);
           expect((await store.cachedAccount()).workOrders, hasLength(2));
@@ -634,7 +644,7 @@ Map<String, dynamic> _order(
 }) => {
   'id': id,
   'version': 1,
-  'equipmentName': 'Presse $machine',
+  'equipmentName': 'Ancien nom $machine',
   'equipmentId': machine,
   'kind': kind,
   'priority': priority,

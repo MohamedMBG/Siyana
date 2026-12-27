@@ -259,7 +259,8 @@ class ReportStore {
   Future<PilotAccount> cachedAccount() => db.transaction((txn) async {
     final id = _accountId;
     final rows = await txn.rawQuery(
-      '''SELECT w.*, e.code FROM pilot_work_order w LEFT JOIN pilot_equipment e
+      '''SELECT w.*, e.code, e.name AS machine_name
+         FROM pilot_work_order w LEFT JOIN pilot_equipment e
          ON e.account_id = w.account_id AND e.id = w.equipment_id
          WHERE w.account_id = ? ORDER BY w.planned_at, w.id''',
       [id],
@@ -272,7 +273,8 @@ class ReportStore {
             (r) => PilotWorkOrder(
               r['id'] as String,
               r['version'] as int,
-              r['equipment_name'] as String,
+              // The machine record carries the current name (ADR-039).
+              (r['machine_name'] ?? r['equipment_name']) as String,
               equipmentId: r['equipment_id'] as String?,
               equipmentCode: r['code'] as String?,
               kind: r['kind'] as String?,

@@ -8,7 +8,9 @@ class SyncPilot {
   final PilotApi api;
   final DateTime Function() clock;
 
-  /// Registers the device then loads the snapshot (SYN-01, MOB-01).
+  /// Registers the device and loads the snapshot (SYN-01, MOB-01). Without an
+  /// open store, registration follows the read: only the snapshot names the
+  /// account file and its device ID.
   static Future<ReportStore> bootstrap(
     PilotIndex index,
     PilotApi api,
@@ -17,9 +19,10 @@ class SyncPilot {
   }) async {
     if (current != null) await _register(api, current);
     final reply = await api.get('/api/v1/sync/bootstrap');
-    final account = reply['accountId'] as String;
-    final equipment = (reply['equipment'] as List).map((value) {
-      final row = value as Map<String, dynamic>;
+    final String account = _field(reply, 'accountId');
+    final int nextCursor = _field(reply, 'nextCursor');
+    final changes = _rows(reply, 'changes');
+    final equipment = _rows(reply, 'equipment').map((row) {
       return PilotEquipment(
         id: _field(row, 'id'),
         code: _field(row, 'code'),
@@ -38,16 +41,15 @@ class SyncPilot {
       );
     }).toList();
     final machines = {for (final machine in equipment) machine.id};
-    final workOrders = (reply['workOrders'] as List).map((value) {
-      final row = value as Map<String, dynamic>;
+    final workOrders = _rows(reply, 'workOrders').map((row) {
       final String equipmentId = _field(row, 'equipmentId');
       if (!machines.contains(equipmentId)) {
         throw const FormatException('Équipement absent du chargement');
       }
       return PilotWorkOrder(
-        row['id'] as String,
-        row['version'] as int,
-        row['equipmentName'] as String,
+        _field(row, 'id'),
+        _field(row, 'version'),
+        _field(row, 'equipmentName'),
         equipmentId: equipmentId,
         kind: _oneOf(row, 'kind', const {'CORRECTIVE', 'PREVENTIVE'}),
         priority: _oneOf(row, 'priority', const {
@@ -70,14 +72,13 @@ class SyncPilot {
     }
     final store = current ?? await index.forAccount(account);
     try {
-      // The local device ID belongs to the account file, known only now.
       if (current == null) await _register(api, store);
       await store.cacheAccount(
         account,
         workOrders,
         equipment,
-        reply['nextCursor'] as int,
-        (reply['changes'] as List).cast<Map<String, dynamic>>(),
+        nextCursor,
+        changes,
       );
       await index.remember(email, account);
       return store;
@@ -89,6 +90,15 @@ class SyncPilot {
 
   static Future<void> _register(PilotApi api, ReportStore store) async =>
       api.put('/api/v1/sync/devices/${await store.deviceId()}');
+
+  static List<Map<String, dynamic>> _rows(
+    Map<String, dynamic> reply,
+    String key,
+  ) {
+    final List<dynamic> rows = _field(reply, key);
+    if (rows.every((row) => row is Map<String, dynamic>)) return rows.cast();
+    throw FormatException('Champ $key invalide');
+  }
 
   static T _field<T>(Map<String, dynamic> row, String key) {
     final value = row[key];
