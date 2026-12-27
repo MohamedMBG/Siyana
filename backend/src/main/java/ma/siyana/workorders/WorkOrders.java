@@ -6,9 +6,12 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import ma.siyana.identity.Accounts;
 import ma.siyana.identity.AuditTrail;
+import ma.siyana.identity.Role;
 import ma.siyana.sync.WorkOrderProjection;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -20,12 +23,19 @@ class WorkOrders {
     private final Clock clock;
     private final AuditTrail audit;
     private final WorkOrderProjection projection;
+    private final Accounts accounts;
 
-    WorkOrders(JdbcClient jdbc, Clock clock, AuditTrail audit, WorkOrderProjection projection) {
+    WorkOrders(
+            JdbcClient jdbc,
+            Clock clock,
+            AuditTrail audit,
+            WorkOrderProjection projection,
+            Accounts accounts) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.audit = audit;
         this.projection = projection;
+        this.accounts = accounts;
     }
 
     static final class NotFound extends RuntimeException {
@@ -40,13 +50,23 @@ class WorkOrders {
         private static final long serialVersionUID = 1L;
     }
 
-    /** A command decided on another version than the current one, which the answer reports. */
-    static final class StaleVersion extends RuntimeException {
+    static final class RequestNotAccepted extends RuntimeException {
         private static final long serialVersionUID = 1L;
+    }
+
+    static final class RequestEquipmentMismatch extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** A command refused on the current state of the OT, which the answer reports. */
+    static final class Conflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        final String code;
         final Status status;
         final long version;
 
-        StaleVersion(WorkOrder current) {
+        Conflict(String code, WorkOrder current) {
+            this.code = code;
             this.status = current.status();
             this.version = current.version();
         }
@@ -65,7 +85,7 @@ class WorkOrders {
         CRITICAL
     }
 
-    /** States of CDC section 8 that V12 allows (ADR-038). */
+    /** States of CDC section 8 reachable at G3 (ADR-038). */
     enum Status {
         NEW,
         PLANNED,
@@ -74,10 +94,51 @@ class WorkOrders {
         CANCELLED
     }
 
+    /** Transitions after planning (INT-05, ADR-002, ADR-038). */
+    enum Action {
+        START(Role.TECHNICIAN, Status.IN_PROGRESS, "WORK_ORDER_STARTED", Status.PLANNED),
+        WAIT_FOR_PART(
+                Role.TECHNICIAN,
+                Status.WAITING_PART,
+                "WORK_ORDER_WAITING_PART",
+                Status.IN_PROGRESS),
+        RESUME(Role.TECHNICIAN, Status.IN_PROGRESS, "WORK_ORDER_RESUMED", Status.WAITING_PART),
+        CANCEL(
+                Role.MAINTENANCE_MANAGER,
+                Status.CANCELLED,
+                "WORK_ORDER_CANCELLED",
+                Status.NEW,
+                Status.PLANNED),
+        INTERRUPT(
+                Role.MAINTENANCE_MANAGER,
+                Status.CANCELLED,
+                "WORK_ORDER_INTERRUPTED",
+                Status.IN_PROGRESS,
+                Status.WAITING_PART);
+
+        final Role role;
+        final Status target;
+        final String event;
+        private final List<Status> sources;
+
+        Action(Role role, Status target, String event, Status... sources) {
+            this.role = role;
+            this.target = target;
+            this.event = event;
+            this.sources = List.of(sources);
+        }
+
+        /** A cancellation or an interruption is a manager decision with a reason (ADR-002). */
+        boolean needsReason() {
+            return target == Status.CANCELLED;
+        }
+    }
+
     record WorkOrder(
             UUID id,
             UUID siteId,
             UUID equipmentId,
+            UUID requestId,
             Kind kind,
             Priority priority,
             OffsetDateTime dueAt,
@@ -93,14 +154,28 @@ class WorkOrders {
      * does not exist and a machine of another site are refused alike, so the answer reveals nothing
      * about other sites. Locking the assignment row makes a concurrent site removal wait for this
      * insert, or refuses the insert once the removal has committed.
+     *
+     * <p>A {@code request} names the accepted DI the OT answers (INT-03, ADR-041); several OT may
+     * answer the same DI. A DI outside the author's sites is answered like an unknown one.
      */
+    @Transactional
     WorkOrder create(
-            UUID author, UUID equipment, Kind kind, Priority priority, OffsetDateTime dueAt) {
+            UUID author,
+            UUID equipment,
+            UUID request,
+            Kind kind,
+            Priority priority,
+            OffsetDateTime dueAt) {
+        if (request != null) {
+            checkRequest(author, request, equipment);
+        }
         return jdbc.sql(
                         """
                         INSERT INTO siyana.work_orders
-                            (id, site_id, equipment_id, kind, priority, due_at, created_by, created_at)
-                        SELECT :id, e.site_id, e.id, :kind, :priority, :due, :author, :created
+                            (id, site_id, equipment_id, request_id, kind, priority, due_at,
+                             created_by, created_at)
+                        SELECT :id, e.site_id, e.id, CAST(:request AS uuid), :kind, :priority, :due,
+                               :author, :created
                         FROM siyana.equipment AS e
                         JOIN siyana.user_sites AS s ON s.site_id = e.site_id AND s.user_id = :author
                         WHERE e.id = :equipment
@@ -108,6 +183,7 @@ class WorkOrders {
                         RETURNING *
                         """)
                 .param("id", UUID.randomUUID())
+                .param("request", request)
                 .param("kind", kind.name())
                 .param("priority", priority.name())
                 .param("due", dueAt)
@@ -119,6 +195,38 @@ class WorkOrders {
                 .query(WorkOrders::row)
                 .optional()
                 .orElseThrow(EquipmentNotFound::new);
+    }
+
+    /**
+     * The DI must be accepted, a final state, and concern the OT's machine. The share lock keeps
+     * the DI row in place until the insert commits.
+     */
+    private void checkRequest(UUID author, UUID request, UUID equipment) {
+        record Found(String status, UUID equipmentId) {}
+        Found found =
+                jdbc.sql(
+                                """
+                                SELECT r.status, r.equipment_id
+                                FROM siyana.intervention_requests AS r
+                                JOIN siyana.user_sites AS s
+                                    ON s.site_id = r.site_id AND s.user_id = :author
+                                WHERE r.id = :request
+                                FOR KEY SHARE OF r, s
+                                """)
+                        .param("author", author)
+                        .param("request", request)
+                        .query((row, index) ->
+                                new Found(
+                                        row.getString("status"),
+                                        row.getObject("equipment_id", UUID.class)))
+                        .optional()
+                        .orElseThrow(InterventionRequests.NotFound::new);
+        if (!InterventionRequests.Status.ACCEPTED.name().equals(found.status())) {
+            throw new RequestNotAccepted();
+        }
+        if (!found.equipmentId().equals(equipment)) {
+            throw new RequestEquipmentMismatch();
+        }
     }
 
     /** An OT outside the reader's sites is answered like an unknown one. */
@@ -146,11 +254,12 @@ class WorkOrders {
     @Transactional
     WorkOrder assign(
             UUID manager, UUID id, UUID technician, OffsetDateTime plannedAt, long version) {
-        WorkOrder current = lock(id, manager);
-        // No last-write-wins (CDC section 9.7): the command names the version it was decided on.
-        if (current.version() != version) {
-            throw new StaleVersion(current);
-        }
+        WorkOrder current = lock(id, manager, null);
+        accounts.requireLocked(manager, Role.MAINTENANCE_MANAGER);
+        check(
+                current,
+                version,
+                current.status() == Status.NEW || current.status() == Status.PLANNED);
         // Locks keep a concurrent role or site removal from committing under the new assignment.
         jdbc.sql(
                         """
@@ -192,23 +301,65 @@ class WorkOrders {
     }
 
     /**
-     * Locks the OT within the actor's sites. A concurrent command waits for this transaction and
-     * then sees the new version, so two commands on the same version cannot both succeed; a
-     * concurrent site removal waits as well.
+     * Applies a transition of CDC section 8 (INT-05). A technician acts only on an OT assigned to
+     * them; another OT is answered like an unknown one.
      */
-    private WorkOrder lock(UUID id, UUID actor) {
+    @Transactional
+    WorkOrder transition(UUID actor, UUID id, Action action, long version, String reason) {
+        WorkOrder current = lock(id, actor, action.role == Role.TECHNICIAN ? actor : null);
+        accounts.requireLocked(actor, action.role);
+        check(current, version, action.sources.contains(current.status()));
+        WorkOrder moved =
+                jdbc.sql(
+                                """
+                                UPDATE siyana.work_orders SET status = :status, version = version + 1
+                                WHERE id = :id RETURNING *
+                                """)
+                        .param("status", action.target.name())
+                        .param("id", id)
+                        .query(WorkOrders::row)
+                        .single();
+        audit.record(
+                actor,
+                action.event,
+                "WORK_ORDER",
+                id,
+                reason == null
+                        ? Map.of("status", moved.status())
+                        : Map.of("status", moved.status(), "reason", reason));
+        return moved;
+    }
+
+    /**
+     * Locks the OT within the actor's sites, and assigned to {@code assignee} when given. A
+     * concurrent command waits for this transaction and then sees the new version, so two commands
+     * on the same version cannot both succeed; a concurrent site removal waits as well.
+     */
+    private WorkOrder lock(UUID id, UUID actor, UUID assignee) {
         return jdbc.sql(
                         """
                         SELECT o.* FROM siyana.work_orders AS o
                         JOIN siyana.user_sites AS s ON s.site_id = o.site_id AND s.user_id = :actor
                         WHERE o.id = :id
+                          AND (CAST(:assignee AS uuid) IS NULL OR o.assignee_id = :assignee)
                         FOR NO KEY UPDATE OF o FOR KEY SHARE OF s
                         """)
                 .param("id", id)
                 .param("actor", actor)
+                .param("assignee", assignee)
                 .query(WorkOrders::row)
                 .optional()
                 .orElseThrow(NotFound::new);
+    }
+
+    /** No last-write-wins (CDC section 9.7): the command names the version it was decided on. */
+    private static void check(WorkOrder current, long version, boolean allowed) {
+        if (current.version() != version) {
+            throw new Conflict("VERSION_CONFLICT", current);
+        }
+        if (!allowed) {
+            throw new Conflict("TRANSITION_NOT_ALLOWED", current);
+        }
     }
 
     private static WorkOrder row(ResultSet row, int index) throws SQLException {
@@ -216,6 +367,7 @@ class WorkOrders {
                 row.getObject("id", UUID.class),
                 row.getObject("site_id", UUID.class),
                 row.getObject("equipment_id", UUID.class),
+                row.getObject("request_id", UUID.class),
                 Kind.valueOf(row.getString("kind")),
                 Priority.valueOf(row.getString("priority")),
                 row.getObject("due_at", OffsetDateTime.class),

@@ -107,7 +107,7 @@ La migration `V7__work_orders.sql` ajoute à `equipment` l’unicité du couple 
 
 | Table | Colonnes et contraintes |
 |---|---|
-| `work_orders` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `equipment_id` UUID. La clé étrangère composite `(equipment_id, site_id)` vers `equipment(id, site_id)` impose que l’OT porte le site de sa machine. `kind` vaut `CORRECTIVE` ou `PREVENTIVE`. `priority` vaut `LOW`, `NORMAL`, `HIGH` ou `CRITICAL`. `due_at` est l’échéance UTC (`timestamptz`). `status` vaut `NEW` par défaut, seul état admis jusqu’à INT-05. `version` entier positif ou nul, 0 par défaut. `created_by` UUID, clé étrangère vers `users.id`, tiré de la session. `created_at` date UTC d’enregistrement par le serveur (`timestamptz`). Aucune colonne ne désigne une DI : un OT, préventif ou correctif, existe sans DI. |
+| `work_orders` | `id` UUID, clé primaire, généré par le serveur. `site_id` UUID, clé étrangère vers `sites.id` et indexée. `equipment_id` UUID. La clé étrangère composite `(equipment_id, site_id)` vers `equipment(id, site_id)` impose que l’OT porte le site de sa machine. `kind` vaut `CORRECTIVE` ou `PREVENTIVE`. `priority` vaut `LOW`, `NORMAL`, `HIGH` ou `CRITICAL`. `due_at` est l’échéance UTC (`timestamptz`). `status` vaut `NEW` par défaut, seul état admis jusqu’à INT-05. `version` entier positif ou nul, 0 par défaut. `created_by` UUID, clé étrangère vers `users.id`, tiré de la session. `created_at` date UTC d’enregistrement par le serveur (`timestamptz`). V7 ne porte aucune colonne de DI : un OT, préventif ou correctif, existe sans DI. Le lien facultatif vers une DI acceptée est ajouté par V13. |
 
 ### Mots de passe temporaires ajoutés par V8 (SOC-07)
 
@@ -133,6 +133,8 @@ Les actions enregistrées sont les suivantes.
 | `SITES_ASSIGNED` | `ACCOUNT` | `siteIds`, sites affectés après l’affectation, triés par identifiant |
 | `WORK_ORDER_PLANNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : première planification d’un OT `NEW` |
 | `WORK_ORDER_REASSIGNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : technicien ou date modifiés sur un OT `PLANNED` |
+| `WORK_ORDER_STARTED`, `WORK_ORDER_WAITING_PART`, `WORK_ORDER_RESUMED` | `WORK_ORDER` | `status`, état obtenu |
+| `WORK_ORDER_CANCELLED`, `WORK_ORDER_INTERRUPTED` | `WORK_ORDER` | `status`, `reason` : motif du responsable |
 
 Comme ceux des fiches machines, les événements des OT ne sont pas servis par la lecture d’administration `GET /api/v1/admin/audit-events` ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
 
@@ -142,13 +144,13 @@ La migration `V12__work_order_assignment.sql` modifie `work_orders` ([ADR-038](d
 
 | Colonne ou contrainte | Règle |
 |---|---|
-| `status` | `NEW`, `PLANNED`, `IN_PROGRESS`, `WAITING_PART` ou `CANCELLED`. La planification produit `PLANNED` ; les transitions vers les trois autres états arrivent avec INT-05, et les états terminé et clôturé seront ajoutés avec INT-06 et INT-07. |
+| `status` | `NEW`, `PLANNED`, `IN_PROGRESS`, `WAITING_PART` ou `CANCELLED`. La planification produit `PLANNED` ; le démarrage, l’attente de pièce, la reprise, l’annulation et l’interruption (INT-05) produisent les trois autres états. Les états terminé et clôturé seront ajoutés avec INT-06 et INT-07. |
 | `assignee_id` | UUID facultatif, clé étrangère vers `users.id` : le technicien affecté, un seul par OT. |
 | `planned_at` | Date prévue facultative, en UTC (`timestamptz`). |
 | `work_orders_planning_check` | `assignee_id` et `planned_at` sont tous deux renseignés ou tous deux vides : un OT est planifié lorsque l’affectation et la date sont définies (CDC, section 8). |
 | `work_orders_assignee_check` | Un OT `NEW` n’a pas de technicien ; un OT `PLANNED`, `IN_PROGRESS` ou `WAITING_PART` en a un. Un OT `CANCELLED` garde celui qu’il avait. |
 
-`version` augmente de 1 à chaque planification. L’auteur et la date d’une planification sont conservés dans `audit_events`.
+`version` augmente de 1 à chaque planification et à chaque transition. L’auteur et la date de chaque changement, et le motif d’une annulation ou d’une interruption, sont conservés dans `audit_events`.
 
 ### Fiche machine ajoutée par V10 (EQ-01)
 
@@ -190,11 +192,24 @@ Les événements d’audit des DI sont des données métier : ils ne sont pas se
 | `REQUEST_ACCEPTED` | `INTERVENTION_REQUEST` | `status` (`ACCEPTED`), `reason`, motif de la décision |
 | `REQUEST_REJECTED` | `INTERVENTION_REQUEST` | `status` (`REJECTED`), `reason`, motif de la décision |
 
+### Lien entre un OT et sa DI ajouté par V13 (INT-03, INT-02)
+
+La migration `V13__work_order_request_link.sql` relie un OT correctif à la DI acceptée à laquelle il répond ([ADR-041](decisions.md#adr-041--ot-créé-depuis-une-di-acceptée-52-51)). Une DI acceptée peut être liée à plusieurs OT (CDC, section 8). Les OT existants gardent un lien vide.
+
+| Colonne ou contrainte | Règle |
+|---|---|
+| `intervention_requests (id, site_id, equipment_id)` | Unicité ajoutée pour servir de cible à la clé composite de `work_orders`. |
+| `work_orders.request_id` | UUID facultatif, indexé : la DI à laquelle répond l’OT, `NULL` pour un OT sans DI, préventif notamment. |
+| Clé étrangère `(request_id, site_id, equipment_id)` | Vers `intervention_requests (id, site_id, equipment_id)` : un OT lié porte le site et la machine de sa DI. Elle n’est pas contrôlée quand `request_id` est `NULL`. |
+| `work_orders_request_kind_check` | Un OT lié à une DI est `CORRECTIVE`. |
+
+L’état `ACCEPTED` de la DI est contrôlé par le serveur à la création de l’OT, sous un verrou partagé de la ligne de la DI ; une DI acceptée ne change plus d’état. La création d’un OT n’écrit pas d’événement d’audit.
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |
 |---|---|
-| `registered_devices` | Relier un appareil à un compte et pouvoir le révoquer |
+| `sync_devices` | Relier un appareil à un compte (V14) ; la révocation relève de SOC-06 |
 | `processed_operations` | Mémoriser l'identifiant, l'empreinte du contenu et le résultat d'une opération reçue |
 | `sync_changes` | Journal durable des mises à jour, suppressions logiques et retraits d'accès |
 | `sync_clock` | Produire un ordre de changement compatible avec les commits |
@@ -220,6 +235,18 @@ la même transaction : `account_id` désigne le technicien affecté et
 `equipment_id` la machine de l’OT ; `equipment_name` reprend le nom de la
 fiche machine à chaque planification. `version` reste celle des accusés de
 note ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
+
+La migration `V14__sync_devices.sql` crée `sync_devices` (SYN-01,
+[ADR-039](decisions.md#adr-039--enregistrement-de-lappareil-et-contenu-du-chargement-initial-61-62)).
+Toutes les colonnes sont obligatoires.
+
+| Colonne ou contrainte | Règle |
+|---|---|
+| `account_id` | UUID, clé étrangère vers `users.id` : le compte de la session qui enregistre l’appareil. |
+| `device_id` | UUID créé une fois par l’application et envoyé dans chaque commande. |
+| `registered_at` | Date UTC du premier enregistrement par le serveur (`timestamptz`). |
+| `last_registered_at` | Date UTC du dernier enregistrement par le serveur (`timestamptz`), seule valeur modifiée par une répétition. |
+| Clé primaire `(account_id, device_id)` | Le même appareil enregistré par deux comptes donne deux lignes. |
 
 | SQLite | Fonction |
 |---|---|
