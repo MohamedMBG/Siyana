@@ -9,6 +9,7 @@ import static ma.siyana.assets.SiteIntegrationTest.unassign;
 import static ma.siyana.workorders.WorkOrderPlanningIntegrationTest.JUNE;
 import static ma.siyana.workorders.WorkOrderPlanningIntegrationTest.withSite;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
@@ -21,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import ma.siyana.identity.Accounts;
 import ma.siyana.workorders.WorkOrderPlanningIntegrationTest.Site;
 import org.junit.jupiter.api.Test;
 
@@ -156,7 +158,11 @@ class WorkReportIntegrationTest {
                     .containsEntry("observedAt", OBSERVED);
             assertThat(
                             JsonPath.<List<Map<String, Object>>>read(
-                                    site.call("GET", "sync/bootstrap", site.technicianToken(), null)
+                                    site.call(
+                                                    "GET",
+                                                    "sync/bootstrap?includeWorkReports=true",
+                                                    site.technicianToken(),
+                                                    null)
                                             .body(),
                                     "$.changes[?(@.type == 'WORK_REPORT')]"))
                     .containsExactly(changes.getLast());
@@ -310,6 +316,24 @@ class WorkReportIntegrationTest {
                     "WORK_ORDER_NOT_FOUND");
             assertThat(site.jdbc().queryForMap(REPORT, UUID.fromString(id)))
                     .containsEntry("version", 1L);
+        });
+    }
+
+    @Test
+    void INT06_NFRSEC01_reportReadRechecksManagerRoleWithSiteAccess() throws Exception {
+        withSite(site -> {
+            String id = started(site);
+            assertThat(report(site, id, 0, "\"diagnosis\":\"Fuite\"").statusCode()).isEqualTo(200);
+            UUID order = UUID.fromString(id);
+            assertThat(site.orders().reports(site.manager(), order)).hasSize(1);
+
+            // The controller may already have checked this role before it was revoked.
+            site.jdbc()
+                    .update(
+                            "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = 'MAINTENANCE_MANAGER'",
+                            site.manager());
+            assertThatThrownBy(() -> site.orders().reports(site.manager(), order))
+                    .isInstanceOf(Accounts.Forbidden.class);
         });
     }
 

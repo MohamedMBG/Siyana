@@ -48,8 +48,16 @@ public class SyncController {
 
     @GetMapping("/api/v1/sync/bootstrap")
     public SyncService.Bootstrap bootstrap(
-            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-        return sync.bootstrap(account(auth));
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @RequestParam(defaultValue = "false") String includeWorkReports) {
+        UUID account = technician(auth);
+        boolean reports =
+                switch (includeWorkReports) {
+                    case "true" -> true;
+                    case "false" -> false;
+                    default -> throw unreadableRequest();
+                };
+        return sync.bootstrap(account, reports);
     }
 
     @PutMapping("/api/v1/sync/devices/{deviceId}")

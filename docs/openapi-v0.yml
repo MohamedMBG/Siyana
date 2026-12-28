@@ -101,6 +101,13 @@ paths:
       security:
         - bearerAuth: []
       summary: "Charger les ordres de travail autorisés"
+      parameters:
+        - name: "includeWorkReports"
+          in: "query"
+          description: "Inclure le dernier état des rapports autorisés dans les changements. Par défaut, seuls les changements de note sont inclus."
+          schema:
+            type: "boolean"
+            default: false
       responses:
         "200":
           description: >-
@@ -112,6 +119,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Bootstrap"
+        "400":
+          description: "INVALID_REQUEST si includeWorkReports n’est pas un booléen."
+          content:
+            "application/problem+json":
+              schema:
+                "$ref": "./openapi/auth.yml#/components/schemas/Problem"
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
@@ -611,7 +624,7 @@ components:
           enum: ["WORK_REPORT"]
           description: >-
             Présent pour une modification acceptée d’un rapport (ADR-042), avec `diagnosis` et/ou `actions`.
-            Le journal incrémental conserve chaque révision, et le chargement initial fournit la dernière révision de chaque rapport.
+            Le journal incrémental conserve chaque révision. Avec `includeWorkReports=true`, le chargement initial fournit la dernière révision de chaque rapport.
             Une note porte `narrative` et omet `type`.
         diagnosis:
           type: "string"

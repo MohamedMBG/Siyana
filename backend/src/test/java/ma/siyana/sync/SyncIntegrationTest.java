@@ -396,8 +396,9 @@ class SyncIntegrationTest {
                         ResponseStatusException.class,
                         refused ->
                                 assertThat(refused.getReason()).isEqualTo("WORK_ORDER_NOT_FOUND"));
-        assertThat(sync.bootstrap(owner).workOrders()).isEmpty();
-        assertThat(sync.bootstrap(owner).equipment()).isEmpty();
+        var bootstrap = sync.bootstrap(owner, false);
+        assertThat(bootstrap.workOrders()).isEmpty();
+        assertThat(bootstrap.equipment()).isEmpty();
         assertThat(sync.changes(owner, 0, 50).changes()).isEmpty();
         assertThat(sync.equipment(owner)).isEmpty();
         assertThat(jdbc.sql("select count(*) from siyana.sync_report").query(Long.class).single())

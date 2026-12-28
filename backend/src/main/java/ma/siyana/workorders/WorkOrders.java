@@ -253,6 +253,7 @@ class WorkOrders {
     /** The reports of an OT in the reader's sites, read in the snapshot of the access check. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     List<WorkReports.Report> reports(UUID reader, UUID id) {
+        accounts.require(reader, Role.MAINTENANCE_MANAGER);
         find(reader, id);
         return workReports.list(id);
     }

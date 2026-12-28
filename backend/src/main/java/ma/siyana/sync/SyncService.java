@@ -251,7 +251,7 @@ public class SyncService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR_OR_LIMIT");
         }
         int pageSize = (int) limit;
-        List<Change> rows = journal(account, cursor, watermark, pageSize + 1, false);
+        List<Change> rows = journal(account, cursor, watermark, pageSize + 1, ReportChanges.ALL);
         boolean more = rows.size() > pageSize;
         return new Page(
                 0,
@@ -260,8 +260,14 @@ public class SyncService {
                 more);
     }
 
+    private enum ReportChanges {
+        NONE,
+        CURRENT,
+        ALL
+    }
+
     private List<Change> journal(
-            UUID account, long cursor, long watermark, int limit, boolean currentReportsOnly) {
+            UUID account, long cursor, long watermark, int limit, ReportChanges reports) {
         return jdbc.sql(
                         """
                         select r.revision, r.operation_id, r.work_order_id,
@@ -288,7 +294,7 @@ public class SyncService {
                                 """
                                 + SITE_SCOPE
                                 + """
-                                where k.account_id = :account and w.account_id = :account
+                                where :includeReports and k.account_id = :account and w.account_id = :account
                                   and (not :currentReportsOnly or report.revision = k.revision)
                                   and k.revision > :cursor and k.revision <= :watermark
                                 order by revision limit :limit
@@ -297,7 +303,8 @@ public class SyncService {
                 .param("cursor", cursor)
                 .param("watermark", watermark)
                 .param("limit", limit)
-                .param("currentReportsOnly", currentReportsOnly)
+                .param("includeReports", reports != ReportChanges.NONE)
+                .param("currentReportsOnly", reports == ReportChanges.CURRENT)
                 .query((row, index) ->
                         new Change(
                                 row.getLong("revision"),
@@ -345,23 +352,29 @@ public class SyncService {
     }
 
     /**
-     * Reads the account's round, its machines, its visible notes and the journal watermark in one
-     * snapshot (SYN-01, MOB-01). A collection over the limit refuses the whole load.
+     * Reads the account's round, machines, visible notes, requested reports and journal watermark
+     * in one snapshot (SYN-01, MOB-01). A collection over the limit refuses the whole load.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Bootstrap bootstrap(UUID account) {
+    public Bootstrap bootstrap(UUID account, boolean includeWorkReports) {
         accounts.require(account, Role.TECHNICIAN);
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
                         .query(Long.class)
                         .single();
-        var reports = journal(account, 0, watermark, SNAPSHOT_LIMIT + 1, true);
+        var changes =
+                journal(
+                        account,
+                        0,
+                        watermark,
+                        SNAPSHOT_LIMIT + 1,
+                        includeWorkReports ? ReportChanges.CURRENT : ReportChanges.NONE);
         var orders = workOrders(account);
-        if (orders.size() > SNAPSHOT_LIMIT || reports.size() > SNAPSHOT_LIMIT) {
+        if (orders.size() > SNAPSHOT_LIMIT || changes.size() > SNAPSHOT_LIMIT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SNAPSHOT_TOO_LARGE");
         }
         // At most one machine per listed work order, so the machines stay within the limit.
-        return new Bootstrap(account, orders, machines(account), reports, watermark);
+        return new Bootstrap(account, orders, machines(account), changes, watermark);
     }
 
     public record WorkOrder(

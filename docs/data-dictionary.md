@@ -259,7 +259,7 @@ Toutes les colonnes sont obligatoires.
 
 Depuis V15, le journal incrémental réunit les notes de `sync_report` et les
 modifications acceptées de `work_report_operations`, ordonnées par révision.
-Le chargement initial utilise `work_reports.revision` pour servir le dernier
+Le chargement initial avec `includeWorkReports=true` utilise `work_reports.revision` pour servir le dernier
 état de chaque rapport dans son instantané. Un même
 `operation_id` ne sert qu’une fois par compte, note ou rapport
 ([ADR-042](decisions.md#adr-042--rapport-dintervention--diagnostic-actions-et-temps-55)).
