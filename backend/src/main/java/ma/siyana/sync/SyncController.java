@@ -2,6 +2,7 @@ package ma.siyana.sync;
 
 import java.util.List;
 import java.util.UUID;
+import ma.siyana.JsonRequests;
 import ma.siyana.ProblemResponses;
 import ma.siyana.identity.Accounts;
 import ma.siyana.identity.Role;
@@ -9,6 +10,7 @@ import ma.siyana.identity.SessionService;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,9 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 public class SyncController {
@@ -31,19 +31,16 @@ public class SyncController {
     private final Accounts accounts;
     private final SyncService sync;
     private final MessageSource messages;
-    private final JsonMapper json;
 
     SyncController(
             SessionService sessions,
             Accounts accounts,
             SyncService sync,
-            MessageSource messages,
-            JsonMapper json) {
+            MessageSource messages) {
         this.sessions = sessions;
         this.accounts = accounts;
         this.sync = sync;
         this.messages = messages;
-        this.json = json;
     }
 
     @GetMapping("/api/v1/sync/bootstrap")
@@ -63,9 +60,11 @@ public class SyncController {
     @PostMapping("/api/v1/sync/operations")
     public SyncService.Ack submit(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
             @RequestBody(required = false) String request) {
         UUID account = technician(auth);
-        JsonNode body = object(request);
+        if (request != null) requireJson(contentType);
+        JsonNode body = JsonRequests.object(request);
         return sync.submit(
                 account,
                 new SyncService.Operation(
@@ -97,17 +96,17 @@ public class SyncController {
         return ProblemResponses.problem(messages, error.getStatusCode(), error.getReason());
     }
 
-    // The body arrives as text so that an unparsable one is refused only after the role check.
-    private JsonNode object(String request) {
-        if (request == null) throw unreadableRequest();
-        JsonNode body;
-        try {
-            body = json.readTree(request);
-        } catch (JacksonException invalid) {
-            throw unreadableRequest();
+    // The string converter accepts any media type; retain the JSON contract after authorization.
+    private static void requireJson(String contentType) {
+        if (contentType != null) {
+            MediaType type = MediaType.parseMediaType(contentType);
+            if (type.isConcrete()
+                    && (MediaType.APPLICATION_JSON.includes(type)
+                            || MediaType.parseMediaType("application/*+json").includes(type))) {
+                return;
+            }
         }
-        if (!body.isObject()) throw unreadableRequest();
-        return body;
+        throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "INVALID_REQUEST");
     }
 
     private static String text(JsonNode value) {
@@ -152,7 +151,7 @@ public class SyncController {
     }
 
     // The service re-checks the role inside its transaction; this check only keeps the role
-    // refusal ahead of any request input being read.
+    // refusal ahead of parsing and validating the request input.
     private UUID technician(String header) {
         UUID account = account(header);
         accounts.require(account, Role.TECHNICIAN);

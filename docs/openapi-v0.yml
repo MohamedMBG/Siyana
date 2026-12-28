@@ -197,6 +197,20 @@ paths:
                         type: "string"
                         enum:
                           - "OPERATION_ID_REUSED"
+        "415":
+          description: >-
+            INVALID_REQUEST : type de contenu non JSON refusé après le contrôle de session et de rôle.
+          content:
+            "application/problem+json":
+              schema:
+                allOf:
+                  - "$ref": "./openapi/auth.yml#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "INVALID_REQUEST"
   /api/v1/sync/changes:
     get:
       operationId: "listSyncChanges"

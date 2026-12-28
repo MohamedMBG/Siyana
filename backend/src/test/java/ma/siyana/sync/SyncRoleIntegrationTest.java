@@ -13,7 +13,9 @@ import static ma.siyana.assets.SiteIntegrationTest.site;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Arrays;
 import java.util.List;
@@ -165,6 +167,18 @@ class SyncRoleIntegrationTest {
                         400,
                         "INVALID_REQUEST");
             }
+
+            var unsupported =
+                    HttpRequest.newBuilder(URI.create(pilot.api() + "sync/operations"))
+                            .header("Authorization", "Bearer " + pilot.technicianToken())
+                            .header("Content-Type", "text/plain")
+                            .POST(HttpRequest.BodyPublishers.ofString(fresh))
+                            .build();
+            assertProblem(
+                    pilot.http().send(unsupported, HttpResponse.BodyHandlers.ofString()),
+                    415,
+                    "INVALID_REQUEST");
+            assertThat(pilot.state()).isEqualTo(before);
 
             // The role is read on every request, so the open session loses access at once.
             pilot.replaceRoles("OPERATOR");
