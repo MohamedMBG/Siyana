@@ -3,6 +3,8 @@ package ma.siyana.sync;
 import java.util.List;
 import java.util.UUID;
 import ma.siyana.ProblemResponses;
+import ma.siyana.identity.Accounts;
+import ma.siyana.identity.Role;
 import ma.siyana.identity.SessionService;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
@@ -24,11 +26,14 @@ import tools.jackson.databind.JsonNode;
 @RestController
 public class SyncController {
     private final SessionService sessions;
+    private final Accounts accounts;
     private final SyncService sync;
     private final MessageSource messages;
 
-    public SyncController(SessionService sessions, SyncService sync, MessageSource messages) {
+    public SyncController(
+            SessionService sessions, Accounts accounts, SyncService sync, MessageSource messages) {
         this.sessions = sessions;
+        this.accounts = accounts;
         this.sync = sync;
         this.messages = messages;
     }
@@ -51,7 +56,7 @@ public class SyncController {
     public SyncService.Ack submit(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestBody JsonNode body) {
-        UUID account = account(auth);
+        UUID account = technician(auth);
         if (!body.isObject()) {
             throw unreadableRequest();
         }
@@ -71,7 +76,8 @@ public class SyncController {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) String limit) {
-        return sync.changes(account(auth), number(cursor, 0), number(limit, 50));
+        UUID account = technician(auth);
+        return sync.changes(account, number(cursor, 0), number(limit, 50));
     }
 
     @GetMapping("/api/v1/equipment")
@@ -124,6 +130,14 @@ public class SyncController {
 
     private static ResponseStatusException unreadableRequest() {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+    }
+
+    // The service re-checks the role inside its transaction; this check only keeps the role
+    // refusal ahead of any request input being read.
+    private UUID technician(String header) {
+        UUID account = account(header);
+        accounts.require(account, Role.TECHNICIAN);
+        return account;
     }
 
     private UUID account(String header) {

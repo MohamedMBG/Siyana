@@ -129,7 +129,8 @@ public class SyncService {
         jdbc.sql("select revision from siyana.sync_clock where singleton for update")
                 .query(Long.class)
                 .single();
-        // Locking the site assignment makes a concurrent site removal wait for this commit.
+        // Locking the role and the site assignment makes a concurrent removal wait for this commit.
+        accounts.requireLocked(account, Role.TECHNICIAN);
         long version =
                 jdbc.sql(
                                 """
@@ -227,6 +228,7 @@ public class SyncService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page changes(UUID account, long cursor, long limit) {
+        accounts.require(account, Role.TECHNICIAN);
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
                         .query(Long.class)
@@ -411,7 +413,9 @@ public class SyncService {
 
     // Each work order carries its own copy of the name, so one id can have several.
     // min() only makes the choice deterministic; it is not the most recent name.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<Equipment> equipment(UUID account) {
+        accounts.require(account, Role.TECHNICIAN);
         return jdbc.sql(
                         """
                         select w.equipment_id, min(w.equipment_name) as equipment_name

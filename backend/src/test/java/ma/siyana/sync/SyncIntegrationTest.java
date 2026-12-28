@@ -527,7 +527,7 @@ class SyncIntegrationTest {
     }
 
     /** The OT, planned for its technician, that a pilot row with the same id projects. */
-    private static void workOrder(
+    static void workOrder(
             JdbcTemplate jdbc, UUID order, UUID site, UUID equipment, UUID technician) {
         jdbc.update(
                 """

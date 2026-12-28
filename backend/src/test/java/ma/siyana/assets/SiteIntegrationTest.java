@@ -375,14 +375,25 @@ public class SiteIntegrationTest {
      */
     public static HttpResponse<String> sendDuringSiteRemoval(
             JdbcTemplate jdbc, UUID account, UUID site, Request request) throws Exception {
+        return sendDuringDelete(
+                jdbc,
+                "DELETE FROM siyana.user_sites WHERE user_id = ? AND site_id = ?",
+                request,
+                account,
+                site);
+    }
+
+    /** Same as {@link #sendDuringSiteRemoval} for any statement that deletes exactly one row. */
+    public static HttpResponse<String> sendDuringDelete(
+            JdbcTemplate jdbc, String statement, Request request, Object... parameters)
+            throws Exception {
         try (var pool = Executors.newSingleThreadExecutor();
                 var connection = jdbc.getDataSource().getConnection()) {
             connection.setAutoCommit(false);
-            try (var delete =
-                    connection.prepareStatement(
-                            "DELETE FROM siyana.user_sites WHERE user_id = ? AND site_id = ?")) {
-                delete.setObject(1, account);
-                delete.setObject(2, site);
+            try (var delete = connection.prepareStatement(statement)) {
+                for (int index = 0; index < parameters.length; index++) {
+                    delete.setObject(index + 1, parameters[index]);
+                }
                 assertThat(delete.executeUpdate()).isEqualTo(1);
             }
             var response =
