@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -143,7 +144,9 @@ class SyncRoleIntegrationTest {
                                     null),
                             pilot.call("GET", "equipment", pilot.managerToken(), null),
                             pilot.call("POST", "sync/operations", pilot.managerToken(), fresh),
-                            pilot.call("POST", "sync/operations", pilot.managerToken(), "[]"))) {
+                            pilot.call("POST", "sync/operations", pilot.managerToken(), "[]"),
+                            pilot.call("POST", "sync/operations", pilot.managerToken(), "{"),
+                            pilot.call("POST", "sync/operations", pilot.managerToken(), null))) {
                 assertProblem(refused, 403, "ACCESS_DENIED");
                 assertThat(refused.body())
                         .doesNotContain(
@@ -152,8 +155,16 @@ class SyncRoleIntegrationTest {
             for (var path : List.of("sync/changes", "equipment")) {
                 assertProblem(pilot.call("GET", path, null, null), 401, "SESSION_REJECTED");
             }
-            assertProblem(
-                    pilot.call("POST", "sync/operations", null, fresh), 401, "SESSION_REJECTED");
+            for (var body : Arrays.asList(fresh, "{", null)) {
+                assertProblem(
+                        pilot.call("POST", "sync/operations", null, body), 401, "SESSION_REJECTED");
+            }
+            for (var body : Arrays.asList("{", "[]", "", null)) {
+                assertProblem(
+                        pilot.call("POST", "sync/operations", pilot.technicianToken(), body),
+                        400,
+                        "INVALID_REQUEST");
+            }
 
             // The role is read on every request, so the open session loses access at once.
             pilot.replaceRoles("OPERATOR");

@@ -21,7 +21,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 public class SyncController {
@@ -29,13 +31,19 @@ public class SyncController {
     private final Accounts accounts;
     private final SyncService sync;
     private final MessageSource messages;
+    private final JsonMapper json;
 
-    public SyncController(
-            SessionService sessions, Accounts accounts, SyncService sync, MessageSource messages) {
+    SyncController(
+            SessionService sessions,
+            Accounts accounts,
+            SyncService sync,
+            MessageSource messages,
+            JsonMapper json) {
         this.sessions = sessions;
         this.accounts = accounts;
         this.sync = sync;
         this.messages = messages;
+        this.json = json;
     }
 
     @GetMapping("/api/v1/sync/bootstrap")
@@ -55,11 +63,9 @@ public class SyncController {
     @PostMapping("/api/v1/sync/operations")
     public SyncService.Ack submit(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
-            @RequestBody JsonNode body) {
+            @RequestBody(required = false) String request) {
         UUID account = technician(auth);
-        if (!body.isObject()) {
-            throw unreadableRequest();
-        }
+        JsonNode body = object(request);
         return sync.submit(
                 account,
                 new SyncService.Operation(
@@ -89,6 +95,19 @@ public class SyncController {
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail problem(ResponseStatusException error) {
         return ProblemResponses.problem(messages, error.getStatusCode(), error.getReason());
+    }
+
+    // The body arrives as text so that an unparsable one is refused only after the role check.
+    private JsonNode object(String request) {
+        if (request == null) throw unreadableRequest();
+        JsonNode body;
+        try {
+            body = json.readTree(request);
+        } catch (JacksonException invalid) {
+            throw unreadableRequest();
+        }
+        if (!body.isObject()) throw unreadableRequest();
+        return body;
     }
 
     private static String text(JsonNode value) {
