@@ -34,12 +34,30 @@ export function passwordFailureMessage(failure: unknown) {
   return failureMessage(failure);
 }
 
+type View = 'equipment' | 'requests';
+
+export function SectionNavigation({ view, busy, show, signOut }: {
+  view: View;
+  busy: boolean;
+  show: (view: View) => void;
+  signOut: () => void;
+}) {
+  return (
+    <nav aria-label={fr.navigation}>
+      <button aria-pressed={view === 'equipment'} disabled={busy} onClick={() => show('equipment')}>{fr.equipment}</button>{' '}
+      <button aria-pressed={view === 'requests'} disabled={busy} onClick={() => show('requests')}>{fr.requests}</button>{' '}
+      <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
+    </nav>
+  );
+}
+
 export function App() {
   const [session, setSession] = useState<Session>();
   const [items, setItems] = useState<MachineSummary[]>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
-  const [view, setView] = useState<'equipment' | 'requests'>('equipment');
+  const [view, setView] = useState<View>('equipment');
+  const [submittingRequest, setSubmittingRequest] = useState(false);
 
   function endSession(message: string) {
     setSession(undefined);
@@ -210,13 +228,10 @@ export function App() {
           </section>
         ) : session ? (
           <>
-            <nav aria-label={fr.navigation}>
-              <button aria-pressed={view === 'equipment'} disabled={busy} onClick={() => show('equipment')}>{fr.equipment}</button>{' '}
-              <button aria-pressed={view === 'requests'} disabled={busy} onClick={() => show('requests')}>{fr.requests}</button>{' '}
-              <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
-            </nav>
+            <SectionNavigation view={view} busy={busy || submittingRequest} show={show} signOut={signOut} />
             {view === 'requests' ? (
-              <Requests session={session} keep={setSession} onSessionFailure={sessionFailure} />
+              <Requests session={session} keep={setSession} onSessionFailure={sessionFailure}
+                onSubmittingChange={setSubmittingRequest} />
             ) : (
               <section aria-labelledby="equipment-title">
                 <h2 id="equipment-title">{fr.equipment}</h2>

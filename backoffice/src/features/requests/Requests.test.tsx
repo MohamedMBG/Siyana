@@ -113,7 +113,7 @@ test('INT01_requester without any request is told so', () => {
 
 test('INT01_requests view shows loading and no form before the server answers', () => {
   const session: Session = { accessToken: 'access-x-1', accountId: pending.requestedBy, passwordChangeRequired: false };
-  const html = renderToStaticMarkup(<Requests session={session} keep={() => undefined} onSessionFailure={() => false} />);
+  const html = renderToStaticMarkup(<Requests session={session} keep={() => undefined} onSessionFailure={() => false} onSubmittingChange={() => undefined} />);
   expect(html).toContain(`<p role="status">${fr.loading}</p>`);
   expect(html).not.toContain('<form');
 });
@@ -170,4 +170,13 @@ test('INT01_submission refused by the server keeps its specific message', () => 
 
 test('INT01_submission answered by a gateway failure warns that the request may be recorded', () => {
   expect(submitFailureMessage(new ApiError(502))).toBe(fr.submitUncertain);
+});
+
+test('INT01_pending submission freezes the form controls and submit button', () => {
+  const html = renderToStaticMarkup(<RequestForm machines={[machine]} busy onSubmit={async () => false} />);
+  for (const name of ['equipmentId', 'symptom', 'severity']) {
+    expect(html.match(new RegExp(`<(input|select)[^>]*name="${name}"[^>]*>`))?.[0]).toContain('disabled=""');
+  }
+  expect(html).toContain('<fieldset disabled="">');
+  expect(html).toContain('<button type="submit" disabled="">');
 });

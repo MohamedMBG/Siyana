@@ -78,23 +78,23 @@ export function RequestForm({ machines, busy, invalid, onSubmit }: {
     <form noValidate onSubmit={submit}>
       <label>
         {fr.equipmentField}{' '}
-        <select name="equipmentId" required defaultValue="" {...fieldError(invalid, 'equipmentId')}>
+        <select name="equipmentId" required disabled={busy} defaultValue="" {...fieldError(invalid, 'equipmentId')}>
           <option value="" disabled>{fr.chooseEquipment}</option>
           {machines.map((machine) => <option key={machine.id} value={machine.id}>{machineLabel(machine)}</option>)}
         </select>
       </label>
       <label>
-        {fr.symptom} <input name="symptom" required {...fieldError(invalid, 'symptom', 'symptom-rule')} />
+        {fr.symptom} <input name="symptom" required disabled={busy} {...fieldError(invalid, 'symptom', 'symptom-rule')} />
       </label>
       <p id="symptom-rule">{fr.symptomRule}</p>
       <label>
         {fr.severity}{' '}
-        <select name="severity" required defaultValue="" {...fieldError(invalid, 'severity')}>
+        <select name="severity" required disabled={busy} defaultValue="" {...fieldError(invalid, 'severity')}>
           <option value="" disabled>{fr.chooseSeverity}</option>
           {Severity.map((level) => <option key={level} value={level}>{severityLabels[level]}</option>)}
         </select>
       </label>
-      <fieldset>
+      <fieldset disabled={busy}>
         <legend>{fr.machineStopped}</legend>
         <label>
           <input type="radio" name="machineStopped" value="true" required onChange={() => setStopped(true)}
@@ -107,7 +107,7 @@ export function RequestForm({ machines, busy, invalid, onSubmit }: {
       </fieldset>
       {stopped && (
         <label>
-          {fr.stoppedAt} <input name="stoppedAt" type="datetime-local" required {...fieldError(invalid, 'stoppedAt')} />
+          {fr.stoppedAt} <input name="stoppedAt" type="datetime-local" required disabled={busy} {...fieldError(invalid, 'stoppedAt')} />
         </label>
       )}
       <button type="submit" disabled={busy}>{fr.submitRequest}</button>
@@ -149,9 +149,10 @@ type Props = {
   keep: (renewed: Session) => void;
   // Returns true when the failure ended or restricted the session and the app has handled it.
   onSessionFailure: (failure: unknown) => boolean;
+  onSubmittingChange: (submitting: boolean) => void;
 };
 
-export function Requests({ session, keep, onSessionFailure }: Props) {
+export function Requests({ session, keep, onSessionFailure, onSubmittingChange }: Props) {
   const [machines, setMachines] = useState<MachineSummary[]>();
   const [items, setItems] = useState<InterventionRequest[]>();
   const [busy, setBusy] = useState(true);
@@ -205,6 +206,7 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return false;
     const form = event.currentTarget;
     const input = readRequest(new FormData(form));
     setNotice('');
@@ -217,6 +219,7 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
     setBusy(true);
     setError('');
     setInvalid(undefined);
+    onSubmittingChange(true);
     try {
       const created = await submitInterventionRequest(session, (renewed) => {
         if (mounted.current) keep(renewed);
@@ -229,6 +232,7 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
       fail(failure, submitFailureMessage);
       return false;
     } finally {
+      onSubmittingChange(false);
       if (mounted.current) setBusy(false);
     }
   }
