@@ -421,6 +421,7 @@ class SyncIntegrationTest {
                                 null,
                                 null,
                                 null,
+                                null,
                                 null));
     }
 

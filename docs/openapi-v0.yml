@@ -132,7 +132,7 @@ paths:
         - bearerAuth: []
       summary: "Ajouter une note ou écrire le rapport d’un OT de façon idempotente"
       description: >-
-        Une commande sans `type` est une note, additive. La commande `type: WORK_REPORT` écrit le diagnostic et
+        Une commande avec `type` absent ou nul est une note, additive. La commande `type: WORK_REPORT` écrit le diagnostic et
         les actions du technicien sur la version actuelle de son rapport (INT-06, ADR-042).
       requestBody:
         required: true
@@ -470,6 +470,10 @@ components:
         - "baseVersion"
         - "narrative"
       properties:
+        type:
+          type: "string"
+          nullable: true
+          enum: [null]
         deviceId:
           description: "Identifiant stable du client conservé à chaque reprise, celui de l’enregistrement de l’appareil. La liste et la révocation des appareils relèvent de SOC-06."
           type: "string"
@@ -515,6 +519,15 @@ components:
         - "workOrderId"
         - "baseVersion"
         - "observedAt"
+      anyOf:
+        - required: ["diagnosis"]
+          properties:
+            diagnosis:
+              type: "string"
+        - required: ["actions"]
+          properties:
+            actions:
+              type: "string"
       properties:
         type:
           type: "string"
@@ -564,7 +577,7 @@ components:
         version:
           type: "integer"
           minimum: 0
-          description: "Version de l’OT au moment de l’accusé initial, conservée à chaque reprise."
+          description: "Version de l’OT pour une note, version du rapport pour un rapport structuré. La valeur de l’accusé initial est conservée à chaque reprise."
     Change:
       type: "object"
       required:
@@ -600,6 +613,11 @@ components:
         version:
           type: "integer"
           minimum: 0
+          description: "Version de l’OT dans la projection de synchronisation."
+        reportVersion:
+          type: "integer"
+          minimum: 1
+          description: "Version du rapport structuré, présente uniquement pour une entrée WORK_REPORT."
         observedAt:
           type: "string"
           format: "date-time"

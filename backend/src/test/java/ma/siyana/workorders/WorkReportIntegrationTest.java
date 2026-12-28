@@ -125,23 +125,24 @@ class WorkReportIntegrationTest {
                             "\"diagnosis\":\"Capteur encrassé\",\"actions\":\"Nettoyage, essai\"");
             assertThat(JsonPath.<Integer>read(updated.body(), "$.version")).isEqualTo(2);
             int revision = JsonPath.read(updated.body(), "$.revision");
-            // The journal serves the current state of the report once, after the note.
+            // The journal serves the current state of the report once, alongside the note.
             assertThat(site.note(site.technicianToken(), id).statusCode()).isEqualTo(200);
             var changes = reportChanges(site);
             assertThat(changes).hasSize(1);
             assertThat(changes.getFirst())
                     .containsEntry("revision", revision)
                     .containsEntry("workOrderId", id)
-                    .containsEntry("version", 2)
+                    .containsEntry("version", 0)
+                    .containsEntry("reportVersion", 2)
                     .containsEntry("diagnosis", "Capteur encrassé")
                     .containsEntry("actions", "Nettoyage, essai")
                     .containsEntry("observedAt", OBSERVED);
             assertThat(
-                            JsonPath.<List<String>>read(
+                            JsonPath.<List<Map<String, Object>>>read(
                                     site.call("GET", "sync/bootstrap", site.technicianToken(), null)
                                             .body(),
-                                    "$.changes[*].type"))
-                    .containsExactly("WORK_REPORT");
+                                    "$.changes[?(@.type == 'WORK_REPORT')]"))
+                    .containsExactlyElementsOf(changes);
 
             // A change decided on the former version is refused and leaves the report unchanged.
             var stored = site.jdbc().queryForMap(REPORT, UUID.fromString(id));
@@ -261,12 +262,23 @@ class WorkReportIntegrationTest {
             assertProblem(reports(site, site.technicianToken(), id), 403, "ACCESS_DENIED");
             assertProblem(reports(site, null, id), 401, "SESSION_REJECTED");
 
+            assertThat(reportChanges(site)).hasSize(1);
+            assertThat(site.note(site.technicianToken(), id).statusCode()).isEqualTo(200);
             // Losing the role or the site closes the report, even to a replay.
             site.jdbc()
                     .update(
                             "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = 'TECHNICIAN'",
                             site.technician());
             assertProblem(report(site, id, 1, body), 404, "WORK_ORDER_NOT_FOUND");
+            var page = site.call("GET", "sync/changes", site.technicianToken(), null);
+            assertThat(page.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<String>>read(page.body(), "$.changes[*].narrative"))
+                    .hasSize(1);
+            assertThat(JsonPath.<List<String>>read(page.body(), "$.changes[*].type")).isEmpty();
+            assertProblem(
+                    site.call("GET", "sync/bootstrap", site.technicianToken(), null),
+                    403,
+                    "ACCESS_DENIED");
             site.jdbc()
                     .update(
                             "INSERT INTO siyana.user_roles (user_id, role) VALUES (?, 'TECHNICIAN')",

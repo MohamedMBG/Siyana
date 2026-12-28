@@ -63,6 +63,7 @@ public class SyncService {
             OffsetDateTime observedAt,
             OffsetDateTime receivedAt,
             @JsonInclude(JsonInclude.Include.NON_NULL) String type,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long reportVersion,
             @JsonInclude(JsonInclude.Include.NON_NULL) String diagnosis,
             @JsonInclude(JsonInclude.Include.NON_NULL) String actions) {}
 
@@ -248,7 +249,13 @@ public class SyncService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR_OR_LIMIT");
         }
         int pageSize = (int) limit;
-        List<Change> rows = journal(account, cursor, watermark, pageSize + 1);
+        List<Change> rows =
+                journal(
+                        account,
+                        cursor,
+                        watermark,
+                        pageSize + 1,
+                        accounts.roles(account).contains(Role.TECHNICIAN));
         boolean more = rows.size() > pageSize;
         return new Page(
                 0,
@@ -257,12 +264,14 @@ public class SyncService {
                 more);
     }
 
-    private List<Change> journal(UUID account, long cursor, long watermark, int limit) {
+    private List<Change> journal(
+            UUID account, long cursor, long watermark, int limit, boolean includeReports) {
         return jdbc.sql(
                         """
                         select r.revision, r.operation_id, r.work_order_id,
                                r.acknowledged_version as version, r.narrative, r.observed_at,
                                r.received_at, cast(null as text) as type,
+                               cast(null as bigint) as report_version,
                                cast(null as text) as diagnosis, cast(null as text) as actions
                         from siyana.sync_report r
                         join siyana.sync_work_order w on w.id = r.work_order_id
@@ -272,15 +281,15 @@ public class SyncService {
                                 where r.account_id = :account and w.account_id = :account
                                   and r.revision > :cursor and r.revision <= :watermark
                                 union all
-                                select k.revision, k.operation_id, k.work_order_id, k.version,
+                                select k.revision, k.operation_id, k.work_order_id, w.version,
                                        cast(null as text), k.observed_at, k.received_at,
-                                       'WORK_REPORT', k.diagnosis, k.actions
+                                       'WORK_REPORT', k.version, k.diagnosis, k.actions
                                 from siyana.work_reports k
                                 join siyana.sync_work_order w on w.id = k.work_order_id
                                 """
                                 + SITE_SCOPE
                                 + """
-                                where k.technician_id = :account and w.account_id = :account
+                                where :includeReports and k.technician_id = :account and w.account_id = :account
                                   and k.revision > :cursor and k.revision <= :watermark
                                 order by revision limit :limit
                                 """)
@@ -288,6 +297,7 @@ public class SyncService {
                 .param("cursor", cursor)
                 .param("watermark", watermark)
                 .param("limit", limit)
+                .param("includeReports", includeReports)
                 .query((row, index) ->
                         new Change(
                                 row.getLong("revision"),
@@ -298,6 +308,7 @@ public class SyncService {
                                 row.getObject("observed_at", OffsetDateTime.class),
                                 row.getObject("received_at", OffsetDateTime.class),
                                 row.getString("type"),
+                                row.getObject("report_version", Long.class),
                                 row.getString("diagnosis"),
                                 row.getString("actions")))
                 .list();
@@ -344,7 +355,7 @@ public class SyncService {
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
                         .query(Long.class)
                         .single();
-        var reports = journal(account, 0, watermark, SNAPSHOT_LIMIT + 1);
+        var reports = journal(account, 0, watermark, SNAPSHOT_LIMIT + 1, true);
         var orders = workOrders(account);
         if (orders.size() > SNAPSHOT_LIMIT || reports.size() > SNAPSHOT_LIMIT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SNAPSHOT_TOO_LARGE");
