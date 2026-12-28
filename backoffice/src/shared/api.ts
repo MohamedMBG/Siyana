@@ -99,7 +99,9 @@ type Check = (value: unknown) => boolean;
 
 const isText: Check = (value) => typeof value === 'string';
 const isId: Check = (value) => typeof value === 'string' && uuid.test(value);
-const isInstant: Check = (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value));
+// The contract fixes the UTC form (requests.yml); Date.parse alone also reads free text such as "Dec 25 2026".
+const utcInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
+const isInstant: Check = (value) => typeof value === 'string' && utcInstant.test(value) && !Number.isNaN(Date.parse(value));
 const orNull = (check: Check): Check => (value) => value === null || check(value);
 const oneOf = (values: readonly string[]): Check => (value) => typeof value === 'string' && values.includes(value);
 
