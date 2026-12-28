@@ -90,6 +90,20 @@ public class Accounts {
         }
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hasLockedSite(UUID account, UUID site) {
+        return jdbc.sql(
+                        """
+                        SELECT 1 FROM siyana.user_sites
+                        WHERE user_id = :account AND site_id = :site FOR KEY SHARE
+                        """)
+                .param("account", account)
+                .param("site", site)
+                .query(Integer.class)
+                .optional()
+                .isPresent();
+    }
+
     /** Holds the required role until the caller's mutation commits or rolls back. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireLocked(UUID account, Role role) {

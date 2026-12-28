@@ -140,7 +140,8 @@ public class SyncService {
         jdbc.sql("select revision from siyana.sync_clock where singleton for update")
                 .query(Long.class)
                 .single();
-        // Locking the site assignment makes a concurrent site removal wait for this commit.
+        // Locking the role and the site assignment makes a concurrent removal wait for this commit.
+        accounts.requireLocked(account, Role.TECHNICIAN);
         long version =
                 jdbc.sql(
                                 """
@@ -241,6 +242,7 @@ public class SyncService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page changes(UUID account, long cursor, long limit) {
+        accounts.require(account, Role.TECHNICIAN);
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
                         .query(Long.class)
@@ -249,13 +251,7 @@ public class SyncService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR_OR_LIMIT");
         }
         int pageSize = (int) limit;
-        List<Change> rows =
-                journal(
-                        account,
-                        cursor,
-                        watermark,
-                        pageSize + 1,
-                        accounts.roles(account).contains(Role.TECHNICIAN));
+        List<Change> rows = journal(account, cursor, watermark, pageSize + 1, false);
         boolean more = rows.size() > pageSize;
         return new Page(
                 0,
@@ -265,7 +261,7 @@ public class SyncService {
     }
 
     private List<Change> journal(
-            UUID account, long cursor, long watermark, int limit, boolean includeReports) {
+            UUID account, long cursor, long watermark, int limit, boolean currentReportsOnly) {
         return jdbc.sql(
                         """
                         select r.revision, r.operation_id, r.work_order_id,
@@ -283,13 +279,17 @@ public class SyncService {
                                 union all
                                 select k.revision, k.operation_id, k.work_order_id, w.version,
                                        cast(null as text), k.observed_at, k.received_at,
-                                       'WORK_REPORT', k.version, k.diagnosis, k.actions
-                                from siyana.work_reports k
+                                       'WORK_REPORT', k.acknowledged_version, k.diagnosis, k.actions
+                                from siyana.work_report_operations k
+                                join siyana.work_reports report
+                                  on report.work_order_id = k.work_order_id
+                                  and report.technician_id = k.account_id
                                 join siyana.sync_work_order w on w.id = k.work_order_id
                                 """
                                 + SITE_SCOPE
                                 + """
-                                where :includeReports and k.technician_id = :account and w.account_id = :account
+                                where k.account_id = :account and w.account_id = :account
+                                  and (not :currentReportsOnly or report.revision = k.revision)
                                   and k.revision > :cursor and k.revision <= :watermark
                                 order by revision limit :limit
                                 """)
@@ -297,7 +297,7 @@ public class SyncService {
                 .param("cursor", cursor)
                 .param("watermark", watermark)
                 .param("limit", limit)
-                .param("includeReports", includeReports)
+                .param("currentReportsOnly", currentReportsOnly)
                 .query((row, index) ->
                         new Change(
                                 row.getLong("revision"),
@@ -451,7 +451,9 @@ public class SyncService {
 
     // Each work order carries its own copy of the name, so one id can have several.
     // min() only makes the choice deterministic; it is not the most recent name.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<Equipment> equipment(UUID account) {
+        accounts.require(account, Role.TECHNICIAN);
         return jdbc.sql(
                         """
                         select w.equipment_id, min(w.equipment_name) as equipment_name

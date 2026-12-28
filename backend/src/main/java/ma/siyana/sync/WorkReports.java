@@ -7,6 +7,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import ma.siyana.identity.Accounts;
+import ma.siyana.identity.Role;
+import ma.siyana.workorders.WorkOrderReportAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -22,10 +25,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class WorkReports {
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final Accounts accounts;
+    private final WorkOrderReportAccess reportAccess;
 
-    WorkReports(JdbcClient jdbc, Clock clock) {
+    WorkReports(
+            JdbcClient jdbc, Clock clock, Accounts accounts, WorkOrderReportAccess reportAccess) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.accounts = accounts;
+        this.reportAccess = reportAccess;
     }
 
     record Command(
@@ -89,24 +97,8 @@ public class WorkReports {
         jdbc.sql("select revision from siyana.sync_clock where singleton for update")
                 .query(Long.class)
                 .single();
-        // Only the assigned technician on one of their sites writes. The locks make a concurrent
-        // transition, site removal or role removal wait for this commit.
-        String status =
-                jdbc.sql(
-                                """
-                                select o.status from siyana.work_orders o
-                                join siyana.user_sites s on s.site_id = o.site_id and s.user_id = :account
-                                join siyana.user_roles r on r.user_id = :account and r.role = 'TECHNICIAN'
-                                where o.id = :order and o.assignee_id = :account
-                                for share of o for key share of s, r
-                                """)
-                        .param("order", command.workOrderId())
-                        .param("account", account)
-                        .query(String.class)
-                        .optional()
-                        .orElseThrow(() ->
-                                new ResponseStatusException(
-                                        HttpStatus.NOT_FOUND, "WORK_ORDER_NOT_FOUND"));
+        accounts.requireLocked(account, Role.TECHNICIAN);
+        String status = reportAccess.lockAssignedStatus(account, command.workOrderId());
         var receipt = receipt(account, command.operationId());
         if (receipt != null) {
             if (!receipt.deviceId().equals(command.deviceId())
@@ -150,6 +142,7 @@ public class WorkReports {
                         .query(Long.class)
                         .single();
         long version = current + 1;
+        var receivedAt = clock.instant().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
         jdbc.sql(
                         """
                         insert into siyana.work_reports (work_order_id, technician_id, diagnosis, actions,
@@ -170,17 +163,15 @@ public class WorkReports {
                 .param("revision", revision)
                 .param("operation", command.operationId())
                 .param("observed", observedAt)
-                .param(
-                        "received",
-                        clock.instant().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC))
+                .param("received", receivedAt)
                 .update();
         jdbc.sql(
                         """
                         insert into siyana.work_report_operations (account_id, operation_id, device_id,
-                            work_order_id, base_version, diagnosis, actions, observed_at, revision,
+                            work_order_id, base_version, diagnosis, actions, observed_at, received_at, revision,
                             acknowledged_version)
                         values (:account, :operation, :device, :order, :base, :diagnosis, :actions,
-                            :observed, :revision, :version)
+                            :observed, :received, :revision, :version)
                         """)
                 .param("account", account)
                 .param("operation", command.operationId())
@@ -190,6 +181,7 @@ public class WorkReports {
                 .param("diagnosis", command.diagnosis())
                 .param("actions", command.actions())
                 .param("observed", observedAt)
+                .param("received", receivedAt)
                 .param("revision", revision)
                 .param("version", version)
                 .update();

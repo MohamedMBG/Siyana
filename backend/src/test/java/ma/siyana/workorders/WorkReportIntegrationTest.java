@@ -28,6 +28,8 @@ class WorkReportIntegrationTest {
     private static final String OBSERVED = "2027-06-01T08:15:00.123456Z";
     private static final String REPORT =
             "SELECT diagnosis, actions, version, revision FROM siyana.work_reports WHERE work_order_id = ?";
+    private static final String WATERMARK =
+            "SELECT revision FROM siyana.sync_clock WHERE singleton";
 
     private static String command(
             UUID device, UUID operation, String order, long base, String body) {
@@ -92,9 +94,10 @@ class WorkReportIntegrationTest {
     }
 
     @Test
-    void INT06_reportChangesOnlyOnItsCurrentVersionAndReplaysItsReceipt() throws Exception {
+    void INT06_SYN03_reportChangesKeepEveryRevisionAndReplayTheirReceipts() throws Exception {
         withSite(site -> {
             String id = started(site);
+            assertThat(site.note(site.technicianToken(), id).statusCode()).isEqualTo(200);
             UUID device = UUID.randomUUID();
             UUID first = UUID.randomUUID();
             String body = "\"diagnosis\":\"Capteur encrassé\\nCâble usé\",\"actions\":null";
@@ -104,6 +107,12 @@ class WorkReportIntegrationTest {
             assertThat(JsonPath.<String>read(created.body(), "$.operationId"))
                     .isEqualTo(first.toString());
             assertThat(JsonPath.<Integer>read(created.body(), "$.version")).isEqualTo(1);
+            int firstRevision = JsonPath.read(created.body(), "$.revision");
+
+            var page = site.call("GET", "sync/changes?limit=1", site.technicianToken(), null);
+            assertThat(JsonPath.<Boolean>read(page.body(), "$.hasMore")).isTrue();
+            int cursor = JsonPath.read(page.body(), "$.nextCursor");
+            assertThat(cursor).isLessThan(firstRevision);
 
             var read = reports(site, site.managerToken(), id);
             assertThat(read.statusCode()).isEqualTo(200);
@@ -125,11 +134,19 @@ class WorkReportIntegrationTest {
                             "\"diagnosis\":\"Capteur encrassé\",\"actions\":\"Nettoyage, essai\"");
             assertThat(JsonPath.<Integer>read(updated.body(), "$.version")).isEqualTo(2);
             int revision = JsonPath.read(updated.body(), "$.revision");
-            // The journal serves the current state of the report once, alongside the note.
-            assertThat(site.note(site.technicianToken(), id).statusCode()).isEqualTo(200);
-            var changes = reportChanges(site);
-            assertThat(changes).hasSize(1);
+            var next =
+                    site.call("GET", "sync/changes?cursor=" + cursor, site.technicianToken(), null);
+            List<Map<String, Object>> changes = JsonPath.read(next.body(), "$.changes");
+            assertThat(changes).hasSize(2);
             assertThat(changes.getFirst())
+                    .containsEntry("operationId", first.toString())
+                    .containsEntry("revision", firstRevision)
+                    .containsEntry("version", 0)
+                    .containsEntry("reportVersion", 1)
+                    .containsEntry("diagnosis", "Capteur encrassé\nCâble usé")
+                    .containsEntry("receivedAt", JsonPath.read(read.body(), "$[0].receivedAt"))
+                    .doesNotContainKey("actions");
+            assertThat(changes.getLast())
                     .containsEntry("revision", revision)
                     .containsEntry("workOrderId", id)
                     .containsEntry("version", 0)
@@ -142,7 +159,7 @@ class WorkReportIntegrationTest {
                                     site.call("GET", "sync/bootstrap", site.technicianToken(), null)
                                             .body(),
                                     "$.changes[?(@.type == 'WORK_REPORT')]"))
-                    .containsExactlyElementsOf(changes);
+                    .containsExactly(changes.getLast());
 
             // A change decided on the former version is refused and leaves the report unchanged.
             var stored = site.jdbc().queryForMap(REPORT, UUID.fromString(id));
@@ -269,12 +286,15 @@ class WorkReportIntegrationTest {
                     .update(
                             "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = 'TECHNICIAN'",
                             site.technician());
-            assertProblem(report(site, id, 1, body), 404, "WORK_ORDER_NOT_FOUND");
-            var page = site.call("GET", "sync/changes", site.technicianToken(), null);
-            assertThat(page.statusCode()).isEqualTo(200);
-            assertThat(JsonPath.<List<String>>read(page.body(), "$.changes[*].narrative"))
-                    .hasSize(1);
-            assertThat(JsonPath.<List<String>>read(page.body(), "$.changes[*].type")).isEmpty();
+            assertProblem(report(site, id, 1, body), 403, "ACCESS_DENIED");
+            assertProblem(
+                    report(site, site.technicianToken(), device, operation, id, 0, body),
+                    403,
+                    "ACCESS_DENIED");
+            assertProblem(
+                    site.call("GET", "sync/changes", site.technicianToken(), null),
+                    403,
+                    "ACCESS_DENIED");
             assertProblem(
                     site.call("GET", "sync/bootstrap", site.technicianToken(), null),
                     403,
@@ -290,6 +310,43 @@ class WorkReportIntegrationTest {
                     "WORK_ORDER_NOT_FOUND");
             assertThat(site.jdbc().queryForMap(REPORT, UUID.fromString(id)))
                     .containsEntry("version", 1L);
+        });
+    }
+
+    @Test
+    void INT06_SYN03_receiptFailureRollsBackReportAndJournalBeforeRetry() throws Exception {
+        withSite(site -> {
+            String id = started(site);
+            assertThat(report(site, id, 0, "\"diagnosis\":\"Fuite\"").statusCode()).isEqualTo(200);
+            var stored = site.jdbc().queryForMap(REPORT, UUID.fromString(id));
+            long watermark = site.jdbc().queryForObject(WATERMARK, Long.class);
+            var journal = reportChanges(site);
+            UUID device = UUID.randomUUID();
+            UUID operation = UUID.randomUUID();
+            String body = "\"actions\":\"Réparation\"";
+
+            site.jdbc()
+                    .execute(
+                            """
+                            ALTER TABLE siyana.work_report_operations ADD CONSTRAINT reject_test_receipt
+                            CHECK (operation_id <> '%s')
+                            """
+                                    .formatted(operation));
+            var failed = report(site, site.technicianToken(), device, operation, id, 1, body);
+            assertThat(failed.statusCode()).isEqualTo(500);
+            assertThat(site.jdbc().queryForMap(REPORT, UUID.fromString(id))).isEqualTo(stored);
+            assertThat(site.jdbc().queryForObject(WATERMARK, Long.class)).isEqualTo(watermark);
+            assertThat(reportChanges(site)).isEqualTo(journal);
+
+            site.jdbc()
+                    .execute(
+                            "ALTER TABLE siyana.work_report_operations DROP CONSTRAINT reject_test_receipt");
+            var retried = report(site, site.technicianToken(), device, operation, id, 1, body);
+            assertThat(retried.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<Number>read(retried.body(), "$.revision").longValue())
+                    .isEqualTo(watermark + 1);
+            assertThat(JsonPath.<Integer>read(retried.body(), "$.version")).isEqualTo(2);
+            assertThat(reportChanges(site)).hasSize(2);
         });
     }
 

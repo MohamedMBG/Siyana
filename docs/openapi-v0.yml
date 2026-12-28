@@ -30,6 +30,10 @@ paths:
     "$ref": "./openapi/admin.yml#/paths/~1api~1v1~1admin~1sites~1{siteId}~1lines"
   /api/v1/sites:
     "$ref": "./openapi/structure.yml#/paths/~1api~1v1~1sites"
+  /api/v1/machines:
+    "$ref": "./openapi/machines.yml#/paths/~1api~1v1~1machines"
+  /api/v1/machines/{machineId}:
+    "$ref": "./openapi/machines.yml#/paths/~1api~1v1~1machines~1{machineId}"
   /api/v1/work-orders:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders"
   /api/v1/work-orders/{workOrderId}:
@@ -148,7 +152,7 @@ paths:
             Une nouvelle note autorisée et valide est ajoutée même si la version de base est ancienne.
             La version de l’OT reste inchangée. Un rapport écrit renvoie sa nouvelle version, 1 à la création.
             Toute reprise autorisée pour le même compte, le même operationId, le même appareil et le même contenu
-            reçoit l’accusé initial, y compris si elle arrive avant le premier commit. Elle ne crée ni note ni entrée de journal.
+            reçoit l’accusé initial, y compris si elle arrive avant le premier commit. Elle ne crée aucune entrée de journal.
           content:
             application/json:
               schema:
@@ -172,7 +176,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
-          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
+          "$ref": "#/components/responses/TechnicianOnly"
         "404":
           description: >-
             Le code WORK_ORDER_NOT_FOUND couvre un OT inexistant, non assigné au compte ou rattaché à un site
@@ -215,6 +219,20 @@ paths:
                       currentStatus:
                         type: "string"
                         enum: ["NEW", "PLANNED", "CANCELLED"]
+        "415":
+          description: >-
+            INVALID_REQUEST : type de contenu non JSON refusé après le contrôle de session et de rôle.
+          content:
+            "application/problem+json":
+              schema:
+                allOf:
+                  - "$ref": "./openapi/auth.yml#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "INVALID_REQUEST"
   /api/v1/sync/changes:
     get:
       operationId: "listSyncChanges"
@@ -270,7 +288,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
-          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
+          "$ref": "#/components/responses/TechnicianOnly"
   /api/v1/equipment:
     get:
       operationId: "listEquipment"
@@ -289,7 +307,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
-          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
+          "$ref": "#/components/responses/TechnicianOnly"
 components:
   securitySchemes:
     bearerAuth:
@@ -303,7 +321,7 @@ components:
   responses:
     TechnicianOnly:
       description: >-
-        ACCESS_DENIED si le compte authentifié n’a pas le rôle TECHNICIAN, relu à chaque requête (ADR-039).
+        ACCESS_DENIED si le compte authentifié n’a pas le rôle TECHNICIAN, relu à chaque requête avant la lecture des paramètres ou du corps (ADR-039, SOC-02).
         PASSWORD_CHANGE_REQUIRED si son mot de passe est temporaire et n’a pas encore été changé (voir
         ./openapi/auth.yml#/components/responses/PasswordChangeRequired). Aucune donnée de synchronisation n’est renvoyée ni modifiée.
       content:
@@ -592,8 +610,9 @@ components:
           type: "string"
           enum: ["WORK_REPORT"]
           description: >-
-            Présent pour l’état courant d’un rapport (ADR-042), absent pour une note. Un rapport apparaît une fois,
-            à la révision de sa dernière modification, avec `diagnosis` et/ou `actions` ; une note porte `narrative`.
+            Présent pour une modification acceptée d’un rapport (ADR-042), avec `diagnosis` et/ou `actions`.
+            Le journal incrémental conserve chaque révision, et le chargement initial fournit la dernière révision de chaque rapport.
+            Une note porte `narrative` et omet `type`.
         diagnosis:
           type: "string"
           maxLength: 4000

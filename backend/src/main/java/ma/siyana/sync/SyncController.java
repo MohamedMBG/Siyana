@@ -2,11 +2,15 @@ package ma.siyana.sync;
 
 import java.util.List;
 import java.util.UUID;
+import ma.siyana.JsonRequests;
 import ma.siyana.ProblemResponses;
+import ma.siyana.identity.Accounts;
+import ma.siyana.identity.Role;
 import ma.siyana.identity.SessionService;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,16 +28,19 @@ import tools.jackson.databind.JsonNode;
 @RestController
 public class SyncController {
     private final SessionService sessions;
+    private final Accounts accounts;
     private final SyncService sync;
     private final WorkReports reports;
     private final MessageSource messages;
 
-    public SyncController(
+    SyncController(
             SessionService sessions,
+            Accounts accounts,
             SyncService sync,
             WorkReports reports,
             MessageSource messages) {
         this.sessions = sessions;
+        this.accounts = accounts;
         this.sync = sync;
         this.reports = reports;
         this.messages = messages;
@@ -56,11 +63,11 @@ public class SyncController {
     @PostMapping("/api/v1/sync/operations")
     public SyncService.Ack submit(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
-            @RequestBody JsonNode body) {
-        UUID account = account(auth);
-        if (!body.isObject()) {
-            throw unreadableRequest();
-        }
+            @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
+            @RequestBody(required = false) String request) {
+        UUID account = technician(auth);
+        if (request != null) requireJson(contentType);
+        JsonNode body = JsonRequests.object(request);
         // A command without a type is a note (ADR-027); the report is the other one (ADR-042).
         String type = text(body.path("type"));
         if (type != null) {
@@ -94,7 +101,8 @@ public class SyncController {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) String limit) {
-        return sync.changes(account(auth), number(cursor, 0), number(limit, 50));
+        UUID account = technician(auth);
+        return sync.changes(account, number(cursor, 0), number(limit, 50));
     }
 
     @GetMapping("/api/v1/equipment")
@@ -113,6 +121,19 @@ public class SyncController {
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail problem(ResponseStatusException error) {
         return ProblemResponses.problem(messages, error.getStatusCode(), error.getReason());
+    }
+
+    // The string converter accepts any media type; retain the JSON contract after authorization.
+    private static void requireJson(String contentType) {
+        if (contentType != null) {
+            MediaType type = MediaType.parseMediaType(contentType);
+            if (type.isConcrete()
+                    && (MediaType.APPLICATION_JSON.includes(type)
+                            || MediaType.parseMediaType("application/*+json").includes(type))) {
+                return;
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "INVALID_REQUEST");
     }
 
     private static String text(JsonNode value) {
@@ -154,6 +175,14 @@ public class SyncController {
 
     private static ResponseStatusException unreadableRequest() {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
+    }
+
+    // The service re-checks the role inside its transaction; this check only keeps the role
+    // refusal ahead of parsing and validating the request input.
+    private UUID technician(String header) {
+        UUID account = account(header);
+        accounts.require(account, Role.TECHNICIAN);
+        return account;
     }
 
     private UUID account(String header) {
