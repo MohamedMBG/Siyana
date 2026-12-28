@@ -116,7 +116,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Bootstrap"
         "400":
-          description: "INVALID_REQUEST si includeWorkReports n’est pas un booléen."
+          description: "INVALID_REQUEST si includeWorkReports est vide ou n’est pas un booléen."
           content:
             "application/problem+json":
               schema:
@@ -282,7 +282,7 @@ paths:
                 "$ref": "#/components/schemas/ChangePage"
         "400":
           description: >-
-            Le code INVALID_REQUEST indique un paramètre illisible, dont includeWorkReports si sa valeur n’est pas un booléen.
+            Le code INVALID_REQUEST indique un paramètre illisible, dont includeWorkReports si sa valeur est vide ou n’est pas un booléen.
             Le code INVALID_CURSOR_OR_LIMIT indique
             un limit hors bornes ou un curseur hors de l’intervalle de zéro à la révision haute du journal, par
             exemple après une restauration. Le mobile conserve son curseur et n’applique aucune page.

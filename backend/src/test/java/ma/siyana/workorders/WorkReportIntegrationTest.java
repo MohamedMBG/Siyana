@@ -10,6 +10,7 @@ import static ma.siyana.workorders.WorkOrderPlanningIntegrationTest.JUNE;
 import static ma.siyana.workorders.WorkOrderPlanningIntegrationTest.withSite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import ma.siyana.identity.Accounts;
 import ma.siyana.workorders.WorkOrderPlanningIntegrationTest.Site;
 import org.junit.jupiter.api.Test;
@@ -324,6 +326,15 @@ class WorkReportIntegrationTest {
                             "INSERT INTO siyana.user_roles (user_id, role) VALUES (?, 'TECHNICIAN')",
                             site.technician());
             unassign(site.jdbc(), site.technician(), site.siteId());
+            assertThat(reportChanges(site)).isEmpty();
+            var snapshot =
+                    site.call(
+                            "GET",
+                            "sync/bootstrap?includeWorkReports=true",
+                            site.technicianToken(),
+                            null);
+            assertThat(snapshot.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Object>>read(snapshot.body(), "$.changes")).isEmpty();
             assertProblem(
                     report(site, site.technicianToken(), device, operation, id, 0, body),
                     404,
@@ -331,6 +342,62 @@ class WorkReportIntegrationTest {
             assertThat(site.jdbc().queryForMap(REPORT, UUID.fromString(id)))
                     .containsEntry("version", 1L);
         });
+    }
+
+    @Test
+    void INT06_SOC02_reportSaveSurvivesAConcurrentUpdateThatKeepsItsSite() throws Exception {
+        withSite(site -> {
+            String id = started(site);
+            UUID added = site(site.jdbc(), "RAB");
+            account(site.jdbc(), "admin@example.invalid", "ADMIN");
+            String adminToken = login(site.http(), site.api(), "admin@example.invalid");
+            String assignments = "{\"siteIds\":[\"%s\",\"%s\"]}".formatted(site.siteId(), added);
+
+            try (var workers = Executors.newFixedThreadPool(2);
+                    var gate = site.jdbc().getDataSource().getConnection()) {
+                gate.setAutoCommit(false);
+                // Pause the admin request when it tries to insert the new site assignment.
+                int gatePid;
+                try (var lock =
+                        gate.prepareStatement(
+                                "SELECT pg_backend_pid() FROM siyana.sites WHERE id = ? FOR UPDATE")) {
+                    lock.setObject(1, added);
+                    try (var locked = lock.executeQuery()) {
+                        assertThat(locked.next()).isTrue();
+                        gatePid = locked.getInt(1);
+                    }
+                }
+                var update =
+                        workers.submit(() ->
+                                site.call(
+                                        "PUT",
+                                        "admin/accounts/" + site.technician() + "/sites",
+                                        adminToken,
+                                        assignments));
+                List<Integer> adminPids =
+                        await().atMost(30, TimeUnit.SECONDS)
+                                .until(() -> blockedBy(site, gatePid), pids -> !pids.isEmpty());
+                var saved = workers.submit(() -> report(site, id, 0, "\"diagnosis\":\"Fuite\""));
+                // With the old delete-and-reinsert, the save waits on the old site row and loses
+                // it.
+                await().atMost(30, TimeUnit.SECONDS)
+                        .until(() ->
+                                saved.isDone() || !blockedBy(site, adminPids.getFirst()).isEmpty());
+                gate.commit();
+
+                assertThat(update.get(30, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+                assertThat(saved.get(30, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+                assertThat(reportChanges(site)).hasSize(1);
+            }
+        });
+    }
+
+    private static List<Integer> blockedBy(Site site, int pid) {
+        return site.jdbc()
+                .queryForList(
+                        "SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                        Integer.class,
+                        pid);
     }
 
     @Test
@@ -346,6 +413,14 @@ class WorkReportIntegrationTest {
             assertThat(report.statusCode()).isEqualTo(200);
             int reportRevision = JsonPath.read(report.body(), "$.revision");
             String journal = "sync/changes?cursor=" + cursor;
+            for (String path :
+                    List.of(
+                            journal + "&includeWorkReports=",
+                            "sync/bootstrap?includeWorkReports=")) {
+                var invalid = site.call("GET", path, token, null);
+                assertProblem(invalid, 400, "INVALID_REQUEST");
+                assertThat(invalid.body()).doesNotContain("nextCursor");
+            }
             var legacy = site.call("GET", journal, token, null);
             assertThat(legacy.statusCode()).isEqualTo(200);
             assertThat(JsonPath.<List<Object>>read(legacy.body(), "$.changes")).isEmpty();

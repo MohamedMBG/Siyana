@@ -49,7 +49,7 @@ public class SyncController {
     @GetMapping("/api/v1/sync/bootstrap")
     public SyncService.Bootstrap bootstrap(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
-            @RequestParam(defaultValue = "false") String includeWorkReports) {
+            @RequestParam(required = false) String includeWorkReports) {
         UUID account = technician(auth);
         return sync.bootstrap(account, reportsRequested(includeWorkReports));
     }
@@ -103,7 +103,7 @@ public class SyncController {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) String limit,
-            @RequestParam(defaultValue = "false") String includeWorkReports) {
+            @RequestParam(required = false) String includeWorkReports) {
         UUID account = technician(auth);
         return sync.changes(
                 account,
@@ -173,6 +173,7 @@ public class SyncController {
 
     private static boolean reportsRequested(String value) {
         return switch (value) {
+            case null -> false;
             case "true" -> true;
             case "false" -> false;
             default -> throw unreadableRequest();

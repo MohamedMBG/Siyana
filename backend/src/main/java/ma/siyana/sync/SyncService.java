@@ -11,8 +11,10 @@ import java.util.UUID;
 import ma.siyana.JsonRequests;
 import ma.siyana.identity.Accounts;
 import ma.siyana.identity.Role;
+import ma.siyana.workorders.WorkOrderReportAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,12 +34,19 @@ public class SyncService {
 
     private final Accounts accounts;
     private final WorkReports reports;
+    private final WorkOrderReportAccess reportAccess;
 
-    public SyncService(JdbcClient jdbc, Clock clock, Accounts accounts, WorkReports reports) {
+    public SyncService(
+            JdbcClient jdbc,
+            Clock clock,
+            Accounts accounts,
+            WorkReports reports,
+            WorkOrderReportAccess reportAccess) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.accounts = accounts;
         this.reports = reports;
+        this.reportAccess = reportAccess;
     }
 
     public record Operation(
@@ -274,6 +283,8 @@ public class SyncService {
 
     private List<Change> journal(
             UUID account, long cursor, long watermark, int limit, ReportChanges reports) {
+        List<UUID> reportOrders =
+                reports == ReportChanges.NONE ? List.of() : reportAccess.visibleOrderIds(account);
         return jdbc.sql(
                         """
                         select r.revision, r.operation_id, r.work_order_id,
@@ -297,10 +308,8 @@ public class SyncService {
                                   on report.work_order_id = k.work_order_id
                                   and report.technician_id = k.account_id
                                 join siyana.sync_work_order w on w.id = k.work_order_id
-                                """
-                                + SITE_SCOPE
-                                + """
-                                where :includeReports and k.account_id = :account and w.account_id = :account
+                                where k.account_id = :account and w.account_id = :account
+                                  and k.work_order_id = any(:reportOrders)
                                   and (not :currentReportsOnly or report.revision = k.revision)
                                   and k.revision > :cursor and k.revision <= :watermark
                                 order by revision limit :limit
@@ -309,7 +318,7 @@ public class SyncService {
                 .param("cursor", cursor)
                 .param("watermark", watermark)
                 .param("limit", limit)
-                .param("includeReports", reports != ReportChanges.NONE)
+                .param("reportOrders", new SqlArrayValue("uuid", reportOrders.toArray()))
                 .param("currentReportsOnly", reports == ReportChanges.CURRENT)
                 .query((row, index) ->
                         new Change(
