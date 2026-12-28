@@ -8,20 +8,63 @@ class SyncPilot {
   final PilotApi api;
   final DateTime Function() clock;
 
+  /// Registers the device and loads the snapshot (SYN-01, MOB-01). Without an
+  /// open store, registration follows the read: only the snapshot names the
+  /// account file and its device ID.
   static Future<ReportStore> bootstrap(
     PilotIndex index,
     PilotApi api,
     String email, {
     ReportStore? current,
   }) async {
+    if (current != null) await _register(api, current);
     final reply = await api.get('/api/v1/sync/bootstrap');
-    final account = reply['accountId'] as String;
-    final workOrders = (reply['workOrders'] as List).map((value) {
-      final row = value as Map<String, dynamic>;
+    final String account = _field(reply, 'accountId');
+    final int nextCursor = _field(reply, 'nextCursor');
+    final changes = _rows(reply, 'changes');
+    final equipment = _rows(reply, 'equipment').map((row) {
+      return PilotEquipment(
+        id: _field(row, 'id'),
+        code: _field(row, 'code'),
+        name: _field(row, 'name'),
+        model: _field(row, 'model'),
+        serialNumber: _field(row, 'serialNumber'),
+        criticality: _oneOf(row, 'criticality', const {
+          'HIGH',
+          'MEDIUM',
+          'LOW',
+        }),
+        state: _oneOf(row, 'state', const {'IN_SERVICE', 'OUT_OF_SERVICE'}),
+        location: _field(row, 'location'),
+        siteId: _field(row, 'siteId'),
+        lineId: _field(row, 'lineId'),
+      );
+    }).toList();
+    final machines = {for (final machine in equipment) machine.id};
+    final workOrders = _rows(reply, 'workOrders').map((row) {
+      final String equipmentId = _field(row, 'equipmentId');
+      if (!machines.contains(equipmentId)) {
+        throw const FormatException('Équipement absent du chargement');
+      }
       return PilotWorkOrder(
-        row['id'] as String,
-        row['version'] as int,
-        row['equipmentName'] as String,
+        _field(row, 'id'),
+        _field(row, 'version'),
+        _field(row, 'equipmentName'),
+        equipmentId: equipmentId,
+        kind: _oneOf(row, 'kind', const {'CORRECTIVE', 'PREVENTIVE'}),
+        priority: _oneOf(row, 'priority', const {
+          'LOW',
+          'NORMAL',
+          'HIGH',
+          'CRITICAL',
+        }),
+        status: _oneOf(row, 'status', const {
+          'PLANNED',
+          'IN_PROGRESS',
+          'WAITING_PART',
+        }),
+        dueAt: _instant(row, 'dueAt'),
+        plannedAt: _instant(row, 'plannedAt'),
       );
     }).toList();
     if (current != null && current.accountId != account) {
@@ -29,11 +72,13 @@ class SyncPilot {
     }
     final store = current ?? await index.forAccount(account);
     try {
+      if (current == null) await _register(api, store);
       await store.cacheAccount(
         account,
         workOrders,
-        reply['nextCursor'] as int,
-        (reply['changes'] as List).cast<Map<String, dynamic>>(),
+        equipment,
+        nextCursor,
+        changes,
       );
       await index.remember(email, account);
       return store;
@@ -41,6 +86,43 @@ class SyncPilot {
       if (current == null) await store.close();
       rethrow;
     }
+  }
+
+  static Future<void> _register(PilotApi api, ReportStore store) async =>
+      api.put('/api/v1/sync/devices/${await store.deviceId()}');
+
+  static List<Map<String, dynamic>> _rows(
+    Map<String, dynamic> reply,
+    String key,
+  ) {
+    final List<dynamic> rows = _field(reply, key);
+    if (rows.every((row) => row is Map<String, dynamic>)) return rows.cast();
+    throw FormatException('Champ $key invalide');
+  }
+
+  static T _field<T>(Map<String, dynamic> row, String key) {
+    final value = row[key];
+    if (row.containsKey(key) && value is T) return value;
+    throw FormatException('Champ $key invalide');
+  }
+
+  static String _oneOf(
+    Map<String, dynamic> row,
+    String key,
+    Set<String> values,
+  ) {
+    final String value = _field(row, key);
+    if (!values.contains(value)) throw FormatException('Champ $key invalide');
+    return value;
+  }
+
+  /// Only instants with an explicit offset; stored and compared in UTC.
+  static DateTime _instant(Map<String, dynamic> row, String key) {
+    final date = DateTime.tryParse(_field(row, key));
+    if (date == null || !date.isUtc) {
+      throw FormatException('Champ $key invalide');
+    }
+    return date;
   }
 
   Future<void> sync(String account) async {

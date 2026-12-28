@@ -476,6 +476,58 @@ void main() {
     expect(find.text(strings.passwordChangeIntro), findsNothing);
   });
 
+  testWidgets('SYN01_each_sync_registers_the_device_before_its_bootstrap', (
+    tester,
+  ) async {
+    final api = await _signIn(tester);
+    const register = 'PUT /api/v1/sync/devices/fictional-device';
+    const bootstrap = 'GET /api/v1/sync/bootstrap';
+    // Sign-in loads the account, then its first sync cycle starts.
+    expect(api.calls.take(4), [bootstrap, register, register, bootstrap]);
+
+    api.calls.clear();
+    await _tap(tester, find.text('Synchro'));
+    await _tap(tester, find.text('Synchroniser'));
+    expect(api.calls.take(2), [register, bootstrap]);
+    expect(find.text(const ReportLocalizations().syncCompleted), findsOne);
+  });
+
+  for (final (status, code) in [
+    (401, 'SESSION_REJECTED'),
+    (403, 'PASSWORD_CHANGE_REQUIRED'),
+  ]) {
+    testWidgets('SYN01_registration_${status}_is_handled_like_the_bootstrap', (
+      tester,
+    ) async {
+      const strings = ReportLocalizations();
+      final auth = _Auth(restoreOffline: false);
+      final api = await _signIn(
+        tester,
+        auth: auth,
+        reports: [
+          {
+            'work_order_id': _order.id,
+            'state': 'draft',
+            'narrative': 'Inspection fictive',
+          },
+        ],
+      );
+      api.registrationFailure = PilotFailure(status, 'fictional-access', code);
+      api.calls.clear();
+      await _tap(tester, find.text('Synchro'));
+      await _tap(tester, find.text('Synchroniser'));
+      expect(api.calls, ['PUT /api/v1/sync/devices/fictional-device']);
+      if (status == 401) {
+        expect(find.text(strings.renewSession), findsOneWidget);
+        expect(find.text(strings.draftsKept), findsOneWidget);
+        expect(auth.clearedSessions, 1);
+      } else {
+        expect(find.text(strings.passwordChangeIntro), findsOneWidget);
+        expect(auth.clearedSessions, 0);
+      }
+    });
+  }
+
   testWidgets('NFRUX01_save_failure_stays_in_the_open_report', (tester) async {
     await _signIn(tester, failSave: true);
     await _tap(tester, find.text(_order.equipmentName));
@@ -663,6 +715,14 @@ class _Api extends Fake implements PilotApi {
   int requests = 0;
   int failedRequests = 0;
   Future<void>? bootstrapGate;
+  final calls = <String>[];
+  PilotFailure? registrationFailure;
+
+  @override
+  Future<void> put(String path) async {
+    calls.add('PUT $path');
+    if (registrationFailure case final failure?) throw failure;
+  }
 
   @override
   Future<Map<String, dynamic>> get(
@@ -670,6 +730,7 @@ class _Api extends Fake implements PilotApi {
     Map<String, String>? query,
   }) async {
     requests++;
+    calls.add('GET $path');
     if (bootstrapGate case final gate?) await gate;
     if (passwordChangeRequired) {
       failedRequests++;
@@ -700,6 +761,27 @@ class _Api extends Fake implements PilotApi {
             'id': order.id,
             'version': order.version,
             'equipmentName': order.equipmentName,
+            'equipmentId': 'machine-${order.id}',
+            'kind': 'CORRECTIVE',
+            'priority': 'NORMAL',
+            'status': 'PLANNED',
+            'dueAt': '2026-12-26T10:00:00Z',
+            'plannedAt': '2026-12-26T08:00:00Z',
+          },
+      ],
+      'equipment': [
+        for (final order in orders)
+          {
+            'id': 'machine-${order.id}',
+            'code': 'M-${order.id}',
+            'name': order.equipmentName,
+            'model': null,
+            'serialNumber': null,
+            'criticality': 'MEDIUM',
+            'state': 'IN_SERVICE',
+            'location': 'Atelier fictif',
+            'siteId': 'site-fictional',
+            'lineId': 'line-fictional',
           },
       ],
       'changes': <Map<String, dynamic>>[],
@@ -779,6 +861,7 @@ class _Store extends Fake implements ReportStore {
   Future<void> cacheAccount(
     String account,
     List<PilotWorkOrder> orders,
+    List<PilotEquipment> equipment,
     int nextCursor,
     List<Map<String, dynamic>> changes,
   ) async {}

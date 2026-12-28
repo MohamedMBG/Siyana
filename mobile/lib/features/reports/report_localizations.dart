@@ -109,6 +109,20 @@ class ReportLocalizations {
   String get orderReportNeeded => 'Rapport à rédiger';
   String get orderReportPending => 'Brouillon · à synchroniser';
   String get orderReportBlocked => 'Rapport à vérifier';
+  String orderStatus(String status) => switch (status) {
+    'PLANNED' => 'Planifié',
+    'IN_PROGRESS' => 'En cours',
+    _ => 'En attente de pièce',
+  };
+  String orderPriority(String priority) =>
+      'Priorité\u00a0: ${switch (priority) {
+        'LOW' => 'Basse',
+        'NORMAL' => 'Normale',
+        'HIGH' => 'Haute',
+        _ => 'Critique',
+      }}';
+  String orderDue(DateTime date) =>
+      'Échéance le ${day(date).toLowerCase()} à ${time(date)}';
 
   String get sync => 'Synchroniser';
   String get syncTitle => 'Synchronisation';

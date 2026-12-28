@@ -12,6 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -87,6 +88,21 @@ public class Accounts {
         if (!roles(account).contains(role)) {
             throw new Forbidden();
         }
+    }
+
+    /** Holds the required role until the caller's mutation commits or rolls back. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireLocked(UUID account, Role role) {
+        jdbc.sql(
+                        """
+                        SELECT 1 FROM siyana.user_roles
+                        WHERE user_id = :account AND role = :role FOR KEY SHARE
+                        """)
+                .param("account", account)
+                .param("role", role.name())
+                .query(Integer.class)
+                .optional()
+                .orElseThrow(Forbidden::new);
     }
 
     /** Returns the account's roles when it holds at least one of {@code allowed}. */

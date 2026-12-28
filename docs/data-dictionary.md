@@ -133,6 +133,8 @@ Les actions enregistrées sont les suivantes.
 | `SITES_ASSIGNED` | `ACCOUNT` | `siteIds`, sites affectés après l’affectation, triés par identifiant |
 | `WORK_ORDER_PLANNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : première planification d’un OT `NEW` |
 | `WORK_ORDER_REASSIGNED` | `WORK_ORDER` | `status`, `technicianId`, `plannedAt` : technicien ou date modifiés sur un OT `PLANNED` |
+| `WORK_ORDER_STARTED`, `WORK_ORDER_WAITING_PART`, `WORK_ORDER_RESUMED` | `WORK_ORDER` | `status`, état obtenu |
+| `WORK_ORDER_CANCELLED`, `WORK_ORDER_INTERRUPTED` | `WORK_ORDER` | `status`, `reason` : motif du responsable |
 
 Comme ceux des fiches machines, les événements des OT ne sont pas servis par la lecture d’administration `GET /api/v1/admin/audit-events` ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
 
@@ -142,13 +144,13 @@ La migration `V12__work_order_assignment.sql` modifie `work_orders` ([ADR-038](d
 
 | Colonne ou contrainte | Règle |
 |---|---|
-| `status` | `NEW`, `PLANNED`, `IN_PROGRESS`, `WAITING_PART` ou `CANCELLED`. La planification produit `PLANNED` ; les transitions vers les trois autres états arrivent avec INT-05, et les états terminé et clôturé seront ajoutés avec INT-06 et INT-07. |
+| `status` | `NEW`, `PLANNED`, `IN_PROGRESS`, `WAITING_PART` ou `CANCELLED`. La planification produit `PLANNED` ; le démarrage, l’attente de pièce, la reprise, l’annulation et l’interruption (INT-05) produisent les trois autres états. Les états terminé et clôturé seront ajoutés avec INT-06 et INT-07. |
 | `assignee_id` | UUID facultatif, clé étrangère vers `users.id` : le technicien affecté, un seul par OT. |
 | `planned_at` | Date prévue facultative, en UTC (`timestamptz`). |
 | `work_orders_planning_check` | `assignee_id` et `planned_at` sont tous deux renseignés ou tous deux vides : un OT est planifié lorsque l’affectation et la date sont définies (CDC, section 8). |
 | `work_orders_assignee_check` | Un OT `NEW` n’a pas de technicien ; un OT `PLANNED`, `IN_PROGRESS` ou `WAITING_PART` en a un. Un OT `CANCELLED` garde celui qu’il avait. |
 
-`version` augmente de 1 à chaque planification. L’auteur et la date d’une planification sont conservés dans `audit_events`.
+`version` augmente de 1 à chaque planification et à chaque transition. L’auteur et la date de chaque changement, et le motif d’une annulation ou d’une interruption, sont conservés dans `audit_events`.
 
 ### Fiche machine ajoutée par V10 (EQ-01)
 
@@ -207,7 +209,7 @@ L’état `ACCEPTED` de la DI est contrôlé par le serveur à la création de l
 
 | Serveur | Fonction |
 |---|---|
-| `registered_devices` | Relier un appareil à un compte et pouvoir le révoquer |
+| `sync_devices` | Relier un appareil à un compte (V14) ; la révocation relève de SOC-06 |
 | `processed_operations` | Mémoriser l'identifiant, l'empreinte du contenu et le résultat d'une opération reçue |
 | `sync_changes` | Journal durable des mises à jour, suppressions logiques et retraits d'accès |
 | `sync_clock` | Produire un ordre de changement compatible avec les commits |
@@ -233,6 +235,18 @@ la même transaction : `account_id` désigne le technicien affecté et
 `equipment_id` la machine de l’OT ; `equipment_name` reprend le nom de la
 fiche machine à chaque planification. `version` reste celle des accusés de
 note ([ADR-038](decisions.md#adr-038--planification-affectation-et-transitions-dun-ot-53-54)).
+
+La migration `V14__sync_devices.sql` crée `sync_devices` (SYN-01,
+[ADR-039](decisions.md#adr-039--enregistrement-de-lappareil-et-contenu-du-chargement-initial-61-62)).
+Toutes les colonnes sont obligatoires.
+
+| Colonne ou contrainte | Règle |
+|---|---|
+| `account_id` | UUID, clé étrangère vers `users.id` : le compte de la session qui enregistre l’appareil. |
+| `device_id` | UUID créé une fois par l’application et envoyé dans chaque commande. |
+| `registered_at` | Date UTC du premier enregistrement par le serveur (`timestamptz`). |
+| `last_registered_at` | Date UTC du dernier enregistrement par le serveur (`timestamptz`), seule valeur modifiée par une répétition. |
+| Clé primaire `(account_id, device_id)` | Le même appareil enregistré par deux comptes donne deux lignes. |
 
 | SQLite | Fonction |
 |---|---|
@@ -272,6 +286,16 @@ Dans le fichier du compte, la clé `last_sync:<compte>` de `pilot_meta`
 conserve en UTC la date de la dernière synchronisation terminée. Elle est
 écrite avec la dernière page appliquée. Une tentative interrompue conserve
 la date précédente. Un cache antérieur sans cette clé reste lisible.
+
+SQLite v5 (MOB-01) ajoute à `pilot_work_order` l’équipement, le type, la
+priorité, l’état, l’échéance et le début planifié de l’OT, en UTC pour les
+dates, et crée `pilot_equipment` pour les machines des OT téléchargés : code,
+nom, modèle, numéro de série, criticité, état, emplacement, site et ligne.
+Le chargement initial remplace ces deux tables, les changements et le curseur
+dans une même transaction ; brouillons et file restent intacts. La migration
+garde les brouillons, la file, les `operationId` et l’UUID de l’appareil. Les
+OT déjà en cache gardent leurs nouvelles colonnes vides et restent ouvrables
+hors ligne jusqu’au prochain chargement initial.
 
 ## 4. Contraintes communes
 

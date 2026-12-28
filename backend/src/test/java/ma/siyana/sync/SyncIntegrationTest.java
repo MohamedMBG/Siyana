@@ -19,7 +19,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.SecureRandom;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -31,6 +30,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -47,18 +47,7 @@ class SyncIntegrationTest {
                         new DriverManagerDataSource(base + "postgres", "siyana", "siyana-test"));
         admin.execute("create database " + dbName);
 
-        byte[] key = new byte[32];
-        new SecureRandom().nextBytes(key);
-        try (var context =
-                        SpringApplication.run(
-                                SiyanaBackendApplication.class,
-                                "--server.address=127.0.0.1",
-                                "--server.port=0",
-                                "--spring.datasource.url=" + base + dbName,
-                                "--spring.datasource.username=siyana",
-                                "--spring.datasource.password=siyana-test",
-                                "--siyana.auth.signing-key="
-                                        + Base64.getEncoder().encodeToString(key));
+        try (var context = startBackend(base + dbName);
                 var http = HttpClient.newHttpClient()) {
             String url =
                     "http://127.0.0.1:"
@@ -83,6 +72,10 @@ class SyncIntegrationTest {
                     other,
                     "other@example.invalid",
                     hash);
+            jdbc.update(
+                    "insert into siyana.user_roles (user_id, role) values (?, 'TECHNICIAN'), (?, 'TECHNICIAN')",
+                    owner,
+                    other);
             assign(jdbc, owner, site);
             assign(jdbc, other, site);
             workOrder(jdbc, order, site, equipment, owner);
@@ -370,39 +363,69 @@ class SyncIntegrationTest {
             jdbc.sql("update siyana.sync_clock set revision = 1 where singleton").update();
 
             Flyway.configure().dataSource(dataSource).defaultSchema("public").load().migrate();
-            var sync = new SyncService(jdbc, Clock.systemUTC());
-            var command =
-                    new SyncService.Operation(
-                            device, operation, order, 3L, null, "Historical note");
-            // V7 keeps the G2 row without an OT, outside every site scope (SOC-02).
-            assertThatThrownBy(() -> sync.submit(owner, command))
-                    .isInstanceOfSatisfying(
-                            ResponseStatusException.class,
-                            refused ->
-                                    assertThat(refused.getReason())
-                                            .isEqualTo("WORK_ORDER_NOT_FOUND"));
-            assertThat(sync.bootstrap(owner).workOrders()).isEmpty();
-            assertThat(sync.changes(owner, 0, 50).changes()).isEmpty();
-            assertThat(sync.equipment(owner)).isEmpty();
-            assertThat(
-                            jdbc.sql("select count(*) from siyana.sync_report")
-                                    .query(Long.class)
-                                    .single())
-                    .isEqualTo(1L);
-
-            var template = new JdbcTemplate(dataSource);
-            UUID site = site(template, "CAS");
-            UUID machine = equipment(template, site, line(template, site, "CAS-L1"));
-            workOrder(template, order, site, machine, owner);
-            assign(template, owner, site);
-            assertThat(sync.submit(owner, command)).isEqualTo(new SyncService.Ack(operation, 1, 4));
-            assertThat(sync.changes(owner, 0, 50).changes())
-                    .containsExactly(
-                            new SyncService.Change(
-                                    1, operation, order, 4, "Historical note", null, null));
+            jdbc.sql("insert into siyana.user_roles (user_id, role) values (?, 'TECHNICIAN')")
+                    .param(owner)
+                    .update();
+            try (var context = startBackend(base + dbName)) {
+                verifyLegacyReceipt(
+                        context.getBean(SyncService.class),
+                        dataSource,
+                        owner,
+                        device,
+                        operation,
+                        order);
+            }
         } finally {
             admin.execute("drop database " + dbName);
         }
+    }
+
+    private static void verifyLegacyReceipt(
+            SyncService sync,
+            DriverManagerDataSource dataSource,
+            UUID owner,
+            UUID device,
+            UUID operation,
+            UUID order) {
+        var jdbc = JdbcClient.create(dataSource);
+        var command =
+                new SyncService.Operation(device, operation, order, 3L, null, "Historical note");
+        // V7 keeps the G2 row without an OT, outside every site scope (SOC-02).
+        assertThatThrownBy(() -> sync.submit(owner, command))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused ->
+                                assertThat(refused.getReason()).isEqualTo("WORK_ORDER_NOT_FOUND"));
+        assertThat(sync.bootstrap(owner).workOrders()).isEmpty();
+        assertThat(sync.bootstrap(owner).equipment()).isEmpty();
+        assertThat(sync.changes(owner, 0, 50).changes()).isEmpty();
+        assertThat(sync.equipment(owner)).isEmpty();
+        assertThat(jdbc.sql("select count(*) from siyana.sync_report").query(Long.class).single())
+                .isEqualTo(1L);
+
+        var template = new JdbcTemplate(dataSource);
+        UUID site = site(template, "CAS");
+        UUID machine = equipment(template, site, line(template, site, "CAS-L1"));
+        workOrder(template, order, site, machine, owner);
+        assign(template, owner, site);
+        assertThat(sync.submit(owner, command)).isEqualTo(new SyncService.Ack(operation, 1, 4));
+        assertThat(sync.changes(owner, 0, 50).changes())
+                .containsExactly(
+                        new SyncService.Change(
+                                1, operation, order, 4, "Historical note", null, null));
+    }
+
+    private static ConfigurableApplicationContext startBackend(String url) {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        return SpringApplication.run(
+                SiyanaBackendApplication.class,
+                "--server.address=127.0.0.1",
+                "--server.port=0",
+                "--spring.datasource.url=" + url,
+                "--spring.datasource.username=siyana",
+                "--spring.datasource.password=siyana-test",
+                "--siyana.auth.signing-key=" + Base64.getEncoder().encodeToString(key));
     }
 
     @Test
@@ -410,12 +433,11 @@ class SyncIntegrationTest {
         run((jdbc, http, api) -> {
             UUID site = site(jdbc, "CAS");
             UUID machine = equipment(jdbc, site, line(jdbc, site, "CAS-L1"));
-            UUID manager = account(jdbc, "manager@example.invalid", "MAINTENANCE_MANAGER");
             UUID technician = account(jdbc, "technician@example.invalid", "TECHNICIAN");
             assign(jdbc, technician, site);
             String token = SiteIntegrationTest.login(http, api, "technician@example.invalid");
             UUID order = UUID.randomUUID();
-            workOrder(jdbc, order, site, machine, manager);
+            workOrder(jdbc, order, site, machine, technician);
             jdbc.update(
                     "insert into siyana.sync_work_order (id, account_id, equipment_id, equipment_name) values (?, ?, ?, ?)",
                     order,
@@ -504,19 +526,20 @@ class SyncIntegrationTest {
         });
     }
 
-    /** The OT that a pilot row with the same id projects for its technician. */
-    private static void workOrder(
-            JdbcTemplate jdbc, UUID order, UUID site, UUID equipment, UUID creator) {
+    /** The OT, planned for its technician, that a pilot row with the same id projects. */
+    static void workOrder(
+            JdbcTemplate jdbc, UUID order, UUID site, UUID equipment, UUID technician) {
         jdbc.update(
                 """
-                insert into siyana.work_orders
-                    (id, site_id, equipment_id, kind, priority, due_at, created_by, created_at)
-                values (?, ?, ?, 'CORRECTIVE', 'NORMAL', now(), ?, now())
+                insert into siyana.work_orders (id, site_id, equipment_id, kind, priority, due_at,
+                    status, assignee_id, planned_at, created_by, created_at)
+                values (?, ?, ?, 'CORRECTIVE', 'NORMAL', now(), 'PLANNED', ?, now(), ?, now())
                 """,
                 order,
                 site,
                 equipment,
-                creator);
+                technician,
+                technician);
     }
 
     private static String login(HttpClient http, String url, String email, String password)
