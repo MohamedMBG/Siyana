@@ -2,7 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, test, vi } from 'vitest';
 import { fr } from '../../app/fr';
 import { ApiError, type InterventionRequest, type Session } from '../../shared/api';
-import { RequestForm, Requests, RequestTable, readRequest, requestFailureMessage } from './Requests';
+import {
+  fieldError, readRequest, RequestForm, requestErrorId, requestFailureMessage, Requests, RequestTable,
+  submitFailureMessage,
+} from './Requests';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -53,6 +56,9 @@ test.each([
   ['with an unknown severity', { severity: 'URGENT' }, 'severity', fr.missingSeverity],
   ['without stoppage presence', { machineStopped: '' }, 'machineStopped', fr.missingStop],
   ['with a stoppage but no time', { machineStopped: 'true', stoppedAt: '' }, 'stoppedAt', fr.missingStopTime],
+  ['with a stop time in month 13', { machineStopped: 'true', stoppedAt: '2026-13-01T10:00' }, 'stoppedAt', fr.missingStopTime],
+  ['with a stop time on February 31', { machineStopped: 'true', stoppedAt: '2026-02-31T10:00' }, 'stoppedAt', fr.missingStopTime],
+  ['with a stop time at hour 24', { machineStopped: 'true', stoppedAt: '2026-12-25T24:00' }, 'stoppedAt', fr.missingStopTime],
 ])('INT01_incomplete request %s is refused before any request', (_case, change, field, message) => {
   expect(readRequest(form({ ...complete, ...change }))).toEqual({ field, message });
 });
@@ -110,4 +116,57 @@ test('INT01_requests view shows loading and no form before the server answers', 
   const html = renderToStaticMarkup(<Requests session={session} keep={() => undefined} onSessionFailure={() => false} />);
   expect(html).toContain(`<p role="status">${fr.loading}</p>`);
   expect(html).not.toContain('<form');
+});
+
+test.each([
+  ['equipmentId', /<select[^>]*name="equipmentId"[^>]*>/],
+  ['symptom', /<input[^>]*name="symptom"[^>]*>/],
+  ['severity', /<select[^>]*name="severity"[^>]*>/],
+])('INT01_invalid %s is flagged and points to the error message', (field, control) => {
+  const html = renderToStaticMarkup(
+    <RequestForm machines={[machine]} busy={false} invalid={field as 'symptom'} onSubmit={async () => true} />,
+  );
+  const tag = html.match(control)?.[0] ?? '';
+  expect(tag).toContain('aria-invalid="true"');
+  expect(tag).toMatch(new RegExp(`aria-describedby="[^"]*\\b${requestErrorId}\\b`));
+  expect(html.match(/aria-invalid/g)).toHaveLength(1);
+});
+
+test('INT01_invalid stoppage presence flags both choices, an unflagged form flags nothing', () => {
+  const flagged = renderToStaticMarkup(
+    <RequestForm machines={[machine]} busy={false} invalid="machineStopped" onSubmit={async () => true} />,
+  );
+  expect(flagged.match(/<input[^>]*type="radio"[^>]*aria-invalid="true"[^>]*aria-describedby="request-error"/g)).toHaveLength(2);
+  const clean = renderToStaticMarkup(<RequestForm machines={[machine]} busy={false} onSubmit={async () => true} />);
+  expect(clean).not.toContain('aria-invalid');
+  expect(clean).not.toContain(requestErrorId);
+});
+
+test('INT01_invalid stop time and symptom keep their own description next to the error message', () => {
+  expect(fieldError('stoppedAt', 'stoppedAt')).toEqual({ 'aria-invalid': true, 'aria-describedby': requestErrorId });
+  expect(fieldError('symptom', 'symptom', 'symptom-rule'))
+    .toEqual({ 'aria-invalid': true, 'aria-describedby': `symptom-rule ${requestErrorId}` });
+  expect(fieldError('symptom', 'severity', 'symptom-rule')).toEqual({ 'aria-describedby': 'symptom-rule' });
+  expect(fieldError(undefined, 'severity')).toEqual({});
+});
+
+test.each([
+  [new TypeError('Failed to fetch')],
+  [new DOMException('The operation was aborted', 'AbortError')],
+  [new Error('Invalid intervention request response')],
+])('INT01_submission failing without an answer (%s) warns that the request may be recorded', (failure) => {
+  for (const onLine of [true, false]) {
+    vi.stubGlobal('navigator', { onLine });
+    expect(submitFailureMessage(failure)).toBe(fr.submitUncertain);
+  }
+  expect(fr.submitUncertain).toContain('peut-être déjà enregistrée');
+  expect(fr.submitUncertain).toContain('Mes demandes');
+});
+
+test('INT01_submission refused by the server keeps its specific message', () => {
+  expect(submitFailureMessage(new ApiError(404, 'EQUIPMENT_NOT_FOUND'))).toBe(fr.requestEquipmentNotFound);
+});
+
+test('INT01_submission answered by a gateway failure warns that the request may be recorded', () => {
+  expect(submitFailureMessage(new ApiError(502))).toBe(fr.submitUncertain);
 });

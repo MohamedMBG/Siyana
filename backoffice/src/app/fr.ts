@@ -60,5 +60,6 @@ export const fr = {
   missingStopTime: 'Indiquez l’heure de l’arrêt.',
   requestInvalid: 'Le serveur a refusé la demande : vérifiez chaque champ.',
   requestEquipmentNotFound: 'Cet équipement est inconnu ou n’est plus rattaché à vos sites. Actualisez la page.',
+  submitUncertain: 'La réponse du serveur n’est pas parvenue : la demande est peut-être déjà enregistrée. Actualisez la liste « Mes demandes » avant de la soumettre de nouveau.',
   requestsForbidden: 'Votre rôle ne permet pas de soumettre ni de suivre des demandes d’intervention.',
 };

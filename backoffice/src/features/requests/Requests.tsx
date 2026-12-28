@@ -4,13 +4,21 @@ import {
   ApiError, listMachines, listMyInterventionRequests, Severity, submitInterventionRequest,
   type InterventionRequest, type InterventionRequestInput, type MachineSummary, type Session, type Status,
 } from '../../shared/api';
-import { siteTime, siteTimeToUtc } from '../../shared/siteTime';
+import { isSiteTime, siteTime, siteTimeToUtc } from '../../shared/siteTime';
 
 const severityLabels: Record<Severity, string> = fr.severityLabels;
 const statusLabels: Record<Status, string> = fr.statusLabels;
-const localTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
-type Refusal = { field: keyof InterventionRequestInput; message: string };
+type Field = keyof InterventionRequestInput;
+type Refusal = { field: Field; message: string };
+
+export const requestErrorId = 'request-error';
+
+// Marks the control of a refused field and ties it to the alert, keeping the description it already had.
+export function fieldError(invalid: Field | undefined, field: Field, described?: string) {
+  if (invalid !== field) return described ? { 'aria-describedby': described } : {};
+  return { 'aria-invalid': true as const, 'aria-describedby': [described, requestErrorId].filter(Boolean).join(' ') };
+}
 
 // Mirrors the server rules of INT-01 (ADR-037) so that an incomplete request is refused before sending.
 export function readRequest(data: FormData): InterventionRequestInput | Refusal {
@@ -25,7 +33,7 @@ export function readRequest(data: FormData): InterventionRequestInput | Refusal 
   }
   if (!severity) return { field: 'severity', message: fr.missingSeverity };
   if (stopped !== 'true' && stopped !== 'false') return { field: 'machineStopped', message: fr.missingStop };
-  if (stopped === 'true' && !localTime.test(stoppedAt)) return { field: 'stoppedAt', message: fr.missingStopTime };
+  if (stopped === 'true' && !isSiteTime(stoppedAt)) return { field: 'stoppedAt', message: fr.missingStopTime };
   return {
     equipmentId, symptom, severity, machineStopped: stopped === 'true',
     stoppedAt: stopped === 'true' ? siteTimeToUtc(stoppedAt) : null,
@@ -41,11 +49,18 @@ export function requestFailureMessage(failure: unknown) {
   return navigator.onLine ? fr.unavailable : fr.offline;
 }
 
+// The API has no idempotency key: a submission that got no answer, or whose answer was lost behind a gateway,
+// may still have been recorded, so the requester is sent to the list before sending it again.
+export function submitFailureMessage(failure: unknown) {
+  return failure instanceof ApiError && failure.status < 500 ? requestFailureMessage(failure) : fr.submitUncertain;
+}
+
 const machineLabel = (machine: MachineSummary) => `${machine.code} — ${machine.name}`;
 
-export function RequestForm({ machines, busy, onSubmit }: {
+export function RequestForm({ machines, busy, invalid, onSubmit }: {
   machines: MachineSummary[];
   busy: boolean;
+  invalid?: Field;
   onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<boolean>;
 }) {
   const [stopped, setStopped] = useState(false);
@@ -63,28 +78,38 @@ export function RequestForm({ machines, busy, onSubmit }: {
     <form noValidate onSubmit={submit}>
       <label>
         {fr.equipmentField}{' '}
-        <select name="equipmentId" required defaultValue="">
+        <select name="equipmentId" required defaultValue="" {...fieldError(invalid, 'equipmentId')}>
           <option value="" disabled>{fr.chooseEquipment}</option>
           {machines.map((machine) => <option key={machine.id} value={machine.id}>{machineLabel(machine)}</option>)}
         </select>
       </label>
       <label>
-        {fr.symptom} <input name="symptom" required aria-describedby="symptom-rule" />
+        {fr.symptom} <input name="symptom" required {...fieldError(invalid, 'symptom', 'symptom-rule')} />
       </label>
       <p id="symptom-rule">{fr.symptomRule}</p>
       <label>
         {fr.severity}{' '}
-        <select name="severity" required defaultValue="">
+        <select name="severity" required defaultValue="" {...fieldError(invalid, 'severity')}>
           <option value="" disabled>{fr.chooseSeverity}</option>
           {Severity.map((level) => <option key={level} value={level}>{severityLabels[level]}</option>)}
         </select>
       </label>
       <fieldset>
         <legend>{fr.machineStopped}</legend>
-        <label><input type="radio" name="machineStopped" value="true" required onChange={() => setStopped(true)} /> {fr.yes}</label>
-        <label><input type="radio" name="machineStopped" value="false" onChange={() => setStopped(false)} /> {fr.no}</label>
+        <label>
+          <input type="radio" name="machineStopped" value="true" required onChange={() => setStopped(true)}
+            {...fieldError(invalid, 'machineStopped')} /> {fr.yes}
+        </label>
+        <label>
+          <input type="radio" name="machineStopped" value="false" onChange={() => setStopped(false)}
+            {...fieldError(invalid, 'machineStopped')} /> {fr.no}
+        </label>
       </fieldset>
-      {stopped && <label>{fr.stoppedAt} <input name="stoppedAt" type="datetime-local" required /></label>}
+      {stopped && (
+        <label>
+          {fr.stoppedAt} <input name="stoppedAt" type="datetime-local" required {...fieldError(invalid, 'stoppedAt')} />
+        </label>
+      )}
       <button type="submit" disabled={busy}>{fr.submitRequest}</button>
     </form>
   );
@@ -131,11 +156,12 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
   const [items, setItems] = useState<InterventionRequest[]>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [invalid, setInvalid] = useState<Field>();
   const [notice, setNotice] = useState('');
   const mounted = useRef(false);
 
-  function fail(failure: unknown) {
-    if (mounted.current && !onSessionFailure(failure)) setError(requestFailureMessage(failure));
+  function fail(failure: unknown, message = requestFailureMessage) {
+    if (mounted.current && !onSessionFailure(failure)) setError(message(failure));
   }
 
   async function load() {
@@ -167,6 +193,7 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
   async function reload() {
     setBusy(true);
     setError('');
+    setInvalid(undefined);
     setNotice('');
     await load();
   }
@@ -178,11 +205,13 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
     setNotice('');
     if ('message' in input) {
       setError(input.message);
+      setInvalid(input.field);
       form.querySelector<HTMLElement>(`[name="${input.field}"]`)?.focus();
       return false;
     }
     setBusy(true);
     setError('');
+    setInvalid(undefined);
     try {
       const created = await submitInterventionRequest(session, keep, input);
       if (!mounted.current) return false;
@@ -190,7 +219,7 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
       setNotice(fr.requestSubmitted);
       return true;
     } catch (failure) {
-      fail(failure);
+      fail(failure, submitFailureMessage);
       return false;
     } finally {
       if (mounted.current) setBusy(false);
@@ -200,14 +229,14 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
   return (
     <section aria-labelledby="requests-title">
       <h2 id="requests-title">{fr.requests}</h2>
-      {error && <p role="alert">{error}</p>}
+      {error && <p id={requestErrorId} role="alert">{error}</p>}
       {busy && <p role="status">{fr.loading}</p>}
       {notice && <p role="status">{notice}</p>}
       <button disabled={busy} onClick={reload}>{fr.refresh}</button>
       {items && machines && (
         <>
           <h3>{fr.newRequest}</h3>
-          <RequestForm machines={machines} busy={busy} onSubmit={submit} />
+          <RequestForm machines={machines} busy={busy} invalid={invalid} onSubmit={submit} />
           <h3>{fr.myRequests}</h3>
           <RequestTable items={items} machines={machines} />
         </>

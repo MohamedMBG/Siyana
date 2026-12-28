@@ -30,3 +30,12 @@ export function siteTimeToUtc(local: string) {
     .filter((instant) => siteOffset(instant) === asUtc - instant);
   return new Date(existing.length > 0 ? Math.min(...existing) : before).toISOString();
 }
+
+const localTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+// The browser gives `YYYY-MM-DDTHH:mm`, but a typed or autofilled value can still name a date that does not
+// exist. Date rolls such a value over (February 31 becomes March 3), so it must read back unchanged.
+export function isSiteTime(local: string) {
+  const parsed = Date.parse(`${local}:00Z`);
+  return localTime.test(local) && !Number.isNaN(parsed) && new Date(parsed).toISOString().startsWith(local);
+}
