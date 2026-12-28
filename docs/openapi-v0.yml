@@ -165,7 +165,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
-          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
+          "$ref": "#/components/responses/TechnicianOnly"
         "404":
           description: >-
             Le code WORK_ORDER_NOT_FOUND couvre un OT inexistant, non assigné au compte ou rattaché à un site
@@ -197,6 +197,20 @@ paths:
                         type: "string"
                         enum:
                           - "OPERATION_ID_REUSED"
+        "415":
+          description: >-
+            INVALID_REQUEST : type de contenu non JSON refusé après le contrôle de session et de rôle.
+          content:
+            "application/problem+json":
+              schema:
+                allOf:
+                  - "$ref": "./openapi/auth.yml#/components/schemas/Problem"
+                  - type: "object"
+                    properties:
+                      code:
+                        type: "string"
+                        enum:
+                          - "INVALID_REQUEST"
   /api/v1/sync/changes:
     get:
       operationId: "listSyncChanges"
@@ -252,7 +266,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
-          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
+          "$ref": "#/components/responses/TechnicianOnly"
   /api/v1/equipment:
     get:
       operationId: "listEquipment"
@@ -271,7 +285,7 @@ paths:
         "401":
           "$ref": "#/components/responses/SessionRejected"
         "403":
-          "$ref": "./openapi/auth.yml#/components/responses/PasswordChangeRequired"
+          "$ref": "#/components/responses/TechnicianOnly"
 components:
   securitySchemes:
     bearerAuth:
@@ -285,7 +299,7 @@ components:
   responses:
     TechnicianOnly:
       description: >-
-        ACCESS_DENIED si le compte authentifié n’a pas le rôle TECHNICIAN, relu à chaque requête (ADR-039).
+        ACCESS_DENIED si le compte authentifié n’a pas le rôle TECHNICIAN, relu à chaque requête avant la lecture des paramètres ou du corps (ADR-039, SOC-02).
         PASSWORD_CHANGE_REQUIRED si son mot de passe est temporaire et n’a pas encore été changé (voir
         ./openapi/auth.yml#/components/responses/PasswordChangeRequired). Aucune donnée de synchronisation n’est renvoyée ni modifiée.
       content:
