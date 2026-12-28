@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  AccountChanged, ApiError, changePassword, closeSession, listEquipment, login, passwordChangeRequired,
-  refresh, unauthorized, type Equipment, type Session,
+  AccountChanged, ApiError, changePassword, closeSession, listMachines, login, passwordChangeRequired,
+  refresh, unauthorized, type MachineSummary, type Session,
 } from '../shared/api';
 import { Requests } from '../features/requests/Requests';
 import { fr } from './fr';
@@ -36,7 +36,7 @@ export function passwordFailureMessage(failure: unknown) {
 
 export function App() {
   const [session, setSession] = useState<Session>();
-  const [items, setItems] = useState<Equipment[]>();
+  const [items, setItems] = useState<MachineSummary[]>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [view, setView] = useState<'equipment' | 'requests'>('equipment');
@@ -49,7 +49,7 @@ export function App() {
   }
 
   async function showEquipment(current: Session) {
-    setItems(await listEquipment(current, setSession));
+    setItems(await listMachines(current, setSession));
   }
 
   function requirePasswordChange() {
@@ -92,7 +92,7 @@ export function App() {
         if (!active) return;
         setSession(current);
         if (current.passwordChangeRequired) return;
-        const items = await listEquipment(current, (renewed) => {
+        const items = await listMachines(current, (renewed) => {
           if (active) setSession(renewed);
         });
         if (active) setItems(items);
@@ -211,8 +211,8 @@ export function App() {
         ) : session ? (
           <>
             <nav aria-label={fr.navigation}>
-              <button aria-pressed={view === 'equipment'} onClick={() => show('equipment')}>{fr.equipment}</button>{' '}
-              <button aria-pressed={view === 'requests'} onClick={() => show('requests')}>{fr.requests}</button>{' '}
+              <button aria-pressed={view === 'equipment'} disabled={busy} onClick={() => show('equipment')}>{fr.equipment}</button>{' '}
+              <button aria-pressed={view === 'requests'} disabled={busy} onClick={() => show('requests')}>{fr.requests}</button>{' '}
               <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
             </nav>
             {view === 'requests' ? (
@@ -223,7 +223,7 @@ export function App() {
                 <button disabled={busy} onClick={refreshList}>{fr.refresh}</button>
                 {items?.length === 0 && <p>{fr.emptyEquipment}</p>}
                 {items && items.length > 0 && (
-                  <ul>{items.map((item) => <li key={item.id}>{item.name}</li>)}</ul>
+                  <ul>{items.map((item) => <li key={item.id}>{item.code} — {item.name}</li>)}</ul>
                 )}
               </section>
             )}

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
-  AccountChanged, ApiError, changePassword, closeSession, listEquipment, listMachines, listMyInterventionRequests,
+  AccountChanged, ApiError, changePassword, closeSession, listMachines, listMyInterventionRequests,
   login, passwordChangeRequired, refresh, submitInterventionRequest, unauthorized,
 } from './api';
 
@@ -9,7 +9,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const equipment = { id: 'e80ab88f-77d7-468d-a7a0-238a162b7084', name: 'Pompe de démonstration' };
+const machine = {
+  id: 'e80ab88f-77d7-468d-a7a0-238a162b7084', siteId: '0d8f1c2b-3a4e-4f5a-9b6c-7d8e9f0a1b2c',
+  lineId: '5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e', code: 'PMP-01', name: 'Pompe de démonstration',
+};
 const accountX = '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b';
 const accountY = '8c7b6a5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d';
 const sessionX = { accessToken: 'access-x-1', accountId: accountX, passwordChangeRequired: false };
@@ -28,7 +31,7 @@ test('SOC01_web uses the server cookie and keeps bearer traffic separate', async
   const fetcher = vi.fn()
     .mockResolvedValueOnce(Response.json(sessionX))
     .mockResolvedValueOnce(Response.json(sessionXRenewed))
-    .mockResolvedValueOnce(Response.json([equipment]))
+    .mockResolvedValueOnce(Response.json([machine]))
     .mockResolvedValueOnce(Response.json(sessionXRenewed))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', fetcher);
@@ -36,7 +39,7 @@ test('SOC01_web uses the server cookie and keeps bearer traffic separate', async
   expect(await login('tester@example.test', 'fictional-value')).toEqual(sessionX);
   const renewed = await refresh();
   expect(renewed).toEqual(sessionXRenewed);
-  expect(await listEquipment(renewed, ignore)).toEqual([equipment]);
+  expect(await listMachines(renewed, ignore)).toEqual([machine]);
   await closeSession(renewed);
   expect(fetcher).toHaveBeenNthCalledWith(1, '/api/v1/auth/login', expect.objectContaining({
     method: 'POST',
@@ -50,7 +53,7 @@ test('SOC01_web uses the server cookie and keeps bearer traffic separate', async
     credentials: 'same-origin',
     headers: { 'X-Siyana-Client': 'web' },
   }));
-  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/equipment', expect.objectContaining({
+  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/machines', expect.objectContaining({
     method: 'GET',
     credentials: 'omit',
     headers: { Authorization: 'Bearer access-x-2' },
@@ -84,11 +87,11 @@ test.each([
   },
 );
 
-test.each([null, { ...equipment, id: 'invalid-uuid' }])(
+test.each([null, { ...machine, id: 'invalid-uuid' }])(
   'SOC01_rejects equipment list containing %j instead of rendering partial results',
   async (invalid) => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json([equipment, invalid])));
-    await expect(listEquipment(sessionX, ignore)).rejects.toThrow();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([machine, invalid])));
+    await expect(listMachines(sessionX, ignore)).rejects.toThrow();
   },
 );
 
@@ -103,13 +106,13 @@ test('SOC01_equipment refused after another tab renewed is loaded once more with
   const fetcher = vi.fn()
     .mockResolvedValueOnce(new Response(null, { status: 401 }))
     .mockResolvedValueOnce(Response.json(sessionXRenewed))
-    .mockResolvedValueOnce(Response.json([equipment]));
+    .mockResolvedValueOnce(Response.json([machine]));
   vi.stubGlobal('fetch', fetcher);
   const keep = vi.fn();
 
-  expect(await listEquipment(sessionX, keep)).toEqual([equipment]);
+  expect(await listMachines(sessionX, keep)).toEqual([machine]);
   expect(keep).toHaveBeenCalledWith(sessionXRenewed);
-  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/equipment', expect.objectContaining({
+  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/machines', expect.objectContaining({
     headers: { Authorization: 'Bearer access-x-2' },
   }));
 });
@@ -121,7 +124,7 @@ test('SOC01_renewed session is kept when the reload of the list fails', async ()
     .mockResolvedValueOnce(new Response(null, { status: 503 })));
   const keep = vi.fn();
 
-  await expect(listEquipment(sessionX, keep)).rejects.toMatchObject({ status: 503 });
+  await expect(listMachines(sessionX, keep)).rejects.toMatchObject({ status: 503 });
   expect(keep).toHaveBeenCalledWith(sessionXRenewed);
 });
 
@@ -132,7 +135,7 @@ test('SOC01_equipment is not loaded with a renewal for another account', async (
   vi.stubGlobal('fetch', fetcher);
   const keep = vi.fn();
 
-  await expect(listEquipment(sessionX, keep)).rejects.toBeInstanceOf(AccountChanged);
+  await expect(listMachines(sessionX, keep)).rejects.toBeInstanceOf(AccountChanged);
   expect(keep).not.toHaveBeenCalled();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
@@ -140,18 +143,18 @@ test('SOC01_equipment is not loaded with a renewal for another account', async (
 test('SOC01_renewal of another tab waits until this tab has reloaded its list', async () => {
   let otherTab: Promise<unknown> = Promise.resolve();
   const fetcher = vi.fn(async (path: string) => {
-    if (path === '/api/v1/equipment') {
-      return fetcher.mock.calls.length === 1 ? new Response(null, { status: 401 }) : Response.json([equipment]);
+    if (path === '/api/v1/machines') {
+      return fetcher.mock.calls.length === 1 ? new Response(null, { status: 401 }) : Response.json([machine]);
     }
     if (fetcher.mock.calls.length === 2) otherTab = refresh();
     return Response.json(sessionXRenewed);
   });
   vi.stubGlobal('fetch', fetcher);
 
-  expect(await listEquipment(sessionX, ignore)).toEqual([equipment]);
+  expect(await listMachines(sessionX, ignore)).toEqual([machine]);
   await otherTab;
   expect(paths(fetcher)).toEqual([
-    '/api/v1/equipment', '/api/v1/auth/refresh', '/api/v1/equipment', '/api/v1/auth/refresh',
+    '/api/v1/machines', '/api/v1/auth/refresh', '/api/v1/machines', '/api/v1/auth/refresh',
   ]);
 });
 
@@ -241,8 +244,8 @@ test('SOC07_protected call refused for a temporary password is reported without 
   const fetcher = vi.fn(async () => problem(403, 'PASSWORD_CHANGE_REQUIRED'));
   vi.stubGlobal('fetch', fetcher);
 
-  await expect(listEquipment(sessionX, ignore)).rejects.toSatisfy(passwordChangeRequired);
-  expect(paths(fetcher)).toEqual(['/api/v1/equipment']);
+  await expect(listMachines(sessionX, ignore)).rejects.toSatisfy(passwordChangeRequired);
+  expect(paths(fetcher)).toEqual(['/api/v1/machines']);
 });
 
 test('SOC07_other refusals are not taken for a required password change', () => {
@@ -255,13 +258,13 @@ test('SOC07_password change keeps the session: no new sign-in before the equipme
   const fetcher = vi.fn()
     .mockResolvedValueOnce(Response.json(temporaryX))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(Response.json([equipment]));
+    .mockResolvedValueOnce(Response.json([machine]));
   vi.stubGlobal('fetch', fetcher);
 
   const current = await login('member@example.invalid', change.currentPassword);
   await changePassword(current, ignore, change);
-  expect(await listEquipment(current, ignore)).toEqual([equipment]);
-  expect(paths(fetcher)).toEqual(['/api/v1/auth/login', '/api/v1/auth/password', '/api/v1/equipment']);
+  expect(await listMachines(current, ignore)).toEqual([machine]);
+  expect(paths(fetcher)).toEqual(['/api/v1/auth/login', '/api/v1/auth/password', '/api/v1/machines']);
   expect(fetcher).toHaveBeenNthCalledWith(2, '/api/v1/auth/password', expect.objectContaining({
     method: 'POST',
     redirect: 'error',
@@ -269,7 +272,7 @@ test('SOC07_password change keeps the session: no new sign-in before the equipme
     headers: { Authorization: 'Bearer access-x-1', 'Content-Type': 'application/json' },
     body: JSON.stringify(change),
   }));
-  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/equipment', expect.objectContaining({
+  expect(fetcher).toHaveBeenNthCalledWith(3, '/api/v1/machines', expect.objectContaining({
     headers: { Authorization: 'Bearer access-x-1' },
   }));
 });
@@ -317,10 +320,6 @@ test('SOC07_throttled password change is reported as such', async () => {
   await expect(changePassword(temporaryX, ignore, change)).rejects.toMatchObject({ status: 429 });
 });
 
-const machine = {
-  id: 'e80ab88f-77d7-468d-a7a0-238a162b7084', siteId: '0d8f1c2b-3a4e-4f5a-9b6c-7d8e9f0a1b2c',
-  lineId: '5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e', code: 'PMP-01', name: 'Pompe de démonstration',
-};
 const input = {
   equipmentId: machine.id, symptom: 'Fuite au joint', severity: 'HIGH', machineStopped: true,
   stoppedAt: '2026-12-25T09:00:00.000Z',

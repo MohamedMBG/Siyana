@@ -1,10 +1,10 @@
 import {
-  operations, Severity, Status, webClientHeader, type Credentials, type Equipment, type InterventionRequest,
+  operations, Severity, Status, webClientHeader, type Credentials, type InterventionRequest,
   type InterventionRequestInput, type MachineSummary, type PasswordChange, type Tokens,
 } from './openapi';
 
 export { Severity, Status } from './openapi';
-export type { Equipment, InterventionRequest, InterventionRequestInput, MachineSummary } from './openapi';
+export type { InterventionRequest, InterventionRequestInput, MachineSummary } from './openapi';
 
 type Operation = (typeof operations)[keyof typeof operations];
 
@@ -110,8 +110,6 @@ function matches<T>(fields: Record<keyof T, Check>) {
     Object.entries<Check>(fields).every(([field, check]) => check((item as Record<string, unknown>)[field]));
 }
 
-const isEquipment = matches<Equipment>({ id: isId, name: isText });
-
 const isMachine = matches<MachineSummary>({ id: isId, siteId: isId, lineId: isId, code: isText, name: isText });
 
 const isInterventionRequest = matches<InterventionRequest>({
@@ -149,10 +147,6 @@ async function readList<T>(operation: Operation, accessToken: string, valid: (it
     throw new Error(`Invalid response to ${operation.path}`);
   }
   return items;
-}
-
-function loadEquipment(accessToken: string): Promise<Equipment[]> {
-  return readList(operations.listEquipment, accessToken, isEquipment);
 }
 
 export function unauthorized(error: unknown) {
@@ -199,10 +193,6 @@ async function authorized<T>(
     keep(next);
     return call(next.accessToken);
   });
-}
-
-export function listEquipment(current: Session, keep: (renewed: Session) => void) {
-  return authorized(current, keep, loadEquipment);
 }
 
 // A refused access token changes nothing on the server, so the change is sent once more after renewal.

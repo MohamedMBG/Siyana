@@ -4,7 +4,6 @@ export const operations = {
   refreshSession: { method: 'POST', path: '/api/v1/auth/refresh', status: 200 },
   logout: { method: 'POST', path: '/api/v1/auth/logout', status: 204 },
   changePassword: { method: 'POST', path: '/api/v1/auth/password', status: 204 },
-  listEquipment: { method: 'GET', path: '/api/v1/equipment', status: 200 },
   listMachines: { method: 'GET', path: '/api/v1/machines', status: 200 },
   submitInterventionRequest: { method: 'POST', path: '/api/v1/intervention-requests', status: 201 },
   listMyInterventionRequests: { method: 'GET', path: '/api/v1/intervention-requests/mine', status: 200 },
@@ -27,11 +26,6 @@ export type Tokens = {
 export type PasswordChange = {
   currentPassword: string;
   newPassword: string;
-};
-
-export type Equipment = {
-  id: string;
-  name: string;
 };
 
 export type MachineSummary = {

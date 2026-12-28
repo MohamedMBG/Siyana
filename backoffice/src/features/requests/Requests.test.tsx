@@ -154,6 +154,7 @@ test.each([
   [new TypeError('Failed to fetch')],
   [new DOMException('The operation was aborted', 'AbortError')],
   [new Error('Invalid intervention request response')],
+  [new ApiError(200)],
 ])('INT01_submission failing without an answer (%s) warns that the request may be recorded', (failure) => {
   for (const onLine of [true, false]) {
     vi.stubGlobal('navigator', { onLine });

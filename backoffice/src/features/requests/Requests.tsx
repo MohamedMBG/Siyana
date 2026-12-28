@@ -52,7 +52,7 @@ export function requestFailureMessage(failure: unknown) {
 // The API has no idempotency key: a submission that got no answer, or whose answer was lost behind a gateway,
 // may still have been recorded, so the requester is sent to the list before sending it again.
 export function submitFailureMessage(failure: unknown) {
-  return failure instanceof ApiError && failure.status < 500 ? requestFailureMessage(failure) : fr.submitUncertain;
+  return failure instanceof ApiError && failure.status >= 400 && failure.status < 500 ? requestFailureMessage(failure) : fr.submitUncertain;
 }
 
 const machineLabel = (machine: MachineSummary) => `${machine.code} — ${machine.name}`;
@@ -161,14 +161,19 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
   const mounted = useRef(false);
 
   function fail(failure: unknown, message = requestFailureMessage) {
-    if (mounted.current && !onSessionFailure(failure)) setError(message(failure));
+    if (!mounted.current || onSessionFailure(failure)) return;
+    if (failure instanceof ApiError && failure.code === 'ACCESS_DENIED') {
+      setItems(undefined);
+      setMachines(undefined);
+    }
+    setError(message(failure));
   }
 
   async function load() {
     let current = session;
     const renew = (renewed: Session) => {
       current = renewed;
-      keep(renewed);
+      if (mounted.current) keep(renewed);
     };
     try {
       const mine = await listMyInterventionRequests(current, renew);
@@ -213,7 +218,9 @@ export function Requests({ session, keep, onSessionFailure }: Props) {
     setError('');
     setInvalid(undefined);
     try {
-      const created = await submitInterventionRequest(session, keep, input);
+      const created = await submitInterventionRequest(session, (renewed) => {
+        if (mounted.current) keep(renewed);
+      }, input);
       if (!mounted.current) return false;
       setItems((list) => [created, ...(list ?? [])]);
       setNotice(fr.requestSubmitted);

@@ -18,7 +18,6 @@ class WebOpenApi {
                     "refreshSession",
                     "logout",
                     "changePassword",
-                    "listEquipment",
                     "listMachines",
                     "submitInterventionRequest",
                     "listMyInterventionRequests");
@@ -110,8 +109,6 @@ class WebOpenApi {
         appendType(generated, enums, auth, "Tokens", loginTokens);
         var changePassword = operations.get("changePassword");
         appendType(generated, enums, auth, "PasswordChange", requestSchema(changePassword));
-        var equipment = operations.get("listEquipment");
-        appendType(generated, enums, api, "Equipment", arrayItems(equipment));
 
         var machines = operations.get("listMachines");
         var summary =
