@@ -90,7 +90,12 @@ class WorkReportIntegrationTest {
     private static List<Map<String, Object>> reportChanges(Site site) throws Exception {
         List<Map<String, Object>> changes =
                 JsonPath.read(
-                        site.call("GET", "sync/changes", site.technicianToken(), null).body(),
+                        site.call(
+                                        "GET",
+                                        "sync/changes?includeWorkReports=true",
+                                        site.technicianToken(),
+                                        null)
+                                .body(),
                         "$.changes[?(@.type == 'WORK_REPORT')]");
         return changes;
     }
@@ -111,7 +116,12 @@ class WorkReportIntegrationTest {
             assertThat(JsonPath.<Integer>read(created.body(), "$.version")).isEqualTo(1);
             int firstRevision = JsonPath.read(created.body(), "$.revision");
 
-            var page = site.call("GET", "sync/changes?limit=1", site.technicianToken(), null);
+            var page =
+                    site.call(
+                            "GET",
+                            "sync/changes?limit=1&includeWorkReports=true",
+                            site.technicianToken(),
+                            null);
             assertThat(JsonPath.<Boolean>read(page.body(), "$.hasMore")).isTrue();
             int cursor = JsonPath.read(page.body(), "$.nextCursor");
             assertThat(cursor).isLessThan(firstRevision);
@@ -137,7 +147,11 @@ class WorkReportIntegrationTest {
             assertThat(JsonPath.<Integer>read(updated.body(), "$.version")).isEqualTo(2);
             int revision = JsonPath.read(updated.body(), "$.revision");
             var next =
-                    site.call("GET", "sync/changes?cursor=" + cursor, site.technicianToken(), null);
+                    site.call(
+                            "GET",
+                            "sync/changes?includeWorkReports=true&cursor=" + cursor,
+                            site.technicianToken(),
+                            null);
             List<Map<String, Object>> changes = JsonPath.read(next.body(), "$.changes");
             assertThat(changes).hasSize(2);
             assertThat(changes.getFirst())
@@ -316,6 +330,51 @@ class WorkReportIntegrationTest {
                     "WORK_ORDER_NOT_FOUND");
             assertThat(site.jdbc().queryForMap(REPORT, UUID.fromString(id)))
                     .containsEntry("version", 1L);
+        });
+    }
+
+    @Test
+    void INT06_SYN03_legacyJournalSkipsReportsAndKeepsTheNoteContract() throws Exception {
+        withSite(site -> {
+            String id = started(site);
+            String token = site.technicianToken();
+            var bootstrap = site.call("GET", "sync/bootstrap", token, null);
+            assertThat(bootstrap.statusCode()).isEqualTo(200);
+            int cursor = JsonPath.read(bootstrap.body(), "$.nextCursor");
+
+            var report = report(site, id, 0, "\"diagnosis\":\"Fuite\"");
+            assertThat(report.statusCode()).isEqualTo(200);
+            int reportRevision = JsonPath.read(report.body(), "$.revision");
+            String journal = "sync/changes?cursor=" + cursor;
+            var legacy = site.call("GET", journal, token, null);
+            assertThat(legacy.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Object>>read(legacy.body(), "$.changes")).isEmpty();
+            assertThat(JsonPath.<Boolean>read(legacy.body(), "$.hasMore")).isFalse();
+            assertThat(JsonPath.<Integer>read(legacy.body(), "$.nextCursor"))
+                    .isEqualTo(reportRevision);
+
+            var note = site.note(token, id);
+            assertThat(note.statusCode()).isEqualTo(200);
+            int noteRevision = JsonPath.read(note.body(), "$.revision");
+            var mixed = site.call("GET", journal, token, null);
+            List<Map<String, Object>> notes = JsonPath.read(mixed.body(), "$.changes");
+            assertThat(notes).hasSize(1);
+            assertThat(notes.getFirst())
+                    .containsEntry("revision", noteRevision)
+                    .containsEntry("narrative", "Visite fictive")
+                    .doesNotContainKeys("type", "reportVersion");
+            assertThat(site.call("GET", journal + "&includeWorkReports=false", token, null).body())
+                    .isEqualTo(mixed.body());
+
+            var optedIn = site.call("GET", journal + "&includeWorkReports=true", token, null);
+            assertThat(JsonPath.<List<Integer>>read(optedIn.body(), "$.changes[*].revision"))
+                    .containsExactly(reportRevision, noteRevision);
+            assertThat(JsonPath.<List<String>>read(optedIn.body(), "$.changes[*].type"))
+                    .containsExactly("WORK_REPORT");
+            assertProblem(
+                    site.call("GET", journal + "&includeWorkReports=invalid", token, null),
+                    400,
+                    "INVALID_REQUEST");
         });
     }
 

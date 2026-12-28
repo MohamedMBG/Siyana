@@ -102,17 +102,13 @@ paths:
         - bearerAuth: []
       summary: "Charger les ordres de travail autorisés"
       parameters:
-        - name: "includeWorkReports"
-          in: "query"
-          description: "Inclure le dernier état des rapports autorisés dans les changements. Par défaut, seuls les changements de note sont inclus."
-          schema:
-            type: "boolean"
-            default: false
+        - "$ref": "#/components/parameters/IncludeWorkReports"
       responses:
         "200":
           description: >-
             Compte, OT planifiés, en cours ou en attente de pièce assignés au compte sur ses sites affectés,
             machines de ces OT, changements et curseur relevés dans le même snapshot que le rôle TECHNICIAN.
+            Avec includeWorkReports=true, les changements incluent le dernier état des rapports autorisés.
             Une planification ou une
             réaffectation (INT-04, ADR-038) s’y reflète dès le chargement suivant (ADR-039).
           content:
@@ -253,6 +249,7 @@ paths:
         - bearerAuth: []
       summary: "Lire la page suivante du journal"
       parameters:
+        - "$ref": "#/components/parameters/IncludeWorkReports"
         -
           name: "cursor"
           in: "query"
@@ -276,14 +273,17 @@ paths:
           description: "Taille maximale de page demandée."
       responses:
         "200":
-          description: "Page de changements autorisés lue dans le même snapshot que la révision haute du journal."
+          description: >-
+            Page de changements autorisés lue dans le même snapshot que la révision haute du journal.
+            Avec includeWorkReports=true, le journal inclut chaque modification de rapport autorisée.
           content:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ChangePage"
         "400":
           description: >-
-            Le code INVALID_REQUEST indique un paramètre illisible. Le code INVALID_CURSOR_OR_LIMIT indique
+            Le code INVALID_REQUEST indique un paramètre illisible, dont includeWorkReports si sa valeur n’est pas un booléen.
+            Le code INVALID_CURSOR_OR_LIMIT indique
             un limit hors bornes ou un curseur hors de l’intervalle de zéro à la révision haute du journal, par
             exemple après une restauration. Le mobile conserve son curseur et n’applique aucune page.
           content:
@@ -322,6 +322,14 @@ paths:
         "403":
           "$ref": "#/components/responses/TechnicianOnly"
 components:
+  parameters:
+    IncludeWorkReports:
+      name: "includeWorkReports"
+      in: "query"
+      description: "Inclure les changements de rapport autorisés. Par défaut, seuls les changements de note sont inclus."
+      schema:
+        type: "boolean"
+        default: false
   securitySchemes:
     bearerAuth:
       type: "http"
@@ -618,6 +626,11 @@ components:
         - "version"
         - "observedAt"
         - "receivedAt"
+      oneOf:
+        - required: ["narrative"]
+          not:
+            required: ["type"]
+        - required: ["type", "reportVersion"]
       properties:
         type:
           type: "string"

@@ -51,13 +51,7 @@ public class SyncController {
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestParam(defaultValue = "false") String includeWorkReports) {
         UUID account = technician(auth);
-        boolean reports =
-                switch (includeWorkReports) {
-                    case "true" -> true;
-                    case "false" -> false;
-                    default -> throw unreadableRequest();
-                };
-        return sync.bootstrap(account, reports);
+        return sync.bootstrap(account, reportsRequested(includeWorkReports));
     }
 
     @PutMapping("/api/v1/sync/devices/{deviceId}")
@@ -108,9 +102,14 @@ public class SyncController {
     public SyncService.Page changes(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestParam(required = false) String cursor,
-            @RequestParam(required = false) String limit) {
+            @RequestParam(required = false) String limit,
+            @RequestParam(defaultValue = "false") String includeWorkReports) {
         UUID account = technician(auth);
-        return sync.changes(account, number(cursor, 0), number(limit, 50));
+        return sync.changes(
+                account,
+                number(cursor, 0),
+                number(limit, 50),
+                reportsRequested(includeWorkReports));
     }
 
     @GetMapping("/api/v1/equipment")
@@ -170,6 +169,14 @@ public class SyncController {
         if (value.isNull() || value.isMissingNode()) return null;
         if (!value.isIntegralNumber() || !value.canConvertToLong()) throw unreadableRequest();
         return value.longValue();
+    }
+
+    private static boolean reportsRequested(String value) {
+        return switch (value) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw unreadableRequest();
+        };
     }
 
     private static long number(String value, long defaultValue) {
