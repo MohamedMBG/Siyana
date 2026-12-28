@@ -25,11 +25,17 @@ import tools.jackson.databind.JsonNode;
 public class SyncController {
     private final SessionService sessions;
     private final SyncService sync;
+    private final WorkReports reports;
     private final MessageSource messages;
 
-    public SyncController(SessionService sessions, SyncService sync, MessageSource messages) {
+    public SyncController(
+            SessionService sessions,
+            SyncService sync,
+            WorkReports reports,
+            MessageSource messages) {
         this.sessions = sessions;
         this.sync = sync;
+        this.reports = reports;
         this.messages = messages;
     }
 
@@ -55,6 +61,23 @@ public class SyncController {
         if (!body.isObject()) {
             throw unreadableRequest();
         }
+        // A command without a type is a note (ADR-027); the report is the other one (ADR-042).
+        String type = text(body.path("type"));
+        if (type != null) {
+            if (!type.equals("WORK_REPORT")) {
+                throw unreadableRequest();
+            }
+            return reports.save(
+                    account,
+                    new WorkReports.Command(
+                            uuid(body.path("deviceId")),
+                            uuid(body.path("operationId")),
+                            uuid(body.path("workOrderId")),
+                            version(body.path("baseVersion")),
+                            text(body.path("observedAt")),
+                            text(body.path("diagnosis")),
+                            text(body.path("actions"))));
+        }
         return sync.submit(
                 account,
                 new SyncService.Operation(
@@ -78,6 +101,13 @@ public class SyncController {
     public List<SyncService.Equipment> equipment(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
         return sync.equipment(account(auth));
+    }
+
+    @ExceptionHandler(WorkReports.Conflict.class)
+    public ProblemDetail conflict(WorkReports.Conflict conflict) {
+        var problem = ProblemResponses.problem(messages, HttpStatus.CONFLICT, conflict.code);
+        problem.setProperty(conflict.name, conflict.value);
+        return problem;
     }
 
     @ExceptionHandler(ResponseStatusException.class)

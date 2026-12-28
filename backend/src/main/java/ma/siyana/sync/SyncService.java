@@ -1,5 +1,6 @@
 package ma.siyana.sync;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -30,11 +31,13 @@ public class SyncService {
     private final Clock clock;
 
     private final Accounts accounts;
+    private final WorkReports reports;
 
-    public SyncService(JdbcClient jdbc, Clock clock, Accounts accounts) {
+    public SyncService(JdbcClient jdbc, Clock clock, Accounts accounts, WorkReports reports) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.accounts = accounts;
+        this.reports = reports;
     }
 
     public record Operation(
@@ -47,14 +50,21 @@ public class SyncService {
 
     public record Ack(UUID operationId, long revision, long version) {}
 
+    /**
+     * A journal entry: a note, or the current state of a report ({@code type} WORK_REPORT,
+     * ADR-042). The fields that do not apply to the entry are left out of the JSON.
+     */
     public record Change(
             long revision,
             UUID operationId,
             UUID workOrderId,
             long version,
-            String narrative,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String narrative,
             OffsetDateTime observedAt,
-            OffsetDateTime receivedAt) {}
+            OffsetDateTime receivedAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String type,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String diagnosis,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String actions) {}
 
     public record Page(
             int protocolVersion, List<Change> changes, long nextCursor, boolean hasMore) {
@@ -79,7 +89,7 @@ public class SyncService {
             long revision,
             long acknowledgedVersion) {}
 
-    private static boolean validNarrative(String narrative) {
+    static boolean validNarrative(String narrative) {
         return narrative != null
                 && !narrative.isBlank()
                 && narrative.codePointCount(0, narrative.length()) <= 4000
@@ -179,6 +189,9 @@ public class SyncService {
             return new Ack(
                     operation.operationId(), applied.revision(), applied.acknowledgedVersion());
         }
+        if (reports.usedByReport(account, operation.operationId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "OPERATION_ID_REUSED");
+        }
         if (observedAt == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
@@ -215,7 +228,7 @@ public class SyncService {
         return new Ack(operation.operationId(), revision, version);
     }
 
-    private static OffsetDateTime parseObservedAt(String value) {
+    static OffsetDateTime parseObservedAt(String value) {
         // A missing date is allowed only when replaying a receipt from the old pilot.
         if (value == null) return null;
         try {
@@ -247,8 +260,10 @@ public class SyncService {
     private List<Change> journal(UUID account, long cursor, long watermark, int limit) {
         return jdbc.sql(
                         """
-                        select r.revision, r.operation_id, r.work_order_id, r.acknowledged_version,
-                               r.narrative, r.observed_at, r.received_at
+                        select r.revision, r.operation_id, r.work_order_id,
+                               r.acknowledged_version as version, r.narrative, r.observed_at,
+                               r.received_at, cast(null as text) as type,
+                               cast(null as text) as diagnosis, cast(null as text) as actions
                         from siyana.sync_report r
                         join siyana.sync_work_order w on w.id = r.work_order_id
                         """
@@ -256,7 +271,18 @@ public class SyncService {
                                 + """
                                 where r.account_id = :account and w.account_id = :account
                                   and r.revision > :cursor and r.revision <= :watermark
-                                order by r.revision limit :limit
+                                union all
+                                select k.revision, k.operation_id, k.work_order_id, k.version,
+                                       cast(null as text), k.observed_at, k.received_at,
+                                       'WORK_REPORT', k.diagnosis, k.actions
+                                from siyana.work_reports k
+                                join siyana.sync_work_order w on w.id = k.work_order_id
+                                """
+                                + SITE_SCOPE
+                                + """
+                                where k.technician_id = :account and w.account_id = :account
+                                  and k.revision > :cursor and k.revision <= :watermark
+                                order by revision limit :limit
                                 """)
                 .param("account", account)
                 .param("cursor", cursor)
@@ -267,10 +293,13 @@ public class SyncService {
                                 row.getLong("revision"),
                                 row.getObject("operation_id", UUID.class),
                                 row.getObject("work_order_id", UUID.class),
-                                row.getLong("acknowledged_version"),
+                                row.getLong("version"),
                                 row.getString("narrative"),
                                 row.getObject("observed_at", OffsetDateTime.class),
-                                row.getObject("received_at", OffsetDateTime.class)))
+                                row.getObject("received_at", OffsetDateTime.class),
+                                row.getString("type"),
+                                row.getString("diagnosis"),
+                                row.getString("actions")))
                 .list();
     }
 

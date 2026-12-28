@@ -264,6 +264,63 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: './auth.yml#/components/responses/Error'
+  /api/v1/work-orders/{workOrderId}/reports:
+    get:
+      operationId: listWorkReports
+      summary: Lire les rapports d’un OT
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER ; le rôle ADMIN seul ne suffit pas. Renvoie le
+        rapport de chaque technicien qui en a écrit un sur l’OT (INT-06, ADR-042), y compris
+        après une annulation ou une interruption, triés par date de dernière réception puis par
+        technicien. Le technicien écrit son rapport par la commande de synchronisation
+        `WORK_REPORT` (openapi-v0.yml). L’accès et les rapports sont lus dans le même snapshot.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkOrderId'
+      responses:
+        '200':
+          description: Rapports de l’OT, liste vide si aucun n’a été écrit.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkReport'
+        '400':
+          description: Identifiant d’OT invalide, signalé après le contrôle du rôle.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >-
+            OT inconnu ou rattaché à un site non affecté au compte. La réponse est identique dans
+            les deux cas, hormis le chemin de la requête repris dans `instance`.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [WORK_ORDER_NOT_FOUND]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
 components:
   parameters:
     WorkOrderId:
@@ -476,3 +533,43 @@ components:
           type: string
           format: date-time
           description: Date UTC d’enregistrement par le serveur.
+    WorkReport:
+      type: object
+      description: >-
+        État courant du rapport d’un technicien sur l’OT. Au moins l’un des deux textes est
+        renseigné.
+      required:
+        - technicianId
+        - diagnosis
+        - actions
+        - version
+        - observedAt
+        - receivedAt
+      properties:
+        technicianId:
+          type: string
+          format: uuid
+          description: Technicien auteur du rapport, tiré de sa session.
+        diagnosis:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: Diagnostic tel que saisi, retours à la ligne compris ; `null` s’il est vide.
+        actions:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: Actions réalisées telles que saisies ; `null` si elles sont vides.
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Vaut 1 à la création et augmente de 1 à chaque modification acceptée.
+        observedAt:
+          type: string
+          format: date-time
+          description: Date relevée sur le téléphone lors de l’enregistrement local de la dernière modification, en UTC.
+        receivedAt:
+          type: string
+          format: date-time
+          description: Date UTC d’enregistrement de la dernière modification par le serveur.

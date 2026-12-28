@@ -1,6 +1,7 @@
 package ma.siyana.workorders;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import ma.siyana.JsonRequests;
@@ -8,6 +9,7 @@ import ma.siyana.ProblemResponses;
 import ma.siyana.identity.Accounts;
 import ma.siyana.identity.Role;
 import ma.siyana.identity.SessionService;
+import ma.siyana.sync.WorkReports;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -81,6 +83,14 @@ public class WorkOrderController {
             @PathVariable String workOrderId) {
         UUID reader = manager(auth);
         return workOrders.find(reader, JsonRequests.uuid(workOrderId));
+    }
+
+    @GetMapping("/{workOrderId}/reports")
+    public List<WorkReports.Report> reports(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable String workOrderId) {
+        UUID reader = manager(auth);
+        return workOrders.reports(reader, JsonRequests.uuid(workOrderId));
     }
 
     @PutMapping("/{workOrderId}/assignment")

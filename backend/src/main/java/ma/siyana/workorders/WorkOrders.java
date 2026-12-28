@@ -13,8 +13,10 @@ import ma.siyana.identity.Accounts;
 import ma.siyana.identity.AuditTrail;
 import ma.siyana.identity.Role;
 import ma.siyana.sync.WorkOrderProjection;
+import ma.siyana.sync.WorkReports;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -24,18 +26,21 @@ class WorkOrders {
     private final AuditTrail audit;
     private final WorkOrderProjection projection;
     private final Accounts accounts;
+    private final WorkReports workReports;
 
     WorkOrders(
             JdbcClient jdbc,
             Clock clock,
             AuditTrail audit,
             WorkOrderProjection projection,
-            Accounts accounts) {
+            Accounts accounts,
+            WorkReports workReports) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.audit = audit;
         this.projection = projection;
         this.accounts = accounts;
+        this.workReports = workReports;
     }
 
     static final class NotFound extends RuntimeException {
@@ -243,6 +248,13 @@ class WorkOrders {
                 .query(WorkOrders::row)
                 .optional()
                 .orElseThrow(NotFound::new);
+    }
+
+    /** The reports of an OT in the reader's sites, read in the snapshot of the access check. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    List<WorkReports.Report> reports(UUID reader, UUID id) {
+        find(reader, id);
+        return workReports.list(id);
     }
 
     /**

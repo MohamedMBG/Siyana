@@ -21,7 +21,9 @@ class ModuleArchitectureTest {
                     "ma.siyana.identity.Role",
                     "ma.siyana.identity.SessionService",
                     "ma.siyana.identity.SessionService$Rejected",
-                    "ma.siyana.sync.WorkOrderProjection");
+                    "ma.siyana.sync.WorkOrderProjection",
+                    "ma.siyana.sync.WorkReports",
+                    "ma.siyana.sync.WorkReports$Report");
 
     @Test
     void NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes() {

@@ -30,6 +30,18 @@ Le contrat OpenAPI fixe le champ `code` du problème JSON pour chaque statut. Le
 
 Sur `400` (`INVALID_REQUEST` ou `INVALID_OPERATION`), `404 WORK_ORDER_NOT_FOUND` ou `409 OPERATION_ID_REUSED`, le mobile conserve le brouillon et exclut la commande des reprises, même si l’utilisateur appuie sur « Synchroniser ». Un `404` indique que l’OT est absent ou hors périmètre. Chaque note reçoit son propre résultat : les autres notes du même OT sont envoyées et reçoivent le même refus tant que l’accès n’est pas rétabli, et les notes des autres OT autorisés continuent. Lorsque des commandes dépendantes seront introduites, elles resteront suspendues jusqu’à la résolution du rejet.
 
+## Diagnostic et actions du rapport (INT-06)
+
+Le rapport structuré passe par la même route, avec `type: "WORK_REPORT"`. Une commande sans `type` reste une note, avec les règles ci-dessus. La commande de rapport contient `deviceId`, `operationId`, `workOrderId`, `baseVersion`, `observedAt`, `diagnosis` et `actions`. Elle porte l’état complet des deux textes : un champ absent ou `null` est vide, et au moins l’un des deux est renseigné. `baseVersion` désigne la version du rapport sur laquelle la modification a été décidée, 0 pour un rapport encore absent. La date `observedAt` est obligatoire. [ADR-042](decisions.md#adr-042--rapport-dintervention--diagnostic-actions-et-temps-55)
+
+1. Sous le verrou du journal, le serveur vérifie que l’OT est affecté au compte, que celui-ci détient le rôle `TECHNICIAN` et le site de l’OT. Sinon, il répond `404 WORK_ORDER_NOT_FOUND`, même pour une reprise.
+2. Il recherche ensuite le reçu par compte et `operationId`. Une reprise avec le même appareil et le même contenu (`workOrderId`, `baseVersion`, même instant `observedAt`, `diagnosis` et `actions`) reçoit l’accusé initial, même si l’OT a été interrompu ou le rapport modifié depuis. Un autre contenu, un autre appareil, ou un identifiant déjà utilisé par une note, reçoit `409 OPERATION_ID_REUSED`. Une note ne peut pas non plus reprendre l’identifiant d’un rapport.
+3. Le rapport ne s’écrit que sur un OT `IN_PROGRESS` ou `WAITING_PART`. Dans un autre état, le serveur répond `409 REPORT_NOT_ALLOWED` avec `currentStatus`.
+4. Une `baseVersion` différente de la version actuelle du rapport reçoit `409 VERSION_CONFLICT` avec `currentVersion`. Rien n’est modifié : le mobile garde sa copie locale, affichée à comparer ou résoudre (CDC §9.7). Il n’y a pas de dernière écriture gagnante.
+5. Sinon, la révision, le rapport et le reçu sont enregistrés dans la même transaction. L’accusé renvoie la révision et la nouvelle version du rapport, que le mobile utilise comme `baseVersion` de la modification suivante.
+
+Le journal et le chargement initial servent l’état courant du rapport : une entrée `type: "WORK_REPORT"` par rapport, à la révision de sa dernière modification, avec `operationId`, `workOrderId`, `version`, `diagnosis`, `actions`, `observedAt` et `receivedAt` de cette modification. Une modification ultérieure remplace l’entrée précédente, qui n’est plus servie. Les entrées de note restent sans `type`. Comme pour les notes, seul le technicien auteur reçoit son rapport, pour un OT qui lui est affecté sur un site affecté. Le responsable le lit par `GET /api/v1/work-orders/{workOrderId}/reports` ([contrat](openapi/work-orders.yml)).
+
 ## Lecture paginée du journal (SYN-03)
 
 Chaque transaction qui publie un changement verrouille la ligne `sync_clock`, alloue la révision sous ce verrou et le garde jusqu’au commit. Les révisions suivent ainsi l’ordre des commits des transactions qui publient.

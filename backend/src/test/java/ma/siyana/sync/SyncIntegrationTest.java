@@ -412,7 +412,16 @@ class SyncIntegrationTest {
         assertThat(sync.changes(owner, 0, 50).changes())
                 .containsExactly(
                         new SyncService.Change(
-                                1, operation, order, 4, "Historical note", null, null));
+                                1,
+                                operation,
+                                order,
+                                4,
+                                "Historical note",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null));
     }
 
     private static ConfigurableApplicationContext startBackend(String url) {

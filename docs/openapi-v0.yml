@@ -36,6 +36,8 @@ paths:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}"
   /api/v1/work-orders/{workOrderId}/assignment:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1assignment"
+  /api/v1/work-orders/{workOrderId}/reports:
+    "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1reports"
   /api/v1/work-orders/{workOrderId}/{command}:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1{command}"
   /api/v1/intervention-requests:
@@ -128,18 +130,23 @@ paths:
       operationId: "submitSyncOperation"
       security:
         - bearerAuth: []
-      summary: "Ajouter une note à un OT de façon idempotente"
+      summary: "Ajouter une note ou écrire le rapport d’un OT de façon idempotente"
+      description: >-
+        Une commande sans `type` est une note, additive. La commande `type: WORK_REPORT` écrit le diagnostic et
+        les actions du technicien sur la version actuelle de son rapport (INT-06, ADR-042).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/SubmitReport"
+              oneOf:
+                - "$ref": "#/components/schemas/SubmitReport"
+                - "$ref": "#/components/schemas/SubmitWorkReport"
       responses:
         "200":
           description: >-
             Une nouvelle note autorisée et valide est ajoutée même si la version de base est ancienne.
-            La version de l’OT reste inchangée.
+            La version de l’OT reste inchangée. Un rapport écrit renvoie sa nouvelle version, 1 à la création.
             Toute reprise autorisée pour le même compte, le même operationId, le même appareil et le même contenu
             reçoit l’accusé initial, y compris si elle arrive avant le premier commit. Elle ne crée ni note ni entrée de journal.
           content:
@@ -185,7 +192,10 @@ paths:
                           - "WORK_ORDER_NOT_FOUND"
         "409":
           description: >-
-            OPERATION_ID_REUSED indique que le contenu ou l’appareil diffère pour un identifiant déjà utilisé par le compte.
+            OPERATION_ID_REUSED indique que le contenu, l’appareil ou le type de commande diffère pour un identifiant
+            déjà utilisé par le compte. Pour un rapport, VERSION_CONFLICT renvoie `currentVersion` : `baseVersion` n’est
+            pas la version actuelle du rapport, rien n’est modifié et le mobile garde sa copie locale à comparer.
+            REPORT_NOT_ALLOWED renvoie `currentStatus` : l’OT n’est ni `IN_PROGRESS` ni `WAITING_PART`.
           content:
             "application/problem+json":
               schema:
@@ -197,6 +207,14 @@ paths:
                         type: "string"
                         enum:
                           - "OPERATION_ID_REUSED"
+                          - "VERSION_CONFLICT"
+                          - "REPORT_NOT_ALLOWED"
+                      currentVersion:
+                        type: "integer"
+                        format: "int64"
+                      currentStatus:
+                        type: "string"
+                        enum: ["NEW", "PLANNED", "CANCELLED"]
   /api/v1/sync/changes:
     get:
       operationId: "listSyncChanges"
@@ -484,6 +502,51 @@ components:
       description: >-
         Une reprise a le même contenu si deviceId, workOrderId, baseVersion et narrative sont identiques
         et si observedAt désigne le même instant ou est absent dans les deux commandes historiques.
+    SubmitWorkReport:
+      type: "object"
+      description: >-
+        L’état complet du diagnostic et des actions : un champ absent ou `null` est vide, et l’un des deux au moins est
+        renseigné. Une reprise a le même contenu si deviceId, workOrderId, baseVersion, observedAt, diagnosis et
+        actions sont identiques.
+      required:
+        - "type"
+        - "deviceId"
+        - "operationId"
+        - "workOrderId"
+        - "baseVersion"
+        - "observedAt"
+      properties:
+        type:
+          type: "string"
+          enum: ["WORK_REPORT"]
+        deviceId:
+          type: "string"
+          format: "uuid"
+        operationId:
+          type: "string"
+          format: "uuid"
+        workOrderId:
+          type: "string"
+          format: "uuid"
+        baseVersion:
+          type: "integer"
+          minimum: 0
+          description: "Version du rapport sur laquelle la modification a été décidée, 0 tant qu’il n’existe pas."
+        observedAt:
+          type: "string"
+          format: "date-time"
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'
+          description: "Date relevée sur le téléphone lors de l’enregistrement local, en UTC avec le suffixe Z."
+        diagnosis:
+          type: "string"
+          nullable: true
+          minLength: 1
+          maxLength: 4000
+        actions:
+          type: "string"
+          nullable: true
+          minLength: 1
+          maxLength: 4000
     Acknowledgement:
       type: "object"
       required:
@@ -511,8 +574,19 @@ components:
         - "version"
         - "observedAt"
         - "receivedAt"
-        - "narrative"
       properties:
+        type:
+          type: "string"
+          enum: ["WORK_REPORT"]
+          description: >-
+            Présent pour l’état courant d’un rapport (ADR-042), absent pour une note. Un rapport apparaît une fois,
+            à la révision de sa dernière modification, avec `diagnosis` et/ou `actions` ; une note porte `narrative`.
+        diagnosis:
+          type: "string"
+          maxLength: 4000
+        actions:
+          type: "string"
+          maxLength: 4000
         revision:
           type: "integer"
           format: "int64"
