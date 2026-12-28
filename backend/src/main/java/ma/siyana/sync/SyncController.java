@@ -33,10 +33,7 @@ public class SyncController {
     private final MessageSource messages;
 
     SyncController(
-            SessionService sessions,
-            Accounts accounts,
-            SyncService sync,
-            MessageSource messages) {
+            SessionService sessions, Accounts accounts, SyncService sync, MessageSource messages) {
         this.sessions = sessions;
         this.accounts = accounts;
         this.sync = sync;
