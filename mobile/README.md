@@ -26,6 +26,7 @@ serveur disponible. Une note existante reste accessible depuis le rapport.
 Le diagnostic et les actions nécessitent un serveur prenant en charge
 `WORK_REPORT` ([API du rapport](https://github.com/MohamedMBG/Siyana/pull/188)).
 Déployer ce serveur avant cette version de l’application.
+[Écran de saisie hors ligne](../docs/images/rapport-int06-edition-hors-ligne.png).
 « Synchro » affiche l’état de chaque envoi et permet de réessayer après une
 erreur. « Compte » donne accès à la déconnexion et signale les rapports
 non synchronisés qui resteront sur l’appareil.
