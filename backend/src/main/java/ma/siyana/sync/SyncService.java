@@ -61,7 +61,7 @@ public class SyncService {
 
     /**
      * A journal entry: a note, or the current state of a report ({@code type} WORK_REPORT,
-     * ADR-042). The fields that do not apply to the entry are left out of the JSON.
+     * ADR-043). The fields that do not apply to the entry are left out of the JSON.
      */
     public record Change(
             long revision,

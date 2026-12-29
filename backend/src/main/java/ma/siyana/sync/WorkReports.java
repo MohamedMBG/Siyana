@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Diagnosis and actions of a technician on an OT (INT-06, ADR-042). The report is written only
+ * Diagnosis and actions of a technician on an OT (INT-06, ADR-043). The report is written only
  * through the synchronisation command and changes only on its current version (CDC section 9.7).
  */
 @Service
@@ -90,15 +90,17 @@ public class WorkReports {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
         OffsetDateTime observedAt = SyncService.parseObservedAt(command.observedAt());
-        if (observedAt == null) {
+        // PostgreSQL's BC representation can fail to round-trip through JDBC.
+        if (observedAt == null || observedAt.getYear() < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
         // Always take the clock first; every publishing transaction holds it through commit.
         jdbc.sql("select revision from siyana.sync_clock where singleton for update")
                 .query(Long.class)
                 .single();
-        accounts.requireLocked(account, Role.TECHNICIAN);
+        // Do not hold the role while waiting for the OT, as with a transition.
         String status = reportAccess.lockAssignedStatus(account, command.workOrderId());
+        accounts.requireLocked(account, Role.TECHNICIAN);
         var receipt = receipt(account, command.operationId());
         if (receipt != null) {
             if (!receipt.deviceId().equals(command.deviceId())

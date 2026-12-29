@@ -270,7 +270,7 @@ paths:
       summary: Lire les rapports d’un OT
       description: >-
         Réservé au rôle MAINTENANCE_MANAGER ; le rôle ADMIN seul ne suffit pas. Renvoie le
-        rapport de chaque technicien qui en a écrit un sur l’OT (INT-06, ADR-042), y compris
+        rapport de chaque technicien qui en a écrit un sur l’OT (INT-06, ADR-043), y compris
         après une annulation ou une interruption, triés par date de dernière réception puis par
         technicien. Le technicien écrit son rapport par la commande de synchronisation
         `WORK_REPORT` (openapi-v0.yml). Le rôle du responsable, son affectation au site et les rapports

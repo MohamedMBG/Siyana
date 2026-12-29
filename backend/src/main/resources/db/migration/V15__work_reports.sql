@@ -1,4 +1,4 @@
--- Structured report of a technician on an OT (INT-06, ADR-042). The row holds the current state;
+-- Structured report of a technician on an OT (INT-06, ADR-043). The row holds the current state;
 -- revision identifies the latest report in the bootstrap snapshot.
 CREATE TABLE siyana.work_reports (
     work_order_id uuid NOT NULL REFERENCES siyana.work_orders (id),

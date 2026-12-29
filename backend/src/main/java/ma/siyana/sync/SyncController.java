@@ -70,7 +70,7 @@ public class SyncController {
         UUID account = technician(auth);
         if (request != null) requireJson(contentType);
         JsonNode body = JsonRequests.object(request);
-        // A command without a type is a note (ADR-027); the report is the other one (ADR-042).
+        // A command without a type is a note (ADR-027); the report is the other one (ADR-043).
         String type = text(body.path("type"));
         if (type != null) {
             if (!type.equals("WORK_REPORT")) {

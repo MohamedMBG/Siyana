@@ -146,7 +146,7 @@ paths:
       summary: "Ajouter une note ou écrire le rapport d’un OT de façon idempotente"
       description: >-
         Une commande avec `type` absent ou nul est une note, additive. La commande `type: WORK_REPORT` écrit le diagnostic et
-        les actions du technicien sur la version actuelle de son rapport (INT-06, ADR-042).
+        les actions du technicien sur la version actuelle de son rapport (INT-06, ADR-043).
       requestBody:
         required: true
         content:
@@ -227,7 +227,7 @@ paths:
                         format: "int64"
                       currentStatus:
                         type: "string"
-                        enum: ["NEW", "PLANNED", "CANCELLED"]
+                        enum: ["PLANNED", "CANCELLED"]
         "415":
           description: >-
             INVALID_REQUEST : type de contenu non JSON refusé après le contrôle de session et de rôle.
@@ -587,18 +587,20 @@ components:
         observedAt:
           type: "string"
           format: "date-time"
-          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'
-          description: "Date relevée sur le téléphone lors de l’enregistrement local, en UTC avec le suffixe Z."
+          pattern: '^(?!0000-)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'
+          description: "Date relevée sur le téléphone lors de l’enregistrement local, en UTC avec le suffixe Z, de l’année 0001 à 9999."
         diagnosis:
           type: "string"
           nullable: true
           minLength: 1
           maxLength: 4000
+          description: "Texte non blanc, conservé tel qu’il a été saisi."
         actions:
           type: "string"
           nullable: true
           minLength: 1
           maxLength: 4000
+          description: "Texte non blanc, conservé tel qu’il a été saisi."
     Acknowledgement:
       type: "object"
       required:
@@ -636,7 +638,7 @@ components:
           type: "string"
           enum: ["WORK_REPORT"]
           description: >-
-            Présent pour une modification acceptée d’un rapport (ADR-042), avec `diagnosis` et/ou `actions`.
+            Présent pour une modification acceptée d’un rapport (ADR-043), avec `diagnosis` et/ou `actions`.
             Le journal incrémental conserve chaque révision. Avec `includeWorkReports=true`, le chargement initial fournit la dernière révision de chaque rapport.
             Une note porte `narrative` et omet `type`.
         diagnosis:

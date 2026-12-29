@@ -207,7 +207,7 @@ L’état `ACCEPTED` de la DI est contrôlé par le serveur à la création de l
 
 ### Rapports d’intervention créés par V15 (INT-06)
 
-La migration `V15__work_reports.sql` crée les tables suivantes dans le schéma `siyana` ([ADR-042](decisions.md#adr-042--rapport-dintervention--diagnostic-actions-et-temps-55)). Le technicien affecté écrit son rapport uniquement par la commande de synchronisation `WORK_REPORT`. Les temps, les résultats de checklist, les pièces et les photos ne sont pas encore portés par ces tables.
+La migration `V15__work_reports.sql` crée les tables suivantes dans le schéma `siyana` ([ADR-043](decisions.md#adr-043--rapport-dintervention--diagnostic-actions-et-temps-55)). Le technicien affecté écrit son rapport uniquement par la commande de synchronisation `WORK_REPORT`. Les temps, les résultats de checklist, les pièces et les photos ne sont pas encore portés par ces tables.
 
 | Table | Colonnes et contraintes |
 |---|---|
@@ -262,7 +262,7 @@ modifications acceptées de `work_report_operations`, ordonnées par révision.
 Le chargement initial avec `includeWorkReports=true` utilise `work_reports.revision` pour servir le dernier
 état de chaque rapport dans son instantané. Un même
 `operation_id` ne sert qu’une fois par compte, note ou rapport
-([ADR-042](decisions.md#adr-042--rapport-dintervention--diagnostic-actions-et-temps-55)).
+([ADR-043](decisions.md#adr-043--rapport-dintervention--diagnostic-actions-et-temps-55)).
 
 | SQLite | Fonction |
 |---|---|

@@ -4,10 +4,13 @@ import static ma.siyana.assets.SiteIntegrationTest.account;
 import static ma.siyana.assets.SiteIntegrationTest.assertProblem;
 import static ma.siyana.assets.SiteIntegrationTest.assign;
 import static ma.siyana.assets.SiteIntegrationTest.login;
+import static ma.siyana.assets.SiteIntegrationTest.sendDuringDelete;
+import static ma.siyana.assets.SiteIntegrationTest.sendDuringSiteRemoval;
 import static ma.siyana.assets.SiteIntegrationTest.site;
 import static ma.siyana.assets.SiteIntegrationTest.unassign;
 import static ma.siyana.workorders.WorkOrderPlanningIntegrationTest.JUNE;
 import static ma.siyana.workorders.WorkOrderPlanningIntegrationTest.withSite;
+import static ma.siyana.workorders.WorkOrderTransitionIntegrationTest.sendDuringRoleRemoval;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -24,6 +27,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import ma.siyana.assets.SiteIntegrationTest.Request;
 import ma.siyana.identity.Accounts;
 import ma.siyana.workorders.WorkOrderPlanningIntegrationTest.Site;
 import org.junit.jupiter.api.Test;
@@ -392,6 +396,50 @@ class WorkReportIntegrationTest {
         });
     }
 
+    @Test
+    void INT06_NFRSEC01_reportWaitsForConcurrentRemovalsAndInterruption() throws Exception {
+        withSite(site -> {
+            String id = started(site);
+            var jdbc = site.jdbc();
+            long watermark = jdbc.queryForObject(WATERMARK, Long.class);
+            Request save = () -> report(site, id, 0, "\"diagnosis\":\"Fuite\"");
+
+            assertProblem(
+                    sendDuringSiteRemoval(jdbc, site.technician(), site.siteId(), save),
+                    404,
+                    "WORK_ORDER_NOT_FOUND");
+            assign(jdbc, site.technician(), site.siteId());
+
+            String restoreRole =
+                    "INSERT INTO siyana.user_roles (user_id, role) VALUES (?, 'TECHNICIAN')";
+            assertProblem(
+                    sendDuringDelete(
+                            jdbc,
+                            "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = 'TECHNICIAN'",
+                            save,
+                            site.technician()),
+                    403,
+                    "ACCESS_DENIED");
+            jdbc.update(restoreRole, site.technician());
+            assertProblem(
+                    sendDuringRoleRemoval(site, id, site.technician(), "TECHNICIAN", save),
+                    403,
+                    "ACCESS_DENIED");
+            jdbc.update(restoreRole, site.technician());
+
+            assertProblem(
+                    sendDuringDelete(
+                            jdbc,
+                            "UPDATE siyana.work_orders SET status = 'CANCELLED', version = version + 1 WHERE id = ?",
+                            save,
+                            UUID.fromString(id)),
+                    409,
+                    "REPORT_NOT_ALLOWED");
+            assertThat(jdbc.queryForList(REPORT, UUID.fromString(id))).isEmpty();
+            assertThat(jdbc.queryForObject(WATERMARK, Long.class)).isEqualTo(watermark);
+        });
+    }
+
     private static List<Integer> blockedBy(Site site, int pid) {
         return site.jdbc()
                 .queryForList(
@@ -505,6 +553,51 @@ class WorkReportIntegrationTest {
                     .isEqualTo(watermark + 1);
             assertThat(JsonPath.<Integer>read(retried.body(), "$.version")).isEqualTo(2);
             assertThat(reportChanges(site)).hasSize(2);
+        });
+    }
+
+    @Test
+    void INT06_reportTimestampsMustRoundTripThroughPostgres() throws Exception {
+        withSite(site -> {
+            String id = started(site);
+            String token = site.technicianToken();
+            UUID operation = UUID.randomUUID();
+            String command =
+                    command(UUID.randomUUID(), operation, id, 0, "\"diagnosis\":\"Fuite\"");
+            long watermark = site.jdbc().queryForObject(WATERMARK, Long.class);
+
+            assertProblem(
+                    site.call(
+                            "POST",
+                            "sync/operations",
+                            token,
+                            command.replace(OBSERVED, "0000-02-29T12:00:00Z")),
+                    400,
+                    "INVALID_OPERATION");
+            assertThat(site.jdbc().queryForObject(WATERMARK, Long.class)).isEqualTo(watermark);
+            assertThat(site.jdbc().queryForList(REPORT, UUID.fromString(id))).isEmpty();
+            assertThat(reportChanges(site)).isEmpty();
+
+            String supported = "0001-01-01T00:00:00.000001Z";
+            String corrected = command.replace(OBSERVED, supported);
+            var accepted = site.call("POST", "sync/operations", token, corrected);
+            assertThat(accepted.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<Number>read(accepted.body(), "$.revision").longValue())
+                    .isEqualTo(watermark + 1);
+            var replayed = site.call("POST", "sync/operations", token, corrected);
+            assertThat(replayed.statusCode()).isEqualTo(200);
+            assertThat(replayed.body()).isEqualTo(accepted.body());
+
+            var manager = reports(site, site.managerToken(), id);
+            assertThat(manager.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<String>read(manager.body(), "$[0].observedAt"))
+                    .isEqualTo(supported);
+            for (String route : List.of("sync/bootstrap", "sync/changes")) {
+                var loaded = site.call("GET", route + "?includeWorkReports=true", token, null);
+                assertThat(loaded.statusCode()).isEqualTo(200);
+                assertThat(JsonPath.<List<String>>read(loaded.body(), "$.changes[*].observedAt"))
+                        .containsExactly(supported);
+            }
         });
     }
 

@@ -62,7 +62,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-039 | Enregistrement de l’appareil et contenu du chargement initial (#61, #62) | acceptée | 2026-12-25 |
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
 | ADR-041 | OT créé depuis une DI acceptée (#52, #51) | acceptée | 2026-12-25 |
-| ADR-042 | Rapport d’intervention : diagnostic, actions et temps (#55) | acceptée | 2026-12-28 |
+| ADR-043 | Rapport d’intervention : diagnostic, actions et temps (#55) | acceptée | 2026-12-28 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -698,7 +698,7 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Conséquences : un OT correctif peut répondre à une DI acceptée de son site et de sa machine, ce que R02 exercera avec la planification d’INT-04. L’épisode de panne validé à l’acceptation (PAN-01, ADR-003) reste à livrer ; il regroupera les DI et les OT d’un même arrêt. La liste des OT d’une DI et l’affichage de l’origine dans le back-office ne sont pas livrés.
 - Condition de réexamen : confirmation ou refus des points 3 et 4, livraison de PAN-01, ou besoin d’un OT qui réponde à plusieurs DI.
 
-### ADR-042 — Rapport d’intervention : diagnostic, actions et temps (#55)
+### ADR-043 — Rapport d’intervention : diagnostic, actions et temps (#55)
 
 - Date : 2026-12-28
 - Statut : acceptée
