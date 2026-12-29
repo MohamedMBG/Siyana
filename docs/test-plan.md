@@ -93,6 +93,17 @@
 
 ### R04, R31 et R41 — parcours mobile
 
+Pour la tranche INT-06 de R04, synchroniser un OT déjà démarré, passer en
+mode avion, remplir le diagnostic et les actions et enregistrer. Relancer
+l’application, rouvrir l’OT et modifier le brouillon avant son envoi.
+Réactiver le réseau et vérifier que le serveur reçoit la dernière saisie.
+Avec une réponse perdue, vérifier que l’envoi rejoué conserve l’UUID et
+que le serveur n’ajoute qu’une révision. En cas de version périmée,
+comparer les textes locaux conservés et la copie serveur affichée.
+Les tests automatisent [l’édition et la comparaison](../mobile/test/pilot_screen_test.dart),
+[la migration et les transactions SQLite](../mobile/test/work_report_store_test.dart)
+ainsi que [la reprise, les conflits et la pagination](../mobile/test/work_report_sync_test.dart).
+
 Pour R04, après une synchronisation complète, relancer sans réseau et
 vérifier que « Synchro » affiche encore sa date. Pour R41, vérifier que le
 champ actif reste accessible en paysage avec le clavier ouvert, que la

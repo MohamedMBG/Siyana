@@ -14,11 +14,136 @@ import 'package:siyana_mobile/ui/siyana_theme.dart';
 import 'package:siyana_mobile/ui/work_orders_ui.dart';
 
 const _order = PilotWorkOrder('order', 1, 'Pompe de démonstration');
+const _started = PilotWorkOrder(
+  'order',
+  1,
+  'Pompe de démonstration',
+  status: 'IN_PROGRESS',
+  workReport: PilotWorkReport(
+    diagnosis: 'Joint usé',
+    actions: 'Inspection visuelle',
+    version: 3,
+  ),
+);
 const _accountId = 'fictional-account';
 const _email = 'pilot@example.invalid';
 const _signOutError = 'Déconnexion impossible.';
 
 void main() {
+  testWidgets('INT06_edits_report_offline_and_reopens_it_with_its_note', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final lastSync = DateTime.utc(2026, 12, 20);
+    final store = _Store(
+      [_started],
+      [
+        {
+          'work_order_id': _started.id,
+          'narrative': 'Note conservée',
+          'state': 'draft',
+        },
+      ],
+      lastSync,
+      false,
+      null,
+    );
+    final api = await _signIn(tester, cachedSync: lastSync, store: store);
+    final attempts = api.requests;
+    await _tap(tester, find.text(_started.equipmentName));
+    final fields = find.byType(TextField);
+    expect(
+      tester.widget<TextField>(fields.at(0)).controller!.text,
+      'Joint usé',
+    );
+    expect(
+      tester.widget<TextField>(fields.at(1)).controller!.text,
+      'Inspection visuelle',
+    );
+    const diagnosis = ' Jeu dans le palier\nContrôle terminé ';
+    await tester.enterText(fields.at(0), diagnosis);
+    await tester.ensureVisible(fields.at(1));
+    await tester.enterText(fields.at(1), '');
+    await _tap(tester, find.text(strings.save));
+    expect(find.text(strings.saved), findsOneWidget);
+    expect(api.requests, attempts);
+    expect(store.rows.last, {
+      'work_order_id': _started.id,
+      'type': 'WORK_REPORT',
+      'base_version': 3,
+      'diagnosis': diagnosis,
+      'actions': null,
+      'state': 'draft',
+    });
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    store.orders[0] = const PilotWorkOrder(
+      'order',
+      2,
+      'Pompe de démonstration',
+      status: 'WAITING_PART',
+      workReport: PilotWorkReport(
+        diagnosis: 'Diagnostic révisé',
+        actions: null,
+        version: 4,
+      ),
+    );
+    await _signIn(tester, cachedSync: lastSync, store: store);
+    await _tap(tester, find.text(_started.equipmentName));
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, diagnosis);
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, '');
+    expect(_reportBadge(strings.reportDraft), findsOneWidget);
+    await _tap(tester, find.text(strings.legacyNote));
+    expect(tester.widget<TextField>(fields).controller!.text, 'Note conservée');
+    await _tap(tester, find.text(strings.workReport));
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, diagnosis);
+    await tester.ensureVisible(fields.at(1));
+    await tester.enterText(fields.at(1), 'Palier remplacé');
+    await _tap(tester, find.text(strings.save));
+    expect(store.rows.last['base_version'], 3);
+  });
+
+  testWidgets('INT06_blocked_report_displays_local_and_server_text', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    await _signIn(
+      tester,
+      orders: [_started],
+      cachedSync: DateTime.utc(2026, 12, 20),
+      reports: [
+        {
+          'work_order_id': _started.id,
+          'type': 'WORK_REPORT',
+          'state': 'blocked',
+          'base_version': 2,
+          'diagnosis': 'Contrôle local',
+          'actions': 'Essai local',
+        },
+      ],
+    );
+    await _tap(tester, find.text(_started.equipmentName));
+    expect(_reportBadge(strings.reportBlocked), findsOneWidget);
+    final fields = tester.widgetList<TextField>(find.byType(TextField));
+    expect(fields.map((field) => field.controller!.text), [
+      'Contrôle local',
+      'Essai local',
+    ]);
+    expect(fields.every((field) => field.enabled == false), isTrue);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, strings.save))
+          .onPressed,
+      isNull,
+    );
+    final server = find.text(strings.serverReportCopy);
+    await tester.ensureVisible(server);
+    expect(server.hitTestable(), findsOneWidget);
+    expect(_serverText('Joint usé'), findsOneWidget);
+    expect(_serverText('Inspection visuelle'), findsOneWidget);
+  });
+
   testWidgets('NFRUX01_page_down_from_navigation_scrolls_the_tour', (
     tester,
   ) async {
@@ -577,6 +702,14 @@ Future<void> _tap(WidgetTester tester, Finder button) async {
   await tester.pumpAndSettle();
 }
 
+Finder _reportBadge(String label) => find.byWidgetPredicate(
+  (widget) => widget is SiyanaBadge && widget.label == label,
+);
+
+Finder _serverText(String text) => find.byWidgetPredicate(
+  (widget) => widget is SelectableText && widget.data == text,
+);
+
 final _longTour = [
   _order,
   for (var i = 1; i <= 16; i++) PilotWorkOrder('order-$i', 1, 'Pompe $i'),
@@ -604,6 +737,7 @@ Future<_Api> _signIn(
   _ReadFailure? readFailure,
   bool storeUnavailable = false,
   _Auth? auth,
+  _Store? store,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(440, 900);
@@ -626,13 +760,14 @@ Future<_Api> _signIn(
     ..unavailable = cachedSync != null || bootstrapUnavailable
     ..changesUnavailable = changesUnavailable;
   final index = _Index(
-    _Store(
-      orders,
-      [...reports],
-      cachedSync ?? storedSync,
-      failSave,
-      readFailure,
-    ),
+    store ??
+        _Store(
+          orders,
+          [...reports],
+          cachedSync ?? storedSync,
+          failSave,
+          readFailure,
+        ),
     failOpen: storeUnavailable,
   );
   final client = auth ?? _Auth(restoreOffline: cachedSync != null);
@@ -896,6 +1031,29 @@ class _Store extends Fake implements ReportStore {
       'state': 'draft',
     });
     return 'fictional-operation';
+  }
+
+  @override
+  Future<String> saveWorkReport({
+    required String workOrderId,
+    required int baseVersion,
+    required String? diagnosis,
+    required String? actions,
+  }) async {
+    if (failSave) throw StateError('Simulated write failure');
+    rows.removeWhere(
+      (row) =>
+          row['work_order_id'] == workOrderId && row['type'] == 'WORK_REPORT',
+    );
+    rows.add({
+      'work_order_id': workOrderId,
+      'type': 'WORK_REPORT',
+      'base_version': baseVersion,
+      'diagnosis': diagnosis,
+      'actions': actions,
+      'state': 'draft',
+    });
+    return 'fictional-work-report-operation';
   }
 
   @override

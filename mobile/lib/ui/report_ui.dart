@@ -28,6 +28,10 @@ class SiyanaReport extends StatelessWidget {
     this.busy = false,
     this.editable = true,
     this.isOnline,
+    this.secondField,
+    this.relatedReport,
+    this.compare = false,
+    this.serverCopy,
   });
 
   final TextEditingController narrative;
@@ -43,67 +47,107 @@ class SiyanaReport extends StatelessWidget {
   final bool busy;
   final bool editable;
   final bool? isOnline;
+  final ({TextEditingController controller, String label})? secondField;
+  final Widget? relatedReport;
+  final bool compare;
+  final PilotWorkReport? serverCopy;
 
   @override
-  Widget build(BuildContext context) => SiyanaReportLayout(
-    top: onBack != null || isOnline != null
-        ? SiyanaReportTop(onBack: onBack, isOnline: isOnline)
-        : null,
-    action: FilledButton(onPressed: onAction, child: Text(actionLabel)),
-    children: [
-      SiyanaReportTitle(
-        ReportLocalizations.of(context).reportTitle,
-        subtitle: orderLabel,
-      ),
-      if (status != null) ...[
-        const SizedBox(height: 16),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: SiyanaBadge(label: status!, tone: tone),
-        ),
-      ],
-      const SizedBox(height: 18),
-      Text(fieldLabel, style: _fieldLabel),
-      const SizedBox(height: 5),
-      Semantics(
-        label: fieldLabel,
-        child: TextField(
-          controller: narrative,
-          onChanged: onChanged,
-          enabled: editable,
-          minLines: 5,
-          maxLines: 8,
-          maxLength: ReportStore.maxNarrativeLength,
-          // Keeps the saved narrative legible while a save locks the field.
-          style: TextStyle(
-            fontSize: 15,
-            height: 22 / 15,
-            color: editable ? SiyanaColors.ink : SiyanaColors.muted,
+  Widget build(BuildContext context) {
+    final strings = ReportLocalizations.of(context);
+    return SiyanaReportLayout(
+      top: onBack != null || isOnline != null
+          ? SiyanaReportTop(onBack: onBack, isOnline: isOnline)
+          : null,
+      action: FilledButton(onPressed: onAction, child: Text(actionLabel)),
+      children: [
+        SiyanaReportTitle(strings.reportTitle, subtitle: orderLabel),
+        ?relatedReport,
+        if (status != null) ...[
+          const SizedBox(height: 16),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SiyanaBadge(label: status!, tone: tone),
           ),
-          decoration: const InputDecoration(
-            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          ),
-        ),
-      ),
-      if (busy) const LinearProgressIndicator(),
-      if (message.isNotEmpty && tone == SiyanaTone.neutral)
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            message,
-            style: const TextStyle(
-              color: SiyanaColors.muted,
-              fontSize: 13,
-              height: 19 / 13,
+        ],
+        if (compare) ...[
+          const SizedBox(height: 16),
+          Text(strings.localReportCopy, style: _fieldLabel),
+        ],
+        for (final (controller, label) in [
+          (narrative, fieldLabel),
+          if (secondField case final field?) (field.controller, field.label),
+        ]) ...[
+          const SizedBox(height: 18),
+          Text(label, style: _fieldLabel),
+          const SizedBox(height: 5),
+          Semantics(
+            label: label,
+            child: TextField(
+              controller: controller,
+              onChanged: onChanged,
+              enabled: editable,
+              minLines: 5,
+              maxLines: 8,
+              maxLength: ReportStore.maxNarrativeLength,
+              style: TextStyle(
+                fontSize: 15,
+                height: 22 / 15,
+                color: editable ? SiyanaColors.ink : SiyanaColors.muted,
+              ),
+              decoration: const InputDecoration(
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 13,
+                ),
+              ),
             ),
           ),
-        )
-      else if (message.isNotEmpty) ...[
-        const SizedBox(height: 16),
-        SiyanaNotice(title: message, tone: tone),
+        ],
+        if (busy) const LinearProgressIndicator(),
+        if (message.isNotEmpty && tone == SiyanaTone.neutral)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: SiyanaColors.muted,
+                fontSize: 13,
+                height: 19 / 13,
+              ),
+            ),
+          )
+        else if (message.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SiyanaNotice(title: message, tone: tone),
+        ],
+        if (compare) ...[
+          const SizedBox(height: 18),
+          SiyanaCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(strings.serverReportCopy, style: _fieldLabel),
+                if (serverCopy case final copy?)
+                  for (final (label, value) in [
+                    (strings.diagnosis, copy.diagnosis),
+                    (strings.actions, copy.actions),
+                  ]) ...[
+                    const SizedBox(height: 12),
+                    Text(label, style: _fieldLabel),
+                    SelectableText(value ?? strings.reportFieldEmpty),
+                  ]
+                else ...[
+                  const SizedBox(height: 8),
+                  Text(strings.noServerReport),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class SiyanaReportConfirmation extends StatelessWidget {
@@ -116,6 +160,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
     required this.onAction,
     this.isOnline,
     this.state = 'draft',
+    this.relatedReport,
   });
 
   final String orderLabel;
@@ -125,6 +170,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
   final VoidCallback onAction;
   final bool? isOnline;
   final String state;
+  final Widget? relatedReport;
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +195,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
       children: sent
           ? [
               SiyanaReportTitle(strings.sentReportTitle, subtitle: orderLabel),
+              ?relatedReport,
               const SizedBox(height: 17),
               SiyanaNotice(
                 title: strings.receivedReport,
@@ -193,6 +240,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
                 subtitle: strings.savedLocallyDetail,
                 centered: true,
               ),
+              ?relatedReport,
               const SizedBox(height: 34),
               SiyanaCard(
                 padding: const EdgeInsets.fromLTRB(15, 17, 15, 22),

@@ -10,7 +10,7 @@ En débogage sans `SIYANA_API_ORIGIN`, la démonstration locale conserve le
 fichier historique `siyana.db`. Avec une origine, le pilote ouvre un fichier
 par compte et importe les données de l’ancien pilote lors de la première
 ouverture. Le [dictionnaire](../docs/data-dictionary.md) décrit la migration
-SQLite v5 et les états de la file.
+SQLite v6 et les états de la file.
 
 Chaque synchronisation enregistre l’appareil puis télécharge la tournée :
 OT affectés planifiés, en cours ou en attente de pièce, et leurs machines.
@@ -18,8 +18,14 @@ OT affectés planifiés, en cours ou en attente de pièce, et leurs machines.
 la priorité et l’échéance, également hors ligne. Les checklists ne sont pas
 encore téléchargées.
 
-Dans « Tournée », ouvrir un OT affecté pour rédiger ou relire son rapport.
-La confirmation locale apparaît après l’enregistrement dans SQLite.
+Dans « Tournée », ouvrir un OT en cours ou en attente de pièce pour
+renseigner le diagnostic et les actions, puis sélectionner « Enregistrer
+hors ligne ». Le brouillon reste modifiable jusqu’à son premier envoi. En
+cas de conflit de version, l’écran présente la saisie conservée et la copie
+serveur disponible. Une note existante reste accessible depuis le rapport.
+Le diagnostic et les actions nécessitent un serveur prenant en charge
+`WORK_REPORT` ([API du rapport](https://github.com/MohamedMBG/Siyana/pull/188)).
+Déployer ce serveur avant cette version de l’application.
 « Synchro » affiche l’état de chaque envoi et permet de réessayer après une
 erreur. « Compte » donne accès à la déconnexion et signale les rapports
 non synchronisés qui resteront sur l’appareil.
