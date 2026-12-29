@@ -616,7 +616,7 @@ void main() {
       await store.close();
 
       store = await open();
-      expect(await store.db.getVersion(), 5);
+      expect(await store.db.getVersion(), 6);
       expect(await store.pending(), queue);
       expect((await store.reports()).single['state'], 'frozen');
       expect(await store.deviceId(), device);
