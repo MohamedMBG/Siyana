@@ -62,7 +62,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-039 | Enregistrement de l’appareil et contenu du chargement initial (#61, #62) | acceptée | 2026-12-25 |
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
 | ADR-041 | OT créé depuis une DI acceptée (#52, #51) | acceptée | 2026-12-25 |
-| ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | proposée | 2026-12-31 |
+| ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | acceptée | 2027-01-01 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -700,9 +700,9 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 
 ### ADR-044 — Lecture des OT et des techniciens affectables par le responsable (#52, #53)
 
-- Date : 2026-12-31
-- Statut : proposée
-- Décideur : à confirmer par Mohamed BAGHDAD.
+- Date : 2027-01-01
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2027-01-01 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée.
 - Exigences concernées : INT-03, INT-04, SOC-02, NFR-SEC-01, R02.
 - Contexte : le CDC (section 3) donne au responsable maintenance la planification et l’affectation d’un OT. L’API permet de créer, lire et planifier un OT dont l’identifiant est connu ([ADR-038](#adr-038--planification-affectation-et-transitions-dun-ot-53-54)), mais aucune route ne permet au back-office de retrouver les OT à planifier ni de choisir un technicien. La liste des comptes est réservée à l’administrateur.
 - Décision :
