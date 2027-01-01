@@ -28,6 +28,16 @@ npm run build
 npm run preview
 ```
 
+## Interface
+
+Les composants communs (icônes, statuts, messages, tableaux, bouton d’envoi et champs de mot de passe) sont dans `src/shared/ui.tsx`. Les couleurs et les mises en page sont dans `src/app/index.css`. Un statut est toujours écrit en toutes lettres, la couleur ne fait que l’appuyer. Sous 64 rem de large, chaque ligne de tableau devient une carte ; sous 48 rem, la navigation passe dans un menu. La police Noto Sans est servie par l’application, réduite aux caractères latins, sous [licence OFL](src/assets/OFL.txt).
+
+Hors ligne, un bandeau l’annonce et les boutons d’envoi sont indisponibles ; la saisie reste modifiable.
+
+### Ajouter un écran
+
+Chaque écran a son dossier dans `src/features/` et exporte un composant qui reçoit `SectionProps` (`src/shared/section.ts`). Le crochet `useTasks` du même fichier exécute ses requêtes une à la fois et fournit le chargement, l’erreur et la confirmation à afficher avec `Feedback`. Une entrée dans `src/app/sections.ts` l’ajoute à la navigation : identifiant, icône, libellé de `src/app/fr.ts`, composant et, si un rôle est exigé, `access`. La session ne contient pas les rôles : `access` est une lecture que le serveur réserve au rôle de l’écran, exécutée après la connexion. Un refus `403 ACCESS_DENIED` retire l’entrée ; le serveur contrôle de nouveau chaque requête. `src/app/index.css` contient les seuls styles communs ; un style propre à un écran va dans un fichier CSS de son dossier, importé par son composant.
+
 ## Contrat OpenAPI
 
 Après une modification des opérations de session, de lecture des équipements et des machines, ou de soumission et de suivi des DI dans le [contrat OpenAPI](../docs/openapi-v0.yml) ou les fichiers qu’il référence, régénérer `src/shared/openapi.ts` depuis la racine du dépôt avec le JDK 21 et les dépendances Maven du backend.
