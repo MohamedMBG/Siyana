@@ -223,7 +223,7 @@ La migration `V16__work_time_entries.sql` ajoute `siyana.work_time_entries`. Cha
 |---|---|
 | `account_id`, `entry_id` | UUID obligatoires. Clé primaire `(account_id, entry_id)`. Le compte vient de la session et référence `users.id`. Le mobile crée `entry_id`. |
 | `work_order_id`, `device_id`, `operation_id` | UUID obligatoires. `work_order_id` référence `work_orders.id`. La contrainte d’unicité `(account_id, operation_id)` permet de retrouver le reçu. |
-| `started_at`, `ended_at`, `duration_minutes` | Début et fin en `timestamptz`, durée entière de 0 à 2 147 483 647 minutes. La base impose que la durée corresponde à l’écart entre la fin et le début. L’index `(account_id, started_at)` sert à rechercher les chevauchements. Le serveur vérifie cette règle sur tous les OT du technicien sous le verrou du journal. |
+| `started_at`, `ended_at`, `duration_minutes` | Début et fin en `timestamptz`, durée entière de 0 à 2 147 483 647 minutes. La base impose que la durée corresponde à l’écart entre la fin et le début. L’index `(account_id, started_at)` sert à rechercher les chevauchements. Le serveur vérifie cette règle sur tous les OT du technicien sous le verrou du journal. La contrainte d’exclusion `work_time_entries_no_overlap` (extension `btree_gist`) la garantit dans la base pour les durées non nulles, sur l’intervalle semi-ouvert `[started_at, ended_at)` de chaque compte. |
 | `observed_at`, `received_at`, `revision` | Date de saisie sur le téléphone, date d’enregistrement côté serveur en `timestamptz`, et révision positive unique du journal. Les trois valeurs sont obligatoires. Le reçu garde la révision initiale et renvoie la version fixe 1. |
 
 ## 3. Tables de synchronisation
@@ -274,7 +274,9 @@ modifications acceptées de `work_report_operations`, ordonnées par révision.
 Le chargement initial avec `includeWorkReports=true` utilise `work_reports.revision` pour servir le dernier
 état de chaque rapport dans son instantané. Depuis V16, le chargement
 initial et le journal incrémental ajoutent les lignes autorisées de
-`work_time_entries` quand `includeWorkTimes=true`. Un même
+`work_time_entries` quand `includeWorkTimes=true`. Le chargement initial ne
+retient les rapports et les temps que pour les OT `PLANNED`, `IN_PROGRESS` ou
+`WAITING_PART`. Un même
 `operation_id` ne sert qu’une fois par compte, pour une note, une modification du rapport ou une ligne de temps
 ([ADR-043](decisions.md#adr-043--rapport-dintervention--diagnostic-actions-et-temps-55)).
 

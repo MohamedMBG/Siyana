@@ -9,6 +9,7 @@ import static ma.siyana.workorders.WorkOrderPlanningIntegrationTest.JUNE;
 import static ma.siyana.workorders.WorkOrderPlanningIntegrationTest.withSite;
 import static ma.siyana.workorders.WorkOrderTransitionIntegrationTest.sendDuringRoleRemoval;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
@@ -20,6 +21,7 @@ import java.util.function.Function;
 import ma.siyana.assets.SiteIntegrationTest.Request;
 import ma.siyana.workorders.WorkOrderPlanningIntegrationTest.Site;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class WorkTimeIntegrationTest {
     private static final String START = "2027-06-01T08:00:00.000001Z";
@@ -136,6 +138,45 @@ class WorkTimeIntegrationTest {
                                     .statusCode())
                     .isEqualTo(200);
         });
+    }
+
+    @Test
+    void INT06_databaseRefusesOverlapsThatBypassTheService() throws Exception {
+        withSite(site -> {
+            String order = started(site, site.technician(), site.technicianToken());
+            UUID own = site.technician();
+            insert(site, order, own, 1, "2027-06-01T08:00:00Z", 60);
+            for (String start : List.of("2027-06-01T08:59:59.999999Z", "2027-06-01T07:30:00Z")) {
+                assertThatThrownBy(() -> insert(site, order, own, 2, start, 31))
+                        .isInstanceOf(DataIntegrityViolationException.class)
+                        .hasMessageContaining("work_time_entries_no_overlap");
+            }
+            insert(site, order, own, 2, "2027-06-01T09:00:00Z", 30);
+            insert(site, order, own, 3, "2027-06-01T07:00:00Z", 60);
+            insert(site, order, own, 4, "2027-06-01T08:30:00Z", 0);
+            insert(site, order, site.colleague(), 5, "2027-06-01T08:00:00Z", 60);
+        });
+    }
+
+    private static void insert(
+            Site site, String order, UUID account, long revision, String start, int minutes) {
+        site.jdbc()
+                .update(
+                        """
+                        INSERT INTO siyana.work_time_entries (account_id, entry_id, work_order_id,
+                            operation_id, device_id, started_at, ended_at, duration_minutes,
+                            observed_at, received_at, revision)
+                        VALUES (?, gen_random_uuid(), ?::uuid, gen_random_uuid(), gen_random_uuid(),
+                            ?::timestamptz, ?::timestamptz + ? * INTERVAL '1 minute', ?, now(),
+                            now(), ?)
+                        """,
+                        account,
+                        order,
+                        start,
+                        start,
+                        minutes,
+                        minutes,
+                        revision);
     }
 
     @Test

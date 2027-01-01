@@ -1,3 +1,6 @@
+-- Gives uuid columns the GiST equality operator of the exclusion constraint below.
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+
 CREATE TABLE siyana.work_time_entries (
     account_id uuid NOT NULL REFERENCES siyana.users (id),
     entry_id uuid NOT NULL,
@@ -12,7 +15,11 @@ CREATE TABLE siyana.work_time_entries (
     revision bigint NOT NULL UNIQUE CHECK (revision > 0),
     PRIMARY KEY (account_id, entry_id),
     UNIQUE (account_id, operation_id),
-    CHECK (ended_at - started_at = duration_minutes * INTERVAL '1 minute')
+    CHECK (ended_at - started_at = duration_minutes * INTERVAL '1 minute'),
+    -- Half-open intervals: two entries may touch. An empty entry overlaps nothing.
+    CONSTRAINT work_time_entries_no_overlap
+        EXCLUDE USING gist (account_id WITH =, tstzrange(started_at, ended_at, '[)') WITH &&)
+        WHERE (duration_minutes > 0)
 );
 
 CREATE INDEX work_time_entries_account_start

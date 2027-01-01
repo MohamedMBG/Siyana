@@ -558,6 +558,64 @@ class SyncFirstLoadIntegrationTest {
     }
 
     @Test
+    void INT06_SYN01_reportsAndTimesOfClosedOrdersLeaveTheLoadButStayInTheJournal()
+            throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            String token = round.technicianToken();
+            UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
+            String order = round.plan(press, round.technician(), "2027-06-01T07:00:00Z");
+            round.status(order, "IN_PROGRESS");
+            var report =
+                    round.call(
+                            "POST",
+                            "sync/operations",
+                            token,
+                            """
+                            {"type":"WORK_REPORT","deviceId":"%s","operationId":"%s","workOrderId":"%s","baseVersion":0,"observedAt":"2027-06-01T08:00:00Z","diagnosis":"Fuite"}
+                            """
+                                    .formatted(UUID.randomUUID(), UUID.randomUUID(), order));
+            assertThat(report.statusCode()).isEqualTo(200);
+            jdbc.update(
+                    """
+                    INSERT INTO siyana.work_time_entries (account_id, entry_id, work_order_id,
+                        operation_id, device_id, started_at, ended_at, duration_minutes,
+                        observed_at, received_at, revision)
+                    SELECT ?, gen_random_uuid(), ?::uuid, gen_random_uuid(), gen_random_uuid(),
+                        start, start + INTERVAL '1 minute', 1, now(), now(), n
+                    FROM generate_series(2, 501) AS n,
+                        LATERAL (SELECT TIMESTAMPTZ '2027-06-01T08:00:00Z'
+                            + n * INTERVAL '1 minute' AS start) AS s
+                    """,
+                    round.technician(),
+                    order);
+            jdbc.update("UPDATE siyana.sync_clock SET revision = 501");
+            String selected = "includeWorkReports=true&includeWorkTimes=true";
+
+            // 500 times and one report: each open state counts them.
+            for (String status : List.of("PLANNED", "IN_PROGRESS", "WAITING_PART")) {
+                round.status(order, status);
+                assertProblem(
+                        round.call("GET", "sync/bootstrap?" + selected, token, null),
+                        409,
+                        "SNAPSHOT_TOO_LARGE");
+            }
+
+            round.status(order, "CANCELLED");
+            var loaded = round.call("GET", "sync/bootstrap?" + selected, token, null);
+            assertThat(loaded.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Object>>read(loaded.body(), "$.changes")).isEmpty();
+            assertThat(JsonPath.<Integer>read(loaded.body(), "$.nextCursor")).isEqualTo(501);
+
+            var journal = round.call("GET", "sync/changes?limit=100&" + selected, token, null);
+            assertThat(journal.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Object>>read(journal.body(), "$.changes")).hasSize(100);
+            assertThat(JsonPath.<String>read(journal.body(), "$.changes[0].type"))
+                    .isEqualTo("WORK_REPORT");
+        });
+    }
+
+    @Test
     void SYN01_noteCommittedDuringTheLoadArrivesOnceInTheNextPull() throws Exception {
         withRound(round -> {
             var jdbc = round.jdbc();

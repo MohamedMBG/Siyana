@@ -111,6 +111,7 @@ paths:
             machines de ces OT, changements et curseur relevés dans le même snapshot que le rôle TECHNICIAN.
             Avec includeWorkReports=true, les changements incluent le dernier état des rapports autorisés.
             Avec includeWorkTimes=true, les changements incluent les lignes de temps autorisées.
+            Les rapports et les temps sont ceux des OT PLANNED, IN_PROGRESS ou WAITING_PART ; ceux des autres OT restent dans le journal et ne comptent pas dans la limite (ADR-043).
             Une planification ou une
             réaffectation (INT-04, ADR-038) s’y reflète dès le chargement suivant (ADR-039).
           content:

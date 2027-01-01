@@ -298,7 +298,8 @@ public class SyncService {
                         watermark,
                         pageSize + 1,
                         includeWorkReports ? ReportChanges.ALL : ReportChanges.NONE,
-                        includeWorkTimes);
+                        includeWorkTimes,
+                        false);
         boolean more = rows.size() > pageSize;
         return new Page(
                 0,
@@ -319,10 +320,11 @@ public class SyncService {
             long watermark,
             int limit,
             ReportChanges reports,
-            boolean includeWorkTimes) {
+            boolean includeWorkTimes,
+            boolean activeOrdersOnly) {
         List<UUID> visibleOrders =
                 reports != ReportChanges.NONE || includeWorkTimes
-                        ? reportAccess.visibleOrderIds(account)
+                        ? reportAccess.visibleOrderIds(account, activeOrdersOnly)
                         : List.of();
         return jdbc.sql(
                         """
@@ -432,7 +434,8 @@ public class SyncService {
 
     /**
      * Reads the account's round, machines, visible notes, requested reports and journal watermark
-     * in one snapshot (SYN-01, MOB-01). A collection over the limit refuses the whole load.
+     * in one snapshot (SYN-01, MOB-01). Reports and times are those of the OTs of the round, so
+     * that finished work never fills the load. A collection over the limit refuses the whole load.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Bootstrap bootstrap(UUID account, boolean includeWorkReports, boolean includeWorkTimes) {
@@ -448,7 +451,8 @@ public class SyncService {
                         watermark,
                         SNAPSHOT_LIMIT + 1,
                         includeWorkReports ? ReportChanges.CURRENT : ReportChanges.NONE,
-                        includeWorkTimes);
+                        includeWorkTimes,
+                        true);
         var orders = workOrders(account);
         if (orders.size() > SNAPSHOT_LIMIT || changes.size() > SNAPSHOT_LIMIT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SNAPSHOT_TOO_LARGE");
