@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  AccountChanged, ApiError, changePassword, closeSession, listEquipment, login, passwordChangeRequired,
-  refresh, unauthorized, type Equipment, type Session,
+  AccountChanged, ApiError, changePassword, closeSession, listMachines, login, passwordChangeRequired,
+  refresh, unauthorized, type MachineSummary, type Session,
 } from '../shared/api';
+import { Requests } from '../features/requests/Requests';
 import { fr } from './fr';
 
 function connectionError(onlineMessage = fr.unavailable) {
@@ -33,20 +34,40 @@ export function passwordFailureMessage(failure: unknown) {
   return failureMessage(failure);
 }
 
+type View = 'equipment' | 'requests';
+
+export function SectionNavigation({ view, busy, show, signOut }: {
+  view: View;
+  busy: boolean;
+  show: (view: View) => void;
+  signOut: () => void;
+}) {
+  return (
+    <nav aria-label={fr.navigation}>
+      <button aria-pressed={view === 'equipment'} disabled={busy} onClick={() => show('equipment')}>{fr.equipment}</button>{' '}
+      <button aria-pressed={view === 'requests'} disabled={busy} onClick={() => show('requests')}>{fr.requests}</button>{' '}
+      <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
+    </nav>
+  );
+}
+
 export function App() {
   const [session, setSession] = useState<Session>();
-  const [items, setItems] = useState<Equipment[]>();
+  const [items, setItems] = useState<MachineSummary[]>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [view, setView] = useState<View>('equipment');
+  const [submittingRequest, setSubmittingRequest] = useState(false);
 
   function endSession(message: string) {
     setSession(undefined);
     setItems(undefined);
+    setView('equipment');
     setError(message);
   }
 
   async function showEquipment(current: Session) {
-    setItems(await listEquipment(current, setSession));
+    setItems(await listMachines(current, setSession));
   }
 
   function requirePasswordChange() {
@@ -59,7 +80,7 @@ export function App() {
     if (!current.passwordChangeRequired) await showEquipment(current);
   }
 
-  function showFailure(failure: unknown, message = failureMessage) {
+  function sessionFailure(failure: unknown) {
     if (failure instanceof AccountChanged) {
       endSession(fr.accountChanged);
     } else if (unauthorized(failure)) {
@@ -67,8 +88,18 @@ export function App() {
     } else if (passwordChangeRequired(failure)) {
       requirePasswordChange();
     } else {
-      setError(message(failure));
+      return false;
     }
+    return true;
+  }
+
+  function showFailure(failure: unknown, message = failureMessage) {
+    if (!sessionFailure(failure)) setError(message(failure));
+  }
+
+  function show(next: typeof view) {
+    setView(next);
+    setError('');
   }
 
   useEffect(() => {
@@ -79,7 +110,7 @@ export function App() {
         if (!active) return;
         setSession(current);
         if (current.passwordChangeRequired) return;
-        const items = await listEquipment(current, (renewed) => {
+        const items = await listMachines(current, (renewed) => {
           if (active) setSession(renewed);
         });
         if (active) setItems(items);
@@ -196,15 +227,22 @@ export function App() {
             <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
           </section>
         ) : session ? (
-          <section aria-labelledby="equipment-title">
-            <h2 id="equipment-title">{fr.equipment}</h2>
-            <button disabled={busy} onClick={refreshList}>{fr.refresh}</button>{' '}
-            <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
-            {items?.length === 0 && <p>{fr.emptyEquipment}</p>}
-            {items && items.length > 0 && (
-              <ul>{items.map((item) => <li key={item.id}>{item.name}</li>)}</ul>
+          <>
+            <SectionNavigation view={view} busy={busy || submittingRequest} show={show} signOut={signOut} />
+            {view === 'requests' ? (
+              <Requests session={session} keep={setSession} onSessionFailure={sessionFailure}
+                onSubmittingChange={setSubmittingRequest} />
+            ) : (
+              <section aria-labelledby="equipment-title">
+                <h2 id="equipment-title">{fr.equipment}</h2>
+                <button disabled={busy} onClick={refreshList}>{fr.refresh}</button>
+                {items?.length === 0 && <p>{fr.emptyEquipment}</p>}
+                {items && items.length > 0 && (
+                  <ul>{items.map((item) => <li key={item.id}>{item.code} — {item.name}</li>)}</ul>
+                )}
+              </section>
             )}
-          </section>
+          </>
         ) : (
           <form onSubmit={signIn}>
             <label>{fr.email} <input name="email" type="email" autoComplete="username" required /></label>

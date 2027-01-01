@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { ApiError } from '../shared/api';
-import { App, failureMessage, passwordFailureMessage, passwordProblem } from './App';
+import { App, SectionNavigation, failureMessage, passwordFailureMessage, passwordProblem } from './App';
 import { fr } from './fr';
 
 test('SOC01 renders a labelled login form with browser credential hints', () => {
@@ -54,4 +54,13 @@ test.each([
   [new ApiError(429, 'LOGIN_THROTTLED'), fr.throttled],
 ])('SOC07_password change refusal %s is explained in French', (failure, message) => {
   expect(passwordFailureMessage(failure)).toBe(message);
+});
+
+test.each([true, false])('INT01_navigation and sign-out are disabled only while busy (%s)', (busy) => {
+  const html = renderToStaticMarkup(
+    <SectionNavigation view="requests" busy={busy} show={() => undefined} signOut={() => undefined} />,
+  );
+  const buttons = html.match(/<button[^>]*>/g) ?? [];
+  expect(buttons).toHaveLength(3);
+  for (const button of buttons) expect(button.includes('disabled=""')).toBe(busy);
 });
