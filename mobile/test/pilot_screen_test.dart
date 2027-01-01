@@ -153,7 +153,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Presse hydraulique'), findsNothing);
-    expect(find.text('Se connecter').hitTestable(), findsOneWidget);
+    expect(find.text(const ReportLocalizations().renewSession), findsOneWidget);
   });
 
   testWidgets('MOB05_offline_restart_displays_cached_sync_time', (
