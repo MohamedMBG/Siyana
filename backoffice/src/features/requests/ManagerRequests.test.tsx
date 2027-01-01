@@ -1,0 +1,43 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test } from 'vitest';
+import { fr } from '../../app/fr';
+import { ApiError, type InterventionRequest } from '../../shared/api';
+import { readReason } from '../../shared/ui';
+import { DecisionForm, decisionFailure } from './ManagerRequests';
+import { RequestDetail } from './Requests';
+
+const submitted: InterventionRequest = {
+  id: '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d', siteId: '0d8f1c2b-3a4e-4f5a-9b6c-7d8e9f0a1b2c',
+  equipmentId: 'e80ab88f-77d7-468d-a7a0-238a162b7084', symptom: 'Fuite fictive', severity: 'HIGH',
+  machineStopped: false, stoppedAt: null, status: 'SUBMITTED', requestedBy: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b',
+  requestedAt: '2026-12-25T09:05:00Z', decidedBy: null, decidedAt: null, decisionReason: null, version: 0,
+};
+
+test.each(['', '   ', 'a'.repeat(1001), 'Ligne\nsuivante', 'a\u0000b'])('INT02_invalid reason %j is rejected', (value) => {
+  expect(readReason(value)).toBeNull();
+});
+test('INT02_decision reason is trimmed and counted in Unicode characters', () => {
+  expect(readReason('  Motif fictif  ')).toBe('Motif fictif');
+  expect(readReason('é'.repeat(1000))).toBe('é'.repeat(1000));
+});
+test.each([400, 403, 404, 409, 500])('INT02_decision failure %s has a safe message', (status) => {
+  const messages: Record<number, string> = {
+    400: fr.decisionInvalid, 403: fr.managerForbidden, 404: fr.decisionNotFound,
+    409: fr.decisionConflict, 500: fr.decisionUncertain,
+  };
+  expect(decisionFailure(new ApiError(status))).toBe(messages[status]);
+});
+test('INT02_form requires explicit choice and reason without a default decision', () => {
+  const html = renderToStaticMarkup(<DecisionForm request={submitted} busy={false} onDecide={() => undefined} />);
+  expect(html.match(/<input[^>]*name="reason"[^>]*>/)?.[0]).toContain('required=""');
+  expect(html).toContain(`>${fr.acceptRequest}</button>`);
+  expect(html).toContain(`>${fr.rejectRequest}</button>`);
+  expect(html).not.toContain('type="submit"');
+});
+test('INT02_manager sees the author and reason of every decided request', () => {
+  const decided: InterventionRequest = { ...submitted, status: 'REJECTED', decidedBy: submitted.requestedBy,
+    decidedAt: '2026-12-25T10:00:00Z', decisionReason: 'Doublon fictif', version: 1 };
+  const html = renderToStaticMarkup(<RequestDetail item={decided} machines={[]} />);
+  expect(html).toContain(fr.requestedBy);
+  expect(html).toContain('Doublon fictif');
+});

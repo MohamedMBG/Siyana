@@ -1,13 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test } from 'vitest';
-import { ApiError } from '../shared/api';
+import { afterEach, expect, test, vi } from 'vitest';
+import { ApiError, type Session } from '../shared/api';
 import { App, SectionNavigation, failureMessage, passwordFailureMessage, passwordProblem } from './App';
 import { fr } from './fr';
+import { allowedSections, sections } from './sections';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 test('SOC01 renders a labelled login form with browser credential hints', () => {
   const html = renderToStaticMarkup(<App />);
   expect(html).toContain('<main>');
-  expect(html).toContain('<h1>Back-office de maintenance</h1>');
+  expect(html).toContain('<h1>Connexion</h1>');
   expect(html).toContain('autoComplete="username"');
   expect(html).toContain('type="password"');
   expect(html).toContain('autoComplete="current-password"');
@@ -58,9 +63,42 @@ test.each([
 
 test.each([true, false])('INT01_navigation and sign-out are disabled only while busy (%s)', (busy) => {
   const html = renderToStaticMarkup(
-    <SectionNavigation view="requests" busy={busy} show={() => undefined} signOut={() => undefined} />,
+    <SectionNavigation sections={sections} view="requests" busy={busy} show={() => undefined} signOut={() => undefined} />,
   );
   const buttons = html.match(/<button[^>]*>/g) ?? [];
-  expect(buttons).toHaveLength(3);
+  expect(buttons).toHaveLength(6);
   for (const button of buttons) expect(button.includes('disabled=""')).toBe(busy);
+});
+
+const session: Session = { accessToken: 'access-x-1', accountId: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b', passwordChangeRequired: false };
+const requests = '/api/v1/intervention-requests/mine';
+const queue = '/api/v1/intervention-requests?status=SUBMITTED';
+
+// Answers each read of the navigation check with its own refusal, or with an empty list.
+function server(refusals: Record<string, [number, string]>) {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    const refusal = refusals[path];
+    return refusal ? Response.json({ code: refusal[1] }, { status: refusal[0] }) : Response.json([]);
+  }));
+}
+
+async function navigation() {
+  const allowed = await allowedSections(session, () => undefined);
+  return allowed.map(({ id }) => id);
+}
+
+test.each([
+  ['a manager', {}, ['equipment', 'requests', 'decisions', 'workOrders']],
+  ['an operator or a technician', { [queue]: [403, 'ACCESS_DENIED'] }, ['equipment', 'requests']],
+  ['a storekeeper', { [requests]: [403, 'ACCESS_DENIED'], [queue]: [403, 'ACCESS_DENIED'] }, ['equipment']],
+  ['a manager during an outage', { [requests]: [503, 'INTERNAL_ERROR'], [queue]: [503, 'INTERNAL_ERROR'] },
+    ['equipment', 'requests', 'decisions', 'workOrders']],
+] as [string, Record<string, [number, string]>, string[]][])('SOC02_navigation of %s shows only the sections of the role', async (_case, refusals, expected) => {
+  server(refusals);
+  expect(await navigation()).toEqual(expected);
+});
+
+test('SOC07_navigation check reports a required password change instead of hiding sections', async () => {
+  server({ [queue]: [403, 'PASSWORD_CHANGE_REQUIRED'] });
+  await expect(navigation()).rejects.toMatchObject({ code: 'PASSWORD_CHANGE_REQUIRED' });
 });

@@ -2,9 +2,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, test, vi } from 'vitest';
 import { fr } from '../../app/fr';
 import { ApiError, type InterventionRequest, type Session } from '../../shared/api';
+import { fieldError, formErrorId } from '../../shared/ui';
 import {
-  fieldError, readRequest, RequestForm, requestErrorId, requestFailureMessage, Requests, RequestTable,
-  submitFailureMessage,
+  readRequest, RequestDetail, RequestForm, requestFailureMessage, Requests, RequestTable, submitFailureMessage,
 } from './Requests';
 
 afterEach(() => {
@@ -80,7 +80,7 @@ test.each([[true, fr.unavailable], [false, fr.offline]])(
 );
 
 test('INT01_form asks for every mandatory field and the stop time only after a stoppage', () => {
-  const html = renderToStaticMarkup(<RequestForm machines={[machine]} busy={false} onSubmit={async () => true} />);
+  const html = renderToStaticMarkup(<RequestForm machines={[machine]} busy={false} onSubmit={() => undefined} onCancel={() => undefined} />);
   for (const name of ['equipmentId', 'symptom', 'severity', 'machineStopped']) {
     expect(html.match(new RegExp(`<(input|select)[^>]*name="${name}"[^>]*>`))?.[0]).toContain('required=""');
   }
@@ -91,24 +91,25 @@ test('INT01_form asks for every mandatory field and the stop time only after a s
 });
 
 test('INT01_no machine on the requester sites offers no form', () => {
-  const html = renderToStaticMarkup(<RequestForm machines={[]} busy={false} onSubmit={async () => true} />);
+  const html = renderToStaticMarkup(<RequestForm machines={[]} busy={false} onSubmit={() => undefined} onCancel={() => undefined} />);
   expect(html).toBe(`<p>${fr.noMachines}</p>`);
 });
 
 test('INT01_requester sees state, decision, its author and reason of each request', () => {
-  const html = renderToStaticMarkup(<RequestTable items={[pending, rejected]} machines={[machine]} />);
-  expect(html).toContain('<th scope="col">État</th>');
-  expect(html).toContain('<td>Soumise</td>');
-  expect(html).toContain(`<td>${fr.notDecided}</td>`);
-  expect(html).toContain('<td>Oui, depuis le 25/12/2026 10:00</td>');
-  expect(html).toContain('<td>Rejetée</td>');
-  expect(html).toContain(`<td>${manager}</td>`);
-  expect(html).toContain('<td>Doublon de la demande du matin</td>');
-  expect(html).toContain('<td>PMP-01 — Pompe de démonstration</td>');
+  const table = renderToStaticMarkup(<RequestTable items={[pending, rejected]} machines={[machine]} busy={false} onOpen={() => undefined} />);
+  expect(table).toContain('scope="col">État</th>');
+  for (const text of ['>Soumise</span>', '>Rejetée</span>', '>PMP-01 — Pompe de démonstration</td>', 'aria-label="Suivre : Fuite au joint"']) {
+    expect(table).toContain(text);
+  }
+  const undecided = renderToStaticMarkup(<RequestDetail item={pending} machines={[machine]} />);
+  expect(undecided).toContain(`<p>${fr.notDecided}</p>`);
+  expect(undecided).toContain('<dd>Oui, depuis le 25/12/2026 10:00</dd>');
+  const decided = renderToStaticMarkup(<RequestDetail item={rejected} machines={[machine]} />);
+  for (const text of ['>Rejetée</span>', `<dd>${manager}</dd>`, '<dd>Doublon de la demande du matin</dd>']) expect(decided).toContain(text);
 });
 
 test('INT01_requester without any request is told so', () => {
-  expect(renderToStaticMarkup(<RequestTable items={[]} machines={[machine]} />)).toBe(`<p>${fr.emptyRequests}</p>`);
+  expect(renderToStaticMarkup(<RequestTable items={[]} machines={[machine]} busy={false} onOpen={() => undefined} />)).toBe(`<p class="card empty">${fr.emptyRequests}</p>`);
 });
 
 test('INT01_requests view shows loading and no form before the server answers', () => {
@@ -124,28 +125,28 @@ test.each([
   ['severity', /<select[^>]*name="severity"[^>]*>/],
 ])('INT01_invalid %s is flagged and points to the error message', (field, control) => {
   const html = renderToStaticMarkup(
-    <RequestForm machines={[machine]} busy={false} invalid={field as 'symptom'} onSubmit={async () => true} />,
+    <RequestForm machines={[machine]} busy={false} invalid={field as 'symptom'} onSubmit={() => undefined} onCancel={() => undefined} />,
   );
   const tag = html.match(control)?.[0] ?? '';
   expect(tag).toContain('aria-invalid="true"');
-  expect(tag).toMatch(new RegExp(`aria-describedby="[^"]*\\b${requestErrorId}\\b`));
+  expect(tag).toMatch(new RegExp(`aria-describedby="[^"]*\\b${formErrorId}\\b`));
   expect(html.match(/aria-invalid/g)).toHaveLength(1);
 });
 
 test('INT01_invalid stoppage presence flags both choices, an unflagged form flags nothing', () => {
   const flagged = renderToStaticMarkup(
-    <RequestForm machines={[machine]} busy={false} invalid="machineStopped" onSubmit={async () => true} />,
+    <RequestForm machines={[machine]} busy={false} invalid="machineStopped" onSubmit={() => undefined} onCancel={() => undefined} />,
   );
-  expect(flagged.match(/<input[^>]*type="radio"[^>]*aria-invalid="true"[^>]*aria-describedby="request-error"/g)).toHaveLength(2);
-  const clean = renderToStaticMarkup(<RequestForm machines={[machine]} busy={false} onSubmit={async () => true} />);
+  expect(flagged.match(/<input[^>]*type="radio"[^>]*aria-invalid="true"[^>]*aria-describedby="form-error"/g)).toHaveLength(2);
+  const clean = renderToStaticMarkup(<RequestForm machines={[machine]} busy={false} onSubmit={() => undefined} onCancel={() => undefined} />);
   expect(clean).not.toContain('aria-invalid');
-  expect(clean).not.toContain(requestErrorId);
+  expect(clean).not.toContain(formErrorId);
 });
 
 test('INT01_invalid stop time and symptom keep their own description next to the error message', () => {
-  expect(fieldError('stoppedAt', 'stoppedAt')).toEqual({ 'aria-invalid': true, 'aria-describedby': requestErrorId });
+  expect(fieldError('stoppedAt', 'stoppedAt')).toEqual({ 'aria-invalid': true, 'aria-describedby': formErrorId });
   expect(fieldError('symptom', 'symptom', 'symptom-rule'))
-    .toEqual({ 'aria-invalid': true, 'aria-describedby': `symptom-rule ${requestErrorId}` });
+    .toEqual({ 'aria-invalid': true, 'aria-describedby': `symptom-rule ${formErrorId}` });
   expect(fieldError('symptom', 'severity', 'symptom-rule')).toEqual({ 'aria-describedby': 'symptom-rule' });
   expect(fieldError(undefined, 'severity')).toEqual({});
 });
@@ -173,7 +174,7 @@ test('INT01_submission answered by a gateway failure warns that the request may 
 });
 
 test('INT01_pending submission freezes the form controls and submit button', () => {
-  const html = renderToStaticMarkup(<RequestForm machines={[machine]} busy onSubmit={async () => false} />);
+  const html = renderToStaticMarkup(<RequestForm machines={[machine]} busy onSubmit={() => undefined} onCancel={() => undefined} />);
   for (const name of ['equipmentId', 'symptom', 'severity']) {
     expect(html.match(new RegExp(`<(input|select)[^>]*name="${name}"[^>]*>`))?.[0]).toContain('disabled=""');
   }
