@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../features/equipment/machine_qr.dart';
@@ -47,6 +49,8 @@ class _SiyanaScanState extends State<SiyanaScan> {
   String? missingId;
   bool looking = false;
   bool cardOpen = false;
+  String? closedId;
+  Timer? closedTimer;
 
   @override
   void initState() {
@@ -56,8 +60,17 @@ class _SiyanaScanState extends State<SiyanaScan> {
 
   @override
   void dispose() {
+    closedTimer?.cancel();
     code.dispose();
     super.dispose();
+  }
+
+  /// Leaving a card does not reopen it while its QR is still in view: the same
+  /// code is read again only after it has been out of sight for a moment.
+  void ignoreWhileInView(String id) {
+    closedId = id;
+    closedTimer?.cancel();
+    closedTimer = Timer(const Duration(seconds: 3), () => closedId = null);
   }
 
   Future<void> search() async {
@@ -71,6 +84,10 @@ class _SiyanaScanState extends State<SiyanaScan> {
       if (result != _Result.unknownQr) {
         setState(() => result = _Result.unknownQr);
       }
+      return;
+    }
+    if (id == closedId) {
+      ignoreWhileInView(id);
       return;
     }
     await lookup(() => widget.findById(id), scannedId: id);
@@ -101,6 +118,7 @@ class _SiyanaScanState extends State<SiyanaScan> {
       }
       setState(() => cardOpen = true);
       await widget.onOpen(machine);
+      if (mounted && scannedId != null) ignoreWhileInView(scannedId);
     } catch (_) {
       if (mounted) setState(() => result = _Result.unreadable);
     } finally {

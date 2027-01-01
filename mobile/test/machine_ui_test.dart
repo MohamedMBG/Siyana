@@ -200,6 +200,60 @@ void main() {
     expect(opened, [_press]);
   });
 
+  testWidgets('MOB02_a_closed_card_stays_closed_while_its_qr_is_in_view', (
+    tester,
+  ) async {
+    await tester.pumpWidget(scan());
+    await tester.tap(find.text(_scan));
+    await tester.pumpAndSettle();
+    for (var read = 0; read < 3; read++) {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.text(_scan));
+      await tester.pump();
+    }
+    expect(opened, [_press]);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(find.text(_scan));
+    await tester.pumpAndSettle();
+    expect(opened, [_press, _press]);
+  });
+
+  testWidgets('MOB02_camera_starts_again_after_a_visit_to_the_settings', (
+    tester,
+  ) async {
+    final previous = MobileScannerPlatform.instance;
+    final camera = _Camera();
+    MobileScannerPlatform.instance = camera;
+    addTearDown(() => MobileScannerPlatform.instance = previous);
+    Future<void> follow(List<AppLifecycleState> states) async {
+      states.forEach(tester.binding.handleAppLifecycleStateChanged);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(scan(scanner: mobileQrScanner));
+    await tester.pumpAndSettle();
+    expect(find.text('Accès à la caméra refusé'), findsOneWidget);
+    expect(camera.starts, 1);
+
+    // The permission dialog only takes the focus: it must not ask again.
+    await follow([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    expect(camera.starts, 1);
+
+    camera.allowed = true;
+    await follow([
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+    expect(camera.starts, 2);
+    expect(find.text('Accès à la caméra refusé'), findsNothing);
+    expect(find.text('Image de la caméra'), findsOneWidget);
+  });
+
   test('MOB02_a_machine_qr_is_found_among_other_codes', () {
     Barcode code(String text, [BarcodeFormat format = BarcodeFormat.qrCode]) =>
         Barcode(rawValue: text, format: format);
@@ -330,6 +384,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+}
+
+class _Camera extends MobileScannerPlatform {
+  bool allowed = false;
+  int starts = 0;
+
+  @override
+  Stream<BarcodeCapture?> get barcodesStream => const Stream.empty();
+
+  @override
+  Stream<TorchState> get torchStateStream => const Stream.empty();
+
+  @override
+  Stream<double> get zoomScaleStateStream => const Stream.empty();
+
+  @override
+  Widget buildCameraView() => const Text('Image de la caméra');
+
+  @override
+  Future<MobileScannerViewAttributes> start(StartOptions startOptions) async {
+    starts++;
+    if (!allowed) {
+      throw const MobileScannerException(
+        errorCode: MobileScannerErrorCode.permissionDenied,
+      );
+    }
+    return const MobileScannerViewAttributes(
+      cameraDirection: CameraFacing.back,
+      currentTorchMode: TorchState.unavailable,
+      size: Size(640, 480),
+    );
+  }
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> updateScanWindow(Rect? window) async {}
+
+  @override
+  Future<void> dispose() async {}
 }
 
 Widget _host(Widget child, {double scale = 1}) => MaterialApp(
