@@ -60,9 +60,9 @@ public class SyncService {
     public record Ack(UUID operationId, long revision, long version) {}
 
     /**
-     * A journal entry: a note, or a report ({@code type} WORK_REPORT, ADR-043). The journal
-     * returns every accepted revision of a report, the initial load only its current state. The
-     * fields that do not apply to the entry are left out of the JSON.
+     * A journal entry: a note, or a report ({@code type} WORK_REPORT, ADR-043). The journal returns
+     * every accepted revision of a report, the initial load only its current state. The fields that
+     * do not apply to the entry are left out of the JSON.
      */
     public record Change(
             long revision,
