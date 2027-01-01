@@ -26,7 +26,8 @@ erDiagram
     EQUIPMENT ||--o{ WORK_ORDERS : concerne
     WORK_ORDERS ||--o{ WORK_ORDER_STATUS_HISTORY : trace
     WORK_ORDERS ||--o{ WORK_REPORTS : documente
-    WORK_REPORTS ||--o{ TIME_ENTRIES : impute
+    WORK_ORDERS ||--o{ WORK_TIME_ENTRIES : comporte
+    WORK_REPORTS |o--o{ WORK_TIME_ENTRIES : regroupe
     WORK_REPORTS ||--o{ CHECKLIST_RESULTS : renseigne
     WORK_REPORTS ||--o{ PART_CONSUMPTIONS : consomme
     WORK_REPORTS |o--o{ ATTACHMENTS : "photos du rapport"
@@ -48,7 +49,7 @@ erDiagram
 
 Une DI est liée à zéro ou un épisode de panne, et un épisode peut regrouper plusieurs DI d'un même arrêt ; le lien facultatif est porté par `intervention_requests` (PAN-01, ADR-003). Le responsable valide le début de la panne à l'acceptation de la DI, avant la création du premier OT ; l'heure déclarée reste modifiable avec un motif audité.
 
-Chaque rapport regroupe ses temps, ses résultats de checklist, ses consommations et ses photos (INT-06). Ces éléments se rattachent à l'OT par le rapport. La relation dessinée pour `attachments` concerne uniquement les photos du rapport. Les autres rattachements de `attachments` et ceux de `audit_events` restent hors du schéma.
+Chaque rapport regroupe ses temps, ses résultats de checklist, ses consommations et ses photos (INT-06). Une ligne de temps rejoint le rapport par le couple OT et technicien, même si le diagnostic et les actions restent à saisir. La relation dessinée pour `attachments` concerne uniquement les photos du rapport. Les autres rattachements de `attachments` et ceux de `audit_events` restent hors du schéma.
 
 Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou lorsque l'OT du plan est déjà ouvert (ADR-004). Une consommation validée produit au plus un mouvement de stock lié (ADR-008). `operating_windows` se rattache à un site ou à un équipement (PAN-03).
 
@@ -62,7 +63,7 @@ Plusieurs occurrences peuvent être couvertes par un même OT, en rattrapage ou 
 | Signalement | `intervention_requests` | Équipement, symptôme, gravité, arrêt et son heure, auteur, état, décision, motif, dates |
 | Pannes | `failure_episodes`, `downtime_intervals`, `operating_windows`, `repair_sessions` | DI regroupées, début de panne validé, remise en service, fenêtre de production, réparation active |
 | Intervention | `work_orders`, `work_order_status_history` | DI facultative, épisode facultatif, type, priorité, affectation, dates, version |
-| Exécution | `work_reports`, `time_entries`, `checklist_results` | Diagnostic, actions, auteur, durée humaine, taux copié, version, rapport lié aux temps et aux résultats de checklist |
+| Exécution | `work_reports`, `work_time_entries`, `checklist_results` | Diagnostic, actions, auteur, durée humaine, taux copié à la validation, version, rapport lié aux temps et aux résultats de checklist |
 | Préventif | `preventive_plans`, `checklist_items`, `preventive_occurrences` | Équipement, calendrier/compteur, intervalle, occurrence unique, OT lié |
 | Compteurs | `equipment_counters`, `counter_readings` | Unité, valeur cumulative, date observée, validation |
 | Stock | `parts`, `stock_balances`, `stock_movements`, `part_consumptions` | Magasin, quantité décimale, prix copié, rapport et OT associé, état de validation |
@@ -207,12 +208,23 @@ L’état `ACCEPTED` de la DI est contrôlé par le serveur à la création de l
 
 ### Rapports d’intervention créés par V15 (INT-06)
 
-La migration `V15__work_reports.sql` crée les tables suivantes dans le schéma `siyana` ([ADR-043](decisions.md#adr-043--rapport-dintervention--diagnostic-actions-et-temps-55)). Le technicien affecté écrit son rapport uniquement par la commande de synchronisation `WORK_REPORT`. Les temps, les résultats de checklist, les pièces et les photos ne sont pas encore portés par ces tables.
+La migration `V15__work_reports.sql` crée les tables suivantes dans le schéma `siyana` ([ADR-043](decisions.md#adr-043--rapport-dintervention--diagnostic-actions-et-temps-55)). Le technicien affecté écrit le diagnostic et les actions par la commande de synchronisation `WORK_REPORT`.
 
 | Table | Colonnes et contraintes |
 |---|---|
 | `work_reports` | Clé primaire `(work_order_id, technician_id)` : un rapport par OT et par technicien. `work_order_id` UUID, clé étrangère vers `work_orders.id`. `technician_id` UUID, clé étrangère vers `users.id`, auteur tiré de la session. `diagnosis` et `actions` textes facultatifs de 4 000 caractères au plus, conservés tels que saisis ; une contrainte exige que l’un des deux soit renseigné. `version` entier, 1 à la création, augmenté de 1 à chaque modification acceptée. `revision` entier unique, révision du journal de la dernière modification. `operation_id` UUID de la dernière commande appliquée. `observed_at` date du téléphone et `received_at` date d’enregistrement serveur de la dernière modification, en `timestamptz`. |
 | `work_report_operations` | Reçu idempotent et entrée de journal de chaque commande de rapport appliquée. Clé primaire `(account_id, operation_id)`. `device_id`, `work_order_id`, `base_version` (0 ou plus), `diagnosis`, `actions` et `observed_at` conservent le contenu qu’une reprise doit reproduire. `revision` entier unique et `acknowledged_version`, égale à `base_version + 1`, forment l’accusé initial. `received_at` conserve la date d’enregistrement de cette révision côté serveur. L’index `(account_id, revision)` sert la lecture du journal. La clé étrangère `(work_order_id, account_id)` vers `work_reports (work_order_id, technician_id)` rattache le reçu à son rapport. |
+
+### Lignes de temps créées par V16 (INT-06)
+
+La migration `V16__work_time_entries.sql` ajoute `siyana.work_time_entries`. Chaque ligne enregistre un temps humain et sert de reçu idempotent et d’entrée de journal. Le couple `(work_order_id, account_id)` désigne le même rapport que `work_reports (work_order_id, technician_id)`. Les deux clés étrangères couvrent directement l’OT et le compte afin de permettre la saisie du temps avant le diagnostic.
+
+| Colonnes ou contraintes | Règle |
+|---|---|
+| `account_id`, `entry_id` | UUID obligatoires. Clé primaire `(account_id, entry_id)`. Le compte vient de la session et référence `users.id`. Le mobile crée `entry_id`. |
+| `work_order_id`, `device_id`, `operation_id` | UUID obligatoires. `work_order_id` référence `work_orders.id`. La contrainte d’unicité `(account_id, operation_id)` permet de retrouver le reçu. |
+| `started_at`, `ended_at`, `duration_minutes` | Début et fin en `timestamptz`, durée entière de 0 à 2 147 483 647 minutes. La base impose que la durée corresponde à l’écart entre la fin et le début. L’index `(account_id, started_at)` sert à rechercher les chevauchements. Le serveur vérifie cette règle sur tous les OT du technicien sous le verrou du journal. |
+| `observed_at`, `received_at`, `revision` | Date de saisie sur le téléphone, date d’enregistrement côté serveur en `timestamptz`, et révision positive unique du journal. Les trois valeurs sont obligatoires. Le reçu garde la révision initiale et renvoie la version fixe 1. |
 
 ## 3. Tables de synchronisation
 
@@ -260,8 +272,10 @@ Toutes les colonnes sont obligatoires.
 Depuis V15, le journal incrémental réunit les notes de `sync_report` et les
 modifications acceptées de `work_report_operations`, ordonnées par révision.
 Le chargement initial avec `includeWorkReports=true` utilise `work_reports.revision` pour servir le dernier
-état de chaque rapport dans son instantané. Un même
-`operation_id` ne sert qu’une fois par compte, note ou rapport
+état de chaque rapport dans son instantané. Depuis V16, le chargement
+initial et le journal incrémental ajoutent les lignes autorisées de
+`work_time_entries` quand `includeWorkTimes=true`. Un même
+`operation_id` ne sert qu’une fois par compte, pour une note, une modification du rapport ou une ligne de temps
 ([ADR-043](decisions.md#adr-043--rapport-dintervention--diagnostic-actions-et-temps-55)).
 
 | SQLite | Fonction |

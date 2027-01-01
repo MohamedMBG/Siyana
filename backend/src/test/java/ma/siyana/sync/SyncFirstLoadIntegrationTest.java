@@ -519,6 +519,45 @@ class SyncFirstLoadIntegrationTest {
     }
 
     @Test
+    void INT06_SYN01_snapshotLimitCountsOnlyRequestedTimes() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            String token = round.technicianToken();
+            UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
+            round.plan(press, round.technician(), "2027-06-01T07:00:00Z");
+            String order = round.plan(press, round.technician(), "2027-06-02T07:00:00Z");
+            round.status(order, "IN_PROGRESS");
+            notesInBulk(jdbc, round, 1, 499);
+            var time =
+                    round.call(
+                            "POST",
+                            "sync/operations",
+                            token,
+                            """
+                            {"type":"WORK_TIME","deviceId":"%s","operationId":"%s","workOrderId":"%s","entryId":"%s","observedAt":"2027-06-01T10:00:00Z","startedAt":"2027-06-01T08:00:00Z","durationMinutes":60}
+                            """
+                                    .formatted(
+                                            UUID.randomUUID(),
+                                            UUID.randomUUID(),
+                                            order,
+                                            UUID.randomUUID()));
+            assertThat(time.statusCode()).isEqualTo(200);
+            String timed = "sync/bootstrap?includeWorkTimes=true";
+            var full = round.call("GET", timed, token, null);
+            assertThat(full.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Object>>read(full.body(), "$.changes")).hasSize(500);
+
+            notesInBulk(jdbc, round, 501, 501);
+            var refused = round.call("GET", timed, token, null);
+            assertProblem(refused, 409, "SNAPSHOT_TOO_LARGE");
+            assertThat(refused.body()).doesNotContain("changes", "nextCursor");
+            String notes = round.bootstrap(token);
+            assertThat(JsonPath.<List<Object>>read(notes, "$.changes")).hasSize(500);
+            assertThat(JsonPath.<Integer>read(notes, "$.nextCursor")).isEqualTo(501);
+        });
+    }
+
+    @Test
     void SYN01_noteCommittedDuringTheLoadArrivesOnceInTheNextPull() throws Exception {
         withRound(round -> {
             var jdbc = round.jdbc();
