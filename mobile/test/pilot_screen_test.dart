@@ -320,6 +320,7 @@ void main() {
     // The refusal reason pushes the server copy below the first screen.
     final server = find.text(strings.serverReportCopy, skipOffstage: false);
     await tester.ensureVisible(server);
+    await tester.pumpAndSettle();
     expect(server.hitTestable(), findsOneWidget);
     expect(_serverText('Joint usé'), findsOneWidget);
     expect(_serverText('Inspection visuelle'), findsOneWidget);
