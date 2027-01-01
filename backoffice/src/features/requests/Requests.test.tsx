@@ -18,13 +18,13 @@ const machine = {
 const manager = '8c7b6a5d-4e3f-4a1b-8c9d-0e1f2a3b4c5d';
 const pending: InterventionRequest = {
   id: '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d', siteId: machine.siteId, equipmentId: machine.id,
-  symptom: 'Fuite au joint', severity: 'HIGH', machineStopped: true, stoppedAt: '2026-12-25T09:00:00Z',
-  status: 'SUBMITTED', requestedBy: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b', requestedAt: '2026-12-25T09:05:00Z',
+  symptom: 'Fuite au joint', severity: 'HIGH', machineStopped: true, stoppedAt: '2026-07-25T09:00:00Z',
+  status: 'SUBMITTED', requestedBy: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b', requestedAt: '2026-07-25T09:05:00Z',
   decidedBy: null, decidedAt: null, decisionReason: null, version: 0,
 };
 const rejected: InterventionRequest = {
   ...pending, id: '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e', machineStopped: false, stoppedAt: null,
-  severity: 'LOW', status: 'REJECTED', decidedBy: manager, decidedAt: '2026-12-25T10:00:00Z',
+  severity: 'LOW', status: 'REJECTED', decidedBy: manager, decidedAt: '2026-07-25T10:00:00Z',
   decisionReason: 'Doublon de la demande du matin', version: 1,
 };
 
@@ -43,8 +43,8 @@ test('INT01_complete request without a stoppage is sent trimmed with no stop tim
 });
 
 test('INT01_stop time typed in site time is sent in UTC', () => {
-  expect(readRequest(form({ ...complete, machineStopped: 'true', stoppedAt: '2026-12-25T10:00' })))
-    .toMatchObject({ machineStopped: true, stoppedAt: '2026-12-25T09:00:00.000Z' });
+  expect(readRequest(form({ ...complete, machineStopped: 'true', stoppedAt: '2026-07-25T10:00' })))
+    .toMatchObject({ machineStopped: true, stoppedAt: '2026-07-25T09:00:00.000Z' });
 });
 
 test.each([
@@ -58,7 +58,7 @@ test.each([
   ['with a stoppage but no time', { machineStopped: 'true', stoppedAt: '' }, 'stoppedAt', fr.missingStopTime],
   ['with a stop time in month 13', { machineStopped: 'true', stoppedAt: '2026-13-01T10:00' }, 'stoppedAt', fr.missingStopTime],
   ['with a stop time on February 31', { machineStopped: 'true', stoppedAt: '2026-02-31T10:00' }, 'stoppedAt', fr.missingStopTime],
-  ['with a stop time at hour 24', { machineStopped: 'true', stoppedAt: '2026-12-25T24:00' }, 'stoppedAt', fr.missingStopTime],
+  ['with a stop time at hour 24', { machineStopped: 'true', stoppedAt: '2026-07-25T24:00' }, 'stoppedAt', fr.missingStopTime],
 ])('INT01_incomplete request %s is refused before any request', (_case, change, field, message) => {
   expect(readRequest(form({ ...complete, ...change }))).toEqual({ field, message });
 });
@@ -103,7 +103,7 @@ test('INT01_requester sees state, decision, its author and reason of each reques
   }
   const undecided = renderToStaticMarkup(<RequestDetail item={pending} machines={[machine]} />);
   expect(undecided).toContain(`<p>${fr.notDecided}</p>`);
-  expect(undecided).toContain('<dd>Oui, depuis le 25/12/2026 10:00</dd>');
+  expect(undecided).toContain('<dd>Oui, depuis le 25/07/2026 10:00</dd>');
   const decided = renderToStaticMarkup(<RequestDetail item={rejected} machines={[machine]} />);
   for (const text of ['>Rejetée</span>', `<dd>${manager}</dd>`, '<dd>Doublon de la demande du matin</dd>']) expect(decided).toContain(text);
 });
