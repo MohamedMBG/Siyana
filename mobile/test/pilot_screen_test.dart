@@ -317,7 +317,8 @@ void main() {
           .onPressed,
       isNull,
     );
-    final server = find.text(strings.serverReportCopy);
+    // The refusal reason pushes the server copy below the first screen.
+    final server = find.text(strings.serverReportCopy, skipOffstage: false);
     await tester.ensureVisible(server);
     expect(server.hitTestable(), findsOneWidget);
     expect(_serverText('Joint usé'), findsOneWidget);
