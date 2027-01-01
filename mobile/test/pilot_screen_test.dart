@@ -251,6 +251,31 @@ void main() {
     expect(store.rows.last['base_version'], 3);
   });
 
+  testWidgets('INT06_text_over_the_server_limit_explains_why_it_waits', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    await _signIn(
+      tester,
+      orders: [_started],
+      cachedSync: DateTime.utc(2026, 12, 20),
+    );
+    await _tap(tester, find.text(_started.equipmentName));
+    final diagnosis = find.byType(TextField).first;
+    final save = find.widgetWithText(FilledButton, strings.save);
+
+    // Two code points each: within the field limit, above the server limit.
+    await tester.enterText(diagnosis, '👍🏽' * 2001);
+    await tester.pumpAndSettle();
+    expect(find.text(strings.reportTextTooLong), findsOneWidget);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    await tester.enterText(diagnosis, '👍🏽' * 2000);
+    await tester.pumpAndSettle();
+    expect(find.text(strings.reportTextTooLong), findsNothing);
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+  });
+
   testWidgets('INT06_blocked_report_displays_local_and_server_text', (
     tester,
   ) async {

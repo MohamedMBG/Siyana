@@ -198,6 +198,9 @@ class ReportLocalizations {
   String get serverReportCopy => 'Version du serveur';
   String get noServerReport => 'Aucun rapport du serveur en cache.';
   String get reportFieldEmpty => 'Non renseigné';
+  String get reportTextTooLong =>
+      'Texte trop long : certains caractères, comme les émojis, comptent '
+      'double ou plus. Raccourcissez-le pour l’enregistrer.';
   String get reportRequiresStartedOrder =>
       'Démarrez l’OT pour modifier le rapport.';
   String get workTimes => 'Temps de travail';

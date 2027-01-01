@@ -1032,9 +1032,14 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     final editable =
         !busy && allowed && state != 'frozen' && state != 'blocked';
     final texts = [diagnosis.text, actions.text];
+    // The field counts what the user sees; the server counts code points.
+    final tooLong = texts.any(
+      (text) => text.runes.length > ReportStore.maxNarrativeLength,
+    );
     final valid =
         texts.any((text) => text.trim().isNotEmpty) &&
-        texts.every((text) => text.isEmpty || text.trim().isNotEmpty);
+        texts.every((text) => text.isEmpty || text.trim().isNotEmpty) &&
+        !tooLong;
     return SiyanaReport(
       orderLabel: order.label,
       narrative: diagnosis,
@@ -1045,7 +1050,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       isOnline: hasLink,
       busy: busy,
       editable: editable,
-      message: message.isNotEmpty || allowed
+      message: tooLong
+          ? _strings.reportTextTooLong
+          : message.isNotEmpty || allowed
           ? message
           : _strings.reportRequiresStartedOrder,
       onBack: closeReport,
