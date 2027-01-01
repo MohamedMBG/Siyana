@@ -128,6 +128,34 @@ void main() {
     },
   );
 
+  testWidgets('MOB02_an_ended_session_closes_the_machine_card', (tester) async {
+    final api = await _signIn(
+      tester,
+      scanner: (context, onCode) => TextButton(
+        onPressed: () => onCode(_machine.id),
+        child: const Text('Simuler le scan'),
+      ),
+    );
+    final gate = Completer<void>();
+    api.bootstrapGate = gate.future;
+    await _tap(tester, find.text('Synchro'));
+    await tester.tap(find.text('Synchroniser'));
+    await tester.pump();
+    await tester.tap(find.text('Scanner'));
+    await tester.pump();
+    await tester.tap(find.text('Simuler le scan'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Presse hydraulique'), findsOneWidget);
+
+    gate.completeError(
+      const PilotFailure(401, 'fictional-access', 'SESSION_REJECTED'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Presse hydraulique'), findsNothing);
+    expect(find.text('Se connecter').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('MOB05_offline_restart_displays_cached_sync_time', (
     tester,
   ) async {

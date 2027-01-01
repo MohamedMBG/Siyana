@@ -44,6 +44,7 @@ class SiyanaScan extends StatefulWidget {
 class _SiyanaScanState extends State<SiyanaScan> {
   final code = TextEditingController();
   _Result? result;
+  String? missingId;
   bool looking = false;
   bool cardOpen = false;
 
@@ -72,20 +73,30 @@ class _SiyanaScanState extends State<SiyanaScan> {
       }
       return;
     }
-    await lookup(() => widget.findById(id));
+    await lookup(() => widget.findById(id), scannedId: id);
   }
 
-  Future<void> lookup(Future<PilotEquipment?> Function() find) async {
+  Future<void> lookup(
+    Future<PilotEquipment?> Function() find, {
+    String? scannedId,
+  }) async {
     if (looking) return;
+    // The camera reads the same QR several times a second: its answer stays
+    // displayed while the lookup is repeated.
+    final repeated = scannedId != null && scannedId == missingId;
     setState(() {
       looking = true;
-      result = null;
+      if (!repeated) result = null;
+      missingId = null;
     });
     try {
       final machine = await find();
       if (!mounted) return;
       if (machine == null) {
-        setState(() => result = _Result.notDownloaded);
+        setState(() {
+          result = _Result.notDownloaded;
+          missingId = scannedId;
+        });
         return;
       }
       setState(() => cardOpen = true);

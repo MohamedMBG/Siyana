@@ -286,6 +286,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   AuthClient? auth;
   PilotApi? api;
   PilotIndex? index;
+  Route<void>? machineRoute;
   bool dirty = false;
   PilotAccount? account;
   MobileSession? session;
@@ -551,6 +552,11 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   }
 
   void clearScreen() {
+    // The card is a page above this screen: it must not outlive the session.
+    if (machineRoute case final route? when route.isActive) {
+      Navigator.of(context).removeRoute(route);
+    }
+    machineRoute = null;
     final previous = store;
     store = null;
     if (previous != null) unawaited(previous.close());
@@ -763,15 +769,15 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> openMachine(PilotEquipment machine) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (context) => SiyanaMachineCard(
-            machine: machine,
-            onBack: Navigator.of(context).pop,
-          ),
-        ),
-      );
+  Future<void> openMachine(PilotEquipment machine) {
+    final route = machineRoute = MaterialPageRoute<void>(
+      builder: (context) => SiyanaMachineCard(
+        machine: machine,
+        onBack: Navigator.of(context).pop,
+      ),
+    );
+    return Navigator.of(context).push(route);
+  }
 
   Future<void> closeReport({int destination = 0}) async {
     if (busy && !refreshing) return;

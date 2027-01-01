@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:siyana_mobile/features/reports/report_localizations.dart';
 import 'package:siyana_mobile/features/reports/report_store.dart';
 import 'package:siyana_mobile/ui/machine_ui.dart';
+import 'package:siyana_mobile/ui/qr_scanner.dart';
 import 'package:siyana_mobile/ui/siyana_theme.dart';
 
 const _press = PilotEquipment(
@@ -176,6 +178,43 @@ void main() {
     expect(byId, isEmpty);
     expect(byCode, isEmpty);
     expect(opened, isEmpty);
+  });
+
+  testWidgets('MOB02_repeated_reads_of_a_missing_qr_keep_the_answer', (
+    tester,
+  ) async {
+    payload = _unknownId;
+    await tester.pumpWidget(scan());
+    await tester.tap(find.text(_scan));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_scan));
+    expect(find.text('Équipement non téléchargé'), findsOneWidget);
+    await tester.pump();
+    expect(find.text('Équipement non téléchargé'), findsOneWidget);
+
+    // A machine downloaded in the meantime opens on the next read.
+    await tester.pumpAndSettle();
+    payload = _press.id;
+    await tester.tap(find.text(_scan));
+    await tester.pumpAndSettle();
+    expect(opened, [_press]);
+  });
+
+  test('MOB02_a_machine_qr_is_found_among_other_codes', () {
+    Barcode code(String text, [BarcodeFormat format = BarcodeFormat.qrCode]) =>
+        Barcode(rawValue: text, format: format);
+
+    expect(
+      qrPayload([
+        code(_lift.id, BarcodeFormat.code128),
+        code('https://example.invalid'),
+        code(_press.id),
+      ]),
+      _press.id,
+    );
+    expect(qrPayload([code('autre'), code('encore')]), 'autre');
+    expect(qrPayload([code(_press.id, BarcodeFormat.code128)]), isNull);
+    expect(qrPayload(const []), isNull);
   });
 
   testWidgets('MOB02_a_new_search_clears_the_previous_result', (tester) async {
