@@ -1,6 +1,7 @@
 package ma.siyana.workorders;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import ma.siyana.JsonRequests;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -73,6 +75,29 @@ public class WorkOrderController {
                 kind,
                 JsonRequests.choice(WorkOrders.Priority.class, body.path("priority")),
                 JsonRequests.instant(text(body.path("dueAt"))));
+    }
+
+    @GetMapping
+    public List<WorkOrders.WorkOrder> list(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @RequestParam(required = false) String status) {
+        UUID reader = manager(auth);
+        if (status == null) {
+            throw new JsonRequests.Invalid();
+        }
+        try {
+            return workOrders.list(reader, WorkOrders.Status.valueOf(status));
+        } catch (IllegalArgumentException unknown) {
+            throw new JsonRequests.Invalid();
+        }
+    }
+
+    @GetMapping("/{workOrderId}/technicians")
+    public List<WorkOrders.Technician> technicians(
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @PathVariable String workOrderId) {
+        UUID reader = manager(auth);
+        return workOrders.technicians(reader, JsonRequests.uuid(workOrderId));
     }
 
     @GetMapping("/{workOrderId}")

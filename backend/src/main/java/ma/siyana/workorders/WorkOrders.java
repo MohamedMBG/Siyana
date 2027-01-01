@@ -15,6 +15,7 @@ import ma.siyana.identity.Role;
 import ma.siyana.sync.WorkOrderProjection;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -227,6 +228,42 @@ class WorkOrders {
         if (!found.equipmentId().equals(equipment)) {
             throw new RequestEquipmentMismatch();
         }
+    }
+
+    /** OTs of the reader's sites in one state, the most urgent due date first. */
+    List<WorkOrder> list(UUID reader, Status status) {
+        return jdbc.sql(
+                        """
+                        SELECT o.* FROM siyana.work_orders AS o
+                        JOIN siyana.user_sites AS s ON s.site_id = o.site_id AND s.user_id = :reader
+                        WHERE o.status = :status
+                        ORDER BY o.due_at, o.id
+                        """)
+                .param("reader", reader)
+                .param("status", status.name())
+                .query(WorkOrders::row)
+                .list();
+    }
+
+    record Technician(UUID id, String email) {}
+
+    /**
+     * The accounts {@link #assign} accepts for this OT, read in the snapshot of the scope check.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    List<Technician> technicians(UUID reader, UUID id) {
+        return jdbc.sql(
+                        """
+                        SELECT u.id, u.email FROM siyana.users AS u
+                        JOIN siyana.user_roles AS r ON r.user_id = u.id AND r.role = 'TECHNICIAN'
+                        JOIN siyana.user_sites AS s ON s.user_id = u.id AND s.site_id = :site
+                        WHERE u.enabled
+                        ORDER BY u.email
+                        """)
+                .param("site", find(reader, id).siteId())
+                .query((row, index) ->
+                        new Technician(row.getObject("id", UUID.class), row.getString("email")))
+                .list();
     }
 
     /** An OT outside the reader's sites is answered like an unknown one. */

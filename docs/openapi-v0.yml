@@ -40,6 +40,8 @@ paths:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}"
   /api/v1/work-orders/{workOrderId}/assignment:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1assignment"
+  /api/v1/work-orders/{workOrderId}/technicians:
+    "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1technicians"
   /api/v1/work-orders/{workOrderId}/{command}:
     "$ref": "./openapi/work-orders.yml#/paths/~1api~1v1~1work-orders~1{workOrderId}~1{command}"
   /api/v1/intervention-requests:
