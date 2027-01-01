@@ -104,6 +104,15 @@ Les tests automatisent [l’édition et la comparaison](../mobile/test/pilot_scr
 [la migration et les transactions SQLite](../mobile/test/work_report_store_test.dart)
 ainsi que [la reprise, les conflits et la pagination](../mobile/test/work_report_sync_test.dart).
 
+Pour les temps d’INT-06, en mode avion, ajouter un temps avant le diagnostic,
+relancer l’application, le modifier, puis rétablir le réseau et synchroniser.
+Vérifier que le serveur reçoit une seule ligne, avec le début et la durée
+modifiés. Un second temps qui chevauche le premier doit rester affiché
+« À vérifier » avec son motif. Les tests automatisent
+[la saisie et la liste des états](../mobile/test/pilot_screen_test.dart),
+[la migration v7 et les transactions SQLite](../mobile/test/work_time_store_test.dart)
+ainsi que [la reprise, le chevauchement et la pagination](../mobile/test/work_time_sync_test.dart).
+
 Pour R04, après une synchronisation complète, relancer sans réseau et
 vérifier que « Synchro » affiche encore sa date. Pour R41, vérifier que le
 champ actif reste accessible en paysage avec le clavier ouvert, que la

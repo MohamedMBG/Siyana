@@ -200,6 +200,27 @@ class ReportLocalizations {
   String get reportFieldEmpty => 'Non renseigné';
   String get reportRequiresStartedOrder =>
       'Démarrez l’OT pour modifier le rapport.';
+  String get workTimes => 'Temps de travail';
+  String get backToReport => 'Retour au rapport';
+  String get noWorkTimes => 'Aucun temps enregistré.';
+  String get addWorkTime => 'Ajouter un temps';
+  String get editWorkTime => 'Modifier le temps';
+  String get workTimeDate => 'Date de début';
+  String get workTimeStart => 'Heure de début';
+  String get workTimeDuration => 'Durée en minutes';
+  String workTimeMinutes(int minutes) => '$minutes min';
+  String get workTimeInvalidDuration =>
+      'Saisissez un nombre entier de minutes entre 0 et 2 147 483 647.';
+  String get workTimeInvalidStart =>
+      'Choisissez une date et une heure valides.';
+  String workTimeRefusal(String? code) => switch (code) {
+    'TIME_ENTRY_OVERLAP' => 'Ce temps chevauche un autre temps enregistré.',
+    'REPORT_NOT_ALLOWED' => 'L’OT n’est ni en cours ni en attente de pièce.',
+    _ => 'Le serveur a refusé ce temps. La saisie est conservée.',
+  };
+  String workTimeForOrder(String? orderName) =>
+      orderName == null ? workTimes : '$workTimes · $orderName';
+  String get cancel => 'Annuler';
   String get backToTour => 'Retour à la tournée';
   String get viewPendingUploads => 'Voir les envois en attente';
   String get sentReportTitle => 'Rapport synchronisé';

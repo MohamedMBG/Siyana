@@ -10,7 +10,10 @@ class ReportStore {
   static const demoAccountId = 'g2-fictional-account';
   static const maxNarrativeLength = 4000;
   static const workReportType = 'WORK_REPORT';
+  static const workTimeType = 'WORK_TIME';
+  static const maxWorkTimeMinutes = 2147483647;
   static const _workReportPrefix = 'work-report:';
+  static const _workTimePrefix = 'work-time:';
   final Database db;
   final String _accountId;
   String get accountId => _accountId;
@@ -39,7 +42,7 @@ class ReportStore {
       factory.openDatabase(
         path,
         options: OpenDatabaseOptions(
-          version: 6,
+          version: 7,
           onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
           onUpgrade: (db, oldVersion, newVersion) async {
             // A v1 reinstall resets the version but keeps the new name.
@@ -68,6 +71,9 @@ class ReportStore {
             if (!drafts.any((column) => column['name'] == 'type')) {
               await _addWorkReports(db);
             }
+            if (!drafts.any((column) => column['name'] == 'entry_id')) {
+              await _addWorkTimes(db);
+            }
           },
           onCreate: (db, version) async {
             await db.execute('''
@@ -90,6 +96,7 @@ class ReportStore {
             await _addSync(db);
             await _addRound(db);
             await _addWorkReports(db);
+            await _addWorkTimes(db);
           },
         ),
       );
@@ -104,6 +111,7 @@ class ReportStore {
   }) async {
     if ([reportId, workOrderId, narrative.trim()].any((v) => v.isEmpty) ||
         reportId.startsWith(_workReportPrefix) ||
+        reportId.startsWith(_workTimePrefix) ||
         baseVersion < 0 ||
         narrative.characters.length > maxNarrativeLength) {
       throw ArgumentError('Invalid report draft');
@@ -134,6 +142,37 @@ class ReportStore {
     );
   }
 
+  Future<String> saveWorkTime({
+    required String workOrderId,
+    String? entryId,
+    required DateTime startedAt,
+    required int durationMinutes,
+  }) async {
+    final start = startedAt.toUtc();
+    if (workOrderId.isEmpty ||
+        entryId == '' ||
+        start.year < 1 ||
+        start.year > 9999 ||
+        durationMinutes < 0 ||
+        durationMinutes > maxWorkTimeMinutes) {
+      throw ArgumentError('Invalid work time draft');
+    }
+    final id = entryId ?? newId();
+    await _saveDraft(
+      '$_workTimePrefix$workOrderId:$id',
+      workOrderId,
+      0,
+      type: workTimeType,
+      workTime: PilotWorkTime(
+        entryId: id,
+        startedAt: start,
+        durationMinutes: durationMinutes,
+      ),
+      requireExisting: entryId != null,
+    );
+    return id;
+  }
+
   static bool _validReportText(String? text) {
     if (text == null) return true;
     final codePoints = text.runes;
@@ -152,6 +191,8 @@ class ReportStore {
     String? type,
     String? diagnosis,
     String? actions,
+    PilotWorkTime? workTime,
+    bool requireExisting = false,
   }) {
     final observedAt = DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
@@ -173,6 +214,11 @@ class ReportStore {
         'type': type,
         'diagnosis': diagnosis,
         'actions': actions,
+        if (workTime != null) ...{
+          'entry_id': workTime.entryId,
+          'started_at': workTime.startedAt.toIso8601String(),
+          'duration_minutes': workTime.durationMinutes,
+        },
       };
       if (existing.isNotEmpty) {
         final state = existing.single['state'];
@@ -199,6 +245,7 @@ class ReportStore {
         );
         return operation;
       }
+      if (requireExisting) throw StateError('Unknown time draft');
       await txn.insert('report_draft', draft);
       final operation = newId();
       await txn.insert('pending_operations', {
@@ -212,7 +259,8 @@ class ReportStore {
 
   static const _operationFields = '''
     p.operation_id, d.work_order_id, d.base_version,
-    d.narrative, d.type, d.diagnosis, d.actions
+    d.narrative, d.type, d.diagnosis, d.actions,
+    d.entry_id, d.started_at, d.duration_minutes
   ''';
 
   static const _operationSource = '''
@@ -283,6 +331,25 @@ class ReportStore {
     ''');
   }
 
+  static Future<void> _addWorkTimes(DatabaseExecutor db) async {
+    await db.execute('ALTER TABLE report_draft ADD COLUMN entry_id TEXT');
+    await db.execute('ALTER TABLE report_draft ADD COLUMN started_at TEXT');
+    await db.execute(
+      'ALTER TABLE report_draft ADD COLUMN duration_minutes INTEGER',
+    );
+    await db.execute(
+      'ALTER TABLE pending_operations ADD COLUMN failure_code TEXT',
+    );
+    await db.execute('''
+      CREATE TABLE pilot_work_time (
+        account_id TEXT NOT NULL, entry_id TEXT NOT NULL, work_order_id TEXT NOT NULL,
+        started_at TEXT NOT NULL, duration_minutes INTEGER NOT NULL
+          CHECK (duration_minutes BETWEEN 0 AND $maxWorkTimeMinutes),
+        PRIMARY KEY (account_id, entry_id)
+      )
+    ''');
+  }
+
   Future<String> deviceId() => db.transaction((txn) async {
     final current = await _meta(txn, 'device');
     if (current != null) return current;
@@ -305,6 +372,7 @@ class ReportStore {
       'pilot_equipment',
       'pilot_change',
       'pilot_work_report',
+      'pilot_work_time',
     ]) {
       await txn.delete(table, where: 'account_id = ?', whereArgs: [account]);
     }
@@ -324,7 +392,7 @@ class ReportStore {
       });
     }
     for (final change in changes) {
-      await _applyWorkReport(txn, account, change);
+      await _applyReportChange(txn, account, change);
       await txn.insert('pilot_change', {
         'account_id': account,
         'revision': change['revision'],
@@ -361,6 +429,22 @@ class ReportStore {
       [id],
     );
     final latestSync = await _meta(txn, 'last_sync:$id');
+    final timesByOrder = <String, List<PilotWorkTime>>{};
+    final times = await txn.query(
+      'pilot_work_time',
+      where: 'account_id = ?',
+      whereArgs: [id],
+    );
+    for (final time in times) {
+      final order = time['work_order_id'] as String;
+      (timesByOrder[order] ??= []).add(_workTimeFromRow(time));
+    }
+    for (final entries in timesByOrder.values) {
+      entries.sort((a, b) {
+        final start = a.startedAt.compareTo(b.startedAt);
+        return start != 0 ? start : a.entryId.compareTo(b.entryId);
+      });
+    }
     return PilotAccount(
       id,
       rows
@@ -385,6 +469,7 @@ class ReportStore {
                 ),
                 _ => null,
               },
+              workTimes: timesByOrder[r['id']] ?? const [],
             ),
           )
           .toList(),
@@ -406,7 +491,7 @@ class ReportStore {
   }) => db.transaction((txn) async {
     if (account != _accountId) throw StateError('Account mismatch');
     for (final change in changes) {
-      await _applyWorkReport(txn, account, change);
+      await _applyReportChange(txn, account, change);
       await txn.insert('pilot_change', {
         'account_id': account,
         'revision': change['revision'],
@@ -427,24 +512,55 @@ class ReportStore {
     }
   });
 
-  static Future<void> _applyWorkReport(
+  static Future<void> _applyReportChange(
     DatabaseExecutor db,
     String account,
     Map<String, dynamic> change,
   ) async {
     if (change['type'] == null) return;
     final order = change['workOrderId'];
-    final version = change['reportVersion'];
     final orderVersion = change['version'];
+    if (order is! String ||
+        order.isEmpty ||
+        orderVersion is! int ||
+        orderVersion < 0) {
+      throw const FormatException('Invalid report work order');
+    }
+    if (change['type'] == workTimeType) {
+      final entryId = change['entryId'];
+      final timestamp = change['startedAt'];
+      final duration = change['durationMinutes'];
+      final start = timestamp is String && timestamp.endsWith('Z')
+          ? DateTime.tryParse(timestamp)
+          : null;
+      if (entryId is! String ||
+          entryId.isEmpty ||
+          start == null ||
+          start.year < 1 ||
+          start.year > 9999 ||
+          duration is! int ||
+          duration < 0 ||
+          duration > maxWorkTimeMinutes) {
+        throw const FormatException('Invalid work time change');
+      }
+      await _projectWorkTime(
+        db,
+        account,
+        order,
+        PilotWorkTime(
+          entryId: entryId,
+          startedAt: start,
+          durationMinutes: duration,
+        ),
+      );
+      return;
+    }
+    final version = change['reportVersion'];
     final diagnosis = change['diagnosis'];
     final actions = change['actions'];
     if (change['type'] != workReportType ||
-        order is! String ||
-        order.isEmpty ||
         version is! int ||
         version < 1 ||
-        orderVersion is! int ||
-        orderVersion < 0 ||
         (diagnosis != null && diagnosis is! String) ||
         (actions != null && actions is! String) ||
         (diagnosis == null && actions == null)) {
@@ -458,6 +574,28 @@ class ReportStore {
       diagnosis as String?,
       actions as String?,
     );
+  }
+
+  static PilotWorkTime _workTimeFromRow(Map<String, Object?> row) =>
+      PilotWorkTime(
+        entryId: row['entry_id'] as String,
+        startedAt: DateTime.parse(row['started_at'] as String),
+        durationMinutes: row['duration_minutes'] as int,
+      );
+
+  static Future<void> _projectWorkTime(
+    DatabaseExecutor db,
+    String account,
+    String order,
+    PilotWorkTime time,
+  ) async {
+    await db.insert('pilot_work_time', {
+      'account_id': account,
+      'entry_id': time.entryId,
+      'work_order_id': order,
+      'started_at': time.startedAt.toIso8601String(),
+      'duration_minutes': time.durationMinutes,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   static Future<void> _projectWorkReport(
@@ -558,8 +696,51 @@ class ReportStore {
         );
       });
 
+  Future<void> markWorkTimeSent(String account, String id) => db.transaction((
+    txn,
+  ) async {
+    if (account != _accountId) throw StateError('Account mismatch');
+    final rows = await txn.rawQuery(
+      '''SELECT d.work_order_id, d.entry_id, d.started_at, d.duration_minutes
+             $_operationSource
+             WHERE p.account_id = ? AND p.operation_id = ?
+               AND p.state = 'frozen' AND d.type = ?''',
+      [account, id, workTimeType],
+    );
+    if (rows.isEmpty) return;
+    final row = rows.single;
+    await _projectWorkTime(
+      txn,
+      account,
+      row['work_order_id'] as String,
+      _workTimeFromRow(row),
+    );
+    await txn.update(
+      'pending_operations',
+      {'state': 'sent'},
+      where: 'account_id = ? AND operation_id = ?',
+      whereArgs: [account, id],
+    );
+  });
+
+  Future<void> markWorkTimeBlocked(
+    String account,
+    String id,
+    String? code,
+  ) async {
+    if (account != _accountId) throw StateError('Account mismatch');
+    await db.rawUpdate(
+      '''UPDATE pending_operations SET state = 'blocked', failure_code = ?
+         WHERE account_id = ? AND operation_id = ? AND state = 'frozen'
+         AND EXISTS (SELECT 1 FROM report_draft d
+                     WHERE d.account_id = pending_operations.account_id
+                       AND d.report_id = pending_operations.report_id AND d.type = ?)''',
+      [code, account, id, workTimeType],
+    );
+  }
+
   Future<List<Map<String, Object?>>> reports() => db.rawQuery(
-    '''SELECT $_operationFields, p.state, d.report_id $_operationSource
+    '''SELECT $_operationFields, p.state, p.failure_code, d.report_id $_operationSource
        WHERE p.account_id = ? ORDER BY p.rowid''',
     [_accountId],
   );
@@ -637,6 +818,7 @@ class PilotWorkOrder {
     this.dueAt,
     this.plannedAt,
     this.workReport,
+    this.workTimes = const [],
   });
   final String id;
   final int version;
@@ -649,6 +831,7 @@ class PilotWorkOrder {
   final DateTime? dueAt;
   final DateTime? plannedAt;
   final PilotWorkReport? workReport;
+  final List<PilotWorkTime> workTimes;
 
   String get label =>
       equipmentCode == null ? equipmentName : '$equipmentCode · $equipmentName';
@@ -664,6 +847,18 @@ class PilotWorkReport {
   final String? diagnosis;
   final String? actions;
   final int version;
+}
+
+class PilotWorkTime {
+  const PilotWorkTime({
+    required this.entryId,
+    required this.startedAt,
+    required this.durationMinutes,
+  });
+
+  final String entryId;
+  final DateTime startedAt;
+  final int durationMinutes;
 }
 
 class PilotEquipment {

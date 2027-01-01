@@ -10,7 +10,7 @@ En débogage sans `SIYANA_API_ORIGIN`, la démonstration locale conserve le
 fichier historique `siyana.db`. Avec une origine, le pilote ouvre un fichier
 par compte et importe les données de l’ancien pilote lors de la première
 ouverture. Le [dictionnaire](../docs/data-dictionary.md) décrit la migration
-SQLite v6 et les états de la file.
+SQLite v7 et les états de la file.
 
 Chaque synchronisation enregistre l’appareil puis télécharge la tournée :
 OT affectés planifiés, en cours ou en attente de pièce, et leurs machines.
@@ -26,6 +26,15 @@ serveur disponible. Une note existante reste accessible depuis le rapport.
 Le diagnostic et les actions nécessitent un serveur prenant en charge
 `WORK_REPORT` ([API du rapport](https://github.com/MohamedMBG/Siyana/pull/188)).
 Déployer ce serveur avant cette version de l’application.
+
+« Temps de travail », depuis le rapport, liste les temps de l’OT et leur état
+d’envoi. Chaque temps a une date, une heure de début et une durée en minutes
+entières. Il s’enregistre hors ligne, même avant le diagnostic, et reste
+modifiable jusqu’à son premier envoi. Un temps refusé par le serveur reste
+affiché « À vérifier » avec le motif et n’est pas renvoyé ; la correction se
+saisit comme un nouveau temps. La saisie des temps nécessite un serveur
+prenant en charge `WORK_TIME`, à déployer avant cette version.
+
 « Synchro » affiche l’état de chaque envoi et permet de réessayer après une
 erreur. « Compte » donne accès à la déconnexion et signale les rapports
 non synchronisés qui resteront sur l’appareil.

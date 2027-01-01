@@ -64,7 +64,7 @@ void main() {
     await store.close();
 
     store = await open();
-    expect(await store.db.getVersion(), 6);
+    expect(await store.db.getVersion(), 7);
     expect(await store.freezeOperation(account, noteId), frozen);
     final reportId = await save();
     final rows = await store.pending();

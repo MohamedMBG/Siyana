@@ -351,10 +351,16 @@ class SiyanaReportTitle extends StatelessWidget {
 }
 
 class SiyanaReportTop extends StatelessWidget {
-  const SiyanaReportTop({super.key, this.onBack, this.isOnline});
+  const SiyanaReportTop({
+    super.key,
+    this.onBack,
+    this.isOnline,
+    this.backLabel,
+  });
 
   final VoidCallback? onBack;
   final bool? isOnline;
+  final String? backLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +370,10 @@ class SiyanaReportTop extends StatelessWidget {
       child: Row(
         children: [
           if (onBack != null)
-            SiyanaBackButton(onPressed: onBack, tooltip: strings.backToTour),
+            SiyanaBackButton(
+              onPressed: onBack,
+              tooltip: backLabel ?? strings.backToTour,
+            ),
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerEnd,

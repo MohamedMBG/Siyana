@@ -307,6 +307,16 @@ copie dans la même transaction, sans faire reculer la version du rapport.
 Une modification conserve sa version de départ et son UUID jusqu’au premier
 envoi, puis le contenu est figé pour les reprises.
 
+SQLite v7 (INT-06) ajoute `entry_id`, `started_at` et `duration_minutes` à
+`report_draft`, et `failure_code` à `pending_operations` pour garder le motif
+du refus d’une ligne de temps. Chaque ligne `WORK_TIME` a son brouillon et son
+opération : plusieurs temps coexistent sur un OT avec la note et le rapport.
+`pilot_work_time` conserve par compte les lignes confirmées par le serveur,
+avec leur OT, leur début en UTC et leur durée en minutes entières. La clé
+`(account_id, entry_id)` évite qu’un acquittement et le journal ajoutent deux
+fois la même ligne. La migration ne modifie ni les brouillons ni les commandes
+déjà figées.
+
 ## 4. Contraintes communes
 
 - Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.

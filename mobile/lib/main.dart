@@ -18,6 +18,7 @@ import 'ui/report_ui.dart';
 import 'ui/session_ui.dart';
 import 'ui/siyana_theme.dart';
 import 'ui/work_orders_ui.dart';
+import 'ui/work_time_ui.dart';
 
 const _pilotOrigin = String.fromEnvironment('SIYANA_API_ORIGIN');
 
@@ -267,6 +268,8 @@ class PilotScreen extends StatefulWidget {
   State<PilotScreen> createState() => _PilotScreenState();
 }
 
+enum _ReportView { note, structured, time }
+
 class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   static const _strings = ReportLocalizations();
   final email = TextEditingController();
@@ -302,7 +305,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   bool syncedThisSession = false;
   String? syncError;
   bool reportOpen = false;
-  bool showingWorkReport = false;
+  _ReportView reportView = _ReportView.note;
   bool signOutOpen = false;
   bool savedLocally = false;
   int tab = 0;
@@ -495,9 +498,21 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       order.status == 'IN_PROGRESS' || order.status == 'WAITING_PART';
 
   bool hasWorkReport(PilotWorkOrder order) =>
-      canWriteWorkReport(order) ||
+      hasWorkTimes(order) ||
       order.workReport != null ||
       reportFor(order, structured: true) != null;
+
+  Iterable<Map<String, Object?>> localWorkTimes(PilotWorkOrder order) =>
+      (reports ?? const <Map<String, Object?>>[]).where(
+        (row) =>
+            row['work_order_id'] == order.id &&
+            row['type'] == ReportStore.workTimeType,
+      );
+
+  bool hasWorkTimes(PilotWorkOrder order) =>
+      canWriteWorkReport(order) ||
+      order.workTimes.isNotEmpty ||
+      localWorkTimes(order).isNotEmpty;
 
   Future<void> action(
     Future<void> Function() run, {
@@ -591,7 +606,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     if (previous != null) unawaited(previous.close());
     dirty = false;
     reportOpen = false;
-    showingWorkReport = false;
+    reportView = _ReportView.note;
     signOutOpen = false;
     savedLocally = false;
     refreshFailed = false;
@@ -647,6 +662,33 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       dirty = false;
       message = _strings.saved;
     });
+  }
+
+  Future<void> editWorkTime(PilotWorkOrder order, PilotWorkTime? entry) async {
+    if (busy || dirty || !canWriteWorkReport(order)) return;
+    setState(() => dirty = true);
+    try {
+      final saved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => SiyanaWorkTimeEditor(
+          entry: entry,
+          onSave: (startedAt, durationMinutes) async {
+            await store!.saveWorkTime(
+              workOrderId: order.id,
+              entryId: entry?.entryId,
+              startedAt: startedAt,
+              durationMinutes: durationMinutes,
+            );
+            final rows = await store!.reports();
+            if (mounted) setState(() => reports = rows);
+          },
+        ),
+      );
+      if (mounted && saved == true) setState(() => message = _strings.saved);
+    } finally {
+      if (mounted) setState(() => dirty = false);
+    }
   }
 
   Future<void> sync() async {
@@ -814,14 +856,16 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     setState(() {
       selectOrder(order);
       reportOpen = true;
-      showingWorkReport = hasWorkReport(order);
+      reportView = hasWorkReport(order)
+          ? _ReportView.structured
+          : _ReportView.note;
       savedLocally = false;
       message = '';
       messageIsError = false;
     });
   }
 
-  Future<void> closeReport({int destination = 0, bool? workReport}) async {
+  Future<void> closeReport({int destination = 0, _ReportView? next}) async {
     if (busy && !refreshing) return;
     if (dirty) {
       final discard = await showDialog<bool>(
@@ -846,8 +890,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     setState(() {
       if (dirty) selectOrder(selected);
       dirty = false;
-      reportOpen = workReport != null;
-      showingWorkReport = workReport ?? false;
+      reportOpen = next != null;
+      reportView = next ?? _ReportView.note;
       savedLocally = false;
       message = '';
       messageIsError = false;
@@ -856,7 +900,36 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   }
 
   Widget buildReport(BuildContext context, PilotWorkOrder order) {
+    final showingTime = reportView == _ReportView.time;
+    void back() => unawaited(
+      closeReport(next: showingTime ? _ReportView.structured : null),
+    );
+    return PopScope(
+      key: ValueKey(reportView),
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: showingTime
+          ? SiyanaWorkTimes(
+              order: order,
+              local: localWorkTimes(order).toList(),
+              onBack: back,
+              onEdit: !busy && canWriteWorkReport(order)
+                  ? (entry) => editWorkTime(order, entry)
+                  : null,
+              isOnline: hasLink,
+              message: message.isNotEmpty || canWriteWorkReport(order)
+                  ? message
+                  : _strings.reportRequiresStartedOrder,
+            )
+          : buildReportContent(context, order),
+    );
+  }
+
+  Widget buildReportContent(BuildContext context, PilotWorkOrder order) {
     final strings = ReportLocalizations.of(context);
+    final showingWorkReport = reportView == _ReportView.structured;
     final row = reportFor(order, structured: showingWorkReport);
     final state =
         row?['state'] as String? ??
@@ -879,55 +952,72 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
             child: TextButton(
               onPressed: busy
                   ? null
-                  : () => closeReport(workReport: !showingWorkReport),
+                  : () => closeReport(
+                      next: showingWorkReport
+                          ? _ReportView.note
+                          : _ReportView.structured,
+                    ),
               child: Text(
                 showingWorkReport ? strings.legacyNote : strings.workReport,
               ),
             ),
           )
         : null;
-    return PopScope(
-      key: ValueKey(showingWorkReport),
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) closeReport();
-      },
-      child: showingWorkReport
-          ? buildWorkReport(order, state, label, tone, relatedReport)
-          : sent || savedLocally
-          ? SiyanaReportConfirmation(
-              orderLabel: order.label,
-              narrative: narrative.text,
-              sent: sent,
-              state: state ?? 'draft',
-              isOnline: hasLink,
-              onBack: closeReport,
-              onAction: sent ? closeReport : () => closeReport(destination: 1),
-              relatedReport: relatedReport,
-            )
-          : SiyanaReport(
-              orderLabel: order.label,
-              narrative: narrative,
-              fieldLabel: strings.narrative,
-              status: label,
-              tone: messageIsError ? SiyanaTone.error : tone,
-              isOnline: hasLink,
-              busy: busy,
-              editable: editable,
-              message: message,
-              onBack: closeReport,
-              onChanged: (text) => setState(() {
-                dirty = text != (row?['narrative'] ?? '');
-                message = dirty ? strings.unsaved : '';
-                messageIsError = false;
-              }),
-              actionLabel: strings.save,
-              onAction: editable && narrative.text.trim().isNotEmpty
-                  ? () => action(save)
-                  : null,
-              relatedReport: relatedReport,
-            ),
-    );
+    if (showingWorkReport) {
+      return buildWorkReport(
+        order,
+        state,
+        label,
+        tone,
+        hasWorkTimes(order)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ?relatedReport,
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => closeReport(next: _ReportView.time),
+                    child: Text(strings.workTimes),
+                  ),
+                ],
+              )
+            : relatedReport,
+      );
+    }
+    return sent || savedLocally
+        ? SiyanaReportConfirmation(
+            orderLabel: order.label,
+            narrative: narrative.text,
+            sent: sent,
+            state: state ?? 'draft',
+            isOnline: hasLink,
+            onBack: closeReport,
+            onAction: sent ? closeReport : () => closeReport(destination: 1),
+            relatedReport: relatedReport,
+          )
+        : SiyanaReport(
+            orderLabel: order.label,
+            narrative: narrative,
+            fieldLabel: strings.narrative,
+            status: label,
+            tone: messageIsError ? SiyanaTone.error : tone,
+            isOnline: hasLink,
+            busy: busy,
+            editable: editable,
+            message: message,
+            onBack: closeReport,
+            onChanged: (text) => setState(() {
+              dirty = text != (row?['narrative'] ?? '');
+              message = dirty ? strings.unsaved : '';
+              messageIsError = false;
+            }),
+            actionLabel: strings.save,
+            onAction: editable && narrative.text.trim().isNotEmpty
+                ? () => action(save)
+                : null,
+            relatedReport: relatedReport,
+          );
   }
 
   Widget buildWorkReport(
@@ -1068,7 +1158,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
                     if (order.workReport != null) order.id: 'sent',
                   for (final state in ['sent', 'draft', 'frozen', 'blocked'])
                     for (final report in rows)
-                      if (report['state'] == state)
+                      if (report['state'] == state &&
+                          (state != 'sent' ||
+                              report['type'] != ReportStore.workTimeType))
                         report['work_order_id'] as String: state,
                 },
               ),

@@ -30,6 +30,153 @@ const _email = 'pilot@example.invalid';
 const _signOutError = 'Déconnexion impossible.';
 
 void main() {
+  testWidgets('INT06_saves_and_edits_whole_minutes_offline_before_text', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    const order = PilotWorkOrder(
+      'order',
+      1,
+      'Pompe de démonstration',
+      status: 'IN_PROGRESS',
+    );
+    final lastSync = DateTime.utc(2026, 12, 20);
+    final store = _Store([order], [], lastSync, false, null);
+    final api = await _signIn(tester, cachedSync: lastSync, store: store);
+    final attempts = api.requests;
+    await _tap(tester, find.text(order.equipmentName));
+    await _tap(tester, find.text(strings.workTimes));
+    expect(find.text(strings.noWorkTimes), findsOneWidget);
+    await _tap(tester, find.text(strings.addWorkTime));
+
+    await _tap(tester, find.textContaining(strings.workTimeDate));
+    final dateDialog = find.byType(DatePickerDialog);
+    final dateLabels = MaterialLocalizations.of(tester.element(dateDialog));
+    await _tap(
+      tester,
+      find.descendant(of: dateDialog, matching: find.text('15')),
+    );
+    await _tap(tester, find.text(dateLabels.okButtonLabel));
+    await _tap(tester, find.textContaining(strings.workTimeStart));
+    final timeDialog = find.byType(TimePickerDialog);
+    final timeLabels = MaterialLocalizations.of(tester.element(timeDialog));
+    await _tap(tester, find.text(timeLabels.okButtonLabel));
+
+    final input = find.byType(TextField);
+    final save = find.widgetWithText(FilledButton, strings.save);
+    for (final invalid in ['-1', '1.5', '2147483648']) {
+      await tester.enterText(input, invalid);
+      await tester.pumpAndSettle();
+      expect(find.text(strings.workTimeInvalidDuration), findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    }
+    await tester.enterText(input, '0');
+    await tester.pumpAndSettle();
+    await _tap(tester, save);
+    expect(find.text(strings.saved), findsOneWidget);
+    expect(find.text(strings.workTimeMinutes(0)), findsOneWidget);
+    final recorded = store.rows.single;
+    final start = DateTime.parse(recorded['started_at'] as String);
+    expect(start.isUtc, isTrue);
+    expect(start.toLocal().day, 15);
+    expect(api.requests, attempts);
+
+    await _tap(tester, find.text(strings.editWorkTime));
+    await tester.enterText(input, '35');
+    await tester.pumpAndSettle();
+    await _tap(tester, save);
+    expect(store.rows.single['entry_id'], recorded['entry_id']);
+    expect(store.rows.single['started_at'], recorded['started_at']);
+    expect(find.text(strings.workTimeMinutes(35)), findsOneWidget);
+    expect(api.requests, attempts);
+    await _tap(tester, find.byTooltip(strings.backToReport));
+    expect(find.text(strings.diagnosis), findsOneWidget);
+  });
+
+  testWidgets('INT06_time_list_keeps_states_and_deduplicates_server_lines', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final start = DateTime.utc(2026, 12, 20, 8);
+    final order = PilotWorkOrder(
+      'order',
+      1,
+      'Pompe de démonstration',
+      status: 'PLANNED',
+      workTimes: [
+        PilotWorkTime(
+          entryId: 'entry-sent',
+          startedAt: start,
+          durationMinutes: 20,
+        ),
+        PilotWorkTime(
+          entryId: 'server-only',
+          startedAt: start.add(const Duration(hours: 1)),
+          durationMinutes: 55,
+        ),
+      ],
+    );
+    await _signIn(
+      tester,
+      orders: [order],
+      cachedSync: start,
+      reports: [
+        for (final (state, minutes, failure) in [
+          ('sent', 20, null),
+          ('frozen', 25, null),
+          ('blocked', 30, 'TIME_ENTRY_OVERLAP'),
+          ('blocked', 31, 'REPORT_NOT_ALLOWED'),
+          ('blocked', 32, 'TIME_ENTRY_ID_REUSED'),
+          ('draft', 40, null),
+        ])
+          {
+            'work_order_id': order.id,
+            'type': ReportStore.workTimeType,
+            'entry_id': state == 'blocked'
+                ? 'entry-blocked-$minutes'
+                : 'entry-$state',
+            'state': state,
+            'started_at': start.toIso8601String(),
+            'duration_minutes': minutes,
+            'failure_code': failure,
+          },
+      ],
+    );
+    tester.view.physicalSize = const Size(440, 2400);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text(order.equipmentName));
+    await _tap(tester, find.text(strings.workTimes));
+    expect(_reportBadge(strings.reportSynced), findsNWidgets(2));
+    expect(_reportBadge(strings.reportFrozen), findsOneWidget);
+    expect(_reportBadge(strings.reportBlocked), findsNWidgets(3));
+    expect(_reportBadge(strings.reportDraft), findsOneWidget);
+    expect(find.text(strings.workTimeMinutes(20)), findsOneWidget);
+    expect(find.text(strings.workTimeMinutes(55)), findsOneWidget);
+    for (final code in ['TIME_ENTRY_OVERLAP', 'REPORT_NOT_ALLOWED', null]) {
+      expect(find.text(strings.workTimeRefusal(code)), findsOneWidget);
+    }
+    expect(find.text(strings.editWorkTime), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, strings.addWorkTime),
+          )
+          .onPressed,
+      isNull,
+    );
+    await _tap(tester, find.byTooltip(strings.backToReport));
+    await _tap(tester, find.byTooltip(strings.backToTour));
+    await _tap(tester, find.text(strings.syncTab));
+    expect(
+      find.text(strings.workTimeForOrder(order.equipmentName)),
+      findsNWidgets(6),
+    );
+    expect(
+      find.text(strings.reportForOrder(order.equipmentName)),
+      findsNothing,
+    );
+  });
+
   testWidgets('INT06_edits_report_offline_and_reopens_it_with_its_note', (
     tester,
   ) async {
@@ -1054,6 +1201,27 @@ class _Store extends Fake implements ReportStore {
       'state': 'draft',
     });
     return 'fictional-work-report-operation';
+  }
+
+  @override
+  Future<String> saveWorkTime({
+    required String workOrderId,
+    String? entryId,
+    required DateTime startedAt,
+    required int durationMinutes,
+  }) async {
+    if (failSave) throw StateError('Simulated write failure');
+    final id = entryId ?? 'fictional-time-${rows.length}';
+    rows.removeWhere((row) => row['entry_id'] == id);
+    rows.add({
+      'work_order_id': workOrderId,
+      'type': ReportStore.workTimeType,
+      'entry_id': id,
+      'started_at': startedAt.toIso8601String(),
+      'duration_minutes': durationMinutes,
+      'state': 'draft',
+    });
+    return id;
   }
 
   @override

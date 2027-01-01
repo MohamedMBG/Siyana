@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../features/reports/report_localizations.dart';
+import '../features/reports/report_store.dart';
 import 'access_ui.dart' show SiyanaMark;
 import 'siyana_theme.dart';
 
@@ -216,6 +217,7 @@ class SiyanaSync extends StatelessWidget {
                     final row = rows[index];
                     return _SyncReportRow(
                       state: row['state'],
+                      isWorkTime: row['type'] == ReportStore.workTimeType,
                       orderId: row['work_order_id'] as String?,
                       workOrderNames: workOrderNames,
                     );
@@ -233,11 +235,13 @@ class SiyanaSync extends StatelessWidget {
 class _SyncReportRow extends StatelessWidget {
   const _SyncReportRow({
     required this.state,
+    required this.isWorkTime,
     required this.orderId,
     required this.workOrderNames,
   });
 
   final Object? state;
+  final bool isWorkTime;
   final String? orderId;
   final Map<String, String> workOrderNames;
 
@@ -270,7 +274,9 @@ class _SyncReportRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            strings.reportForOrder(orderName),
+            isWorkTime
+                ? strings.workTimeForOrder(orderName)
+                : strings.reportForOrder(orderName),
             style: const TextStyle(
               color: SiyanaColors.ink,
               fontSize: 15,
