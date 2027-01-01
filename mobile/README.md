@@ -26,6 +26,7 @@ serveur disponible. Une note existante reste accessible depuis le rapport.
 Le diagnostic et les actions nécessitent un serveur prenant en charge
 `WORK_REPORT` ([API du rapport](https://github.com/MohamedMBG/Siyana/pull/188)).
 Déployer ce serveur avant cette version de l’application.
+[Écran de saisie hors ligne](../docs/images/rapport-int06-edition-hors-ligne.png).
 
 « Temps de travail », depuis le rapport, liste les temps de l’OT et leur état
 d’envoi. Chaque temps a une date, une heure de début et une durée en minutes
