@@ -26,6 +26,7 @@ void main() {
   late Map<String, Object?> snapshot;
   late Map<int, Map<String, Object?>> pages;
   late int submitStatus;
+  late String submitCode;
   int? ackVersion;
 
   PilotApi connect({bool dropFirstAck = false}) => PilotApi(
@@ -49,6 +50,7 @@ void main() {
     sends = [];
     pages = {};
     submitStatus = HttpStatus.ok;
+    submitCode = 'VERSION_CONFLICT';
     ackVersion = null;
     snapshot = _snapshot();
     server.listen((request) async {
@@ -59,17 +61,19 @@ void main() {
         final body = await utf8.decoder.bind(request).join();
         sends.add(body);
         final command = jsonDecode(body) as Map<String, dynamic>;
-        response.statusCode = submitStatus;
+        // Only reports are refused: a note queued behind one still goes through.
+        final status = command['type'] == null ? HttpStatus.ok : submitStatus;
+        response.statusCode = status;
         response.write(
           jsonEncode(
-            submitStatus == HttpStatus.ok
+            status == HttpStatus.ok
                 ? {
                     'operationId': command['operationId'],
                     'revision': 6,
                     'version':
                         ackVersion ?? (command['baseVersion'] as int) + 1,
                   }
-                : {'code': 'VERSION_CONFLICT', 'currentVersion': 3},
+                : {'code': submitCode, 'currentVersion': 3},
           ),
         );
       } else if (request.uri.path == '/api/v1/sync/bootstrap') {
@@ -259,6 +263,44 @@ void main() {
       expect(order.workReport?.actions, 'Action distante');
     },
   );
+
+  for (final (status, code) in [
+    (HttpStatus.badRequest, 'INVALID_OPERATION'),
+    (HttpStatus.notFound, 'WORK_ORDER_NOT_FOUND'),
+    (HttpStatus.conflict, 'REPORT_NOT_ALLOWED'),
+  ]) {
+    test('INT06_keeps_a_report_refused_with_${status}_$code', () async {
+      final store = await bootstrap();
+      await store.saveWorkReport(
+        workOrderId: _order,
+        baseVersion: 2,
+        diagnosis: 'Mon diagnostic',
+        actions: null,
+      );
+      await store.saveDraft(
+        reportId: _order,
+        workOrderId: _order,
+        baseVersion: 0,
+        narrative: 'Ma note',
+      );
+      submitStatus = status;
+      submitCode = code;
+
+      await SyncPilot(store, api).sync(_account);
+      await SyncPilot(store, api).sync(_account);
+
+      expect(sends.map((body) => jsonDecode(body)['type']), [
+        'WORK_REPORT',
+        null,
+      ]);
+      expect(await store.pending(), isEmpty);
+      final [report, note] = await store.reports();
+      expect(report, containsPair('state', 'blocked'));
+      expect(report, containsPair('base_version', 2));
+      expect(report, containsPair('diagnosis', 'Mon diagnostic'));
+      expect(note, containsPair('state', 'sent'));
+    });
+  }
 }
 
 Map<String, Object?> _snapshot() => {
