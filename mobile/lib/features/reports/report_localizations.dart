@@ -218,9 +218,17 @@ class ReportLocalizations {
       'Choisissez une date et une heure valides.';
   String workTimeRefusal(String? code) => switch (code) {
     'TIME_ENTRY_OVERLAP' => 'Ce temps chevauche un autre temps enregistré.',
-    'REPORT_NOT_ALLOWED' => 'L’OT n’est ni en cours ni en attente de pièce.',
+    'REPORT_NOT_ALLOWED' => _orderNotActive,
     _ => 'Le serveur a refusé ce temps. La saisie est conservée.',
   };
+  String reportRefusal(String? code) => switch (code) {
+    'VERSION_CONFLICT' =>
+      'Le rapport a changé sur le serveur. La saisie est conservée.',
+    'REPORT_NOT_ALLOWED' => '$_orderNotActive La saisie est conservée.',
+    _ => 'Le serveur a refusé ce rapport. La saisie est conservée.',
+  };
+  static const _orderNotActive =
+      'L’OT n’est ni en cours ni en attente de pièce.';
   String workTimeForOrder(String? orderName) =>
       orderName == null ? workTimes : '$workTimes · $orderName';
   String get cancel => 'Annuler';

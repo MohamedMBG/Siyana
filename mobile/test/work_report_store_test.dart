@@ -116,7 +116,7 @@ void main() {
     final frozen = await store.freezeOperation(account, id);
     await expectLater(save(base: 2), throwsStateError);
     expect(await store.freezeOperation(account, id), frozen);
-    await store.markOperation(account, id, 'blocked');
+    await store.markBlocked(account, id, 'VERSION_CONFLICT');
     expect(await store.pending(), isEmpty);
     expect((await store.reports()).single['diagnosis'], edited);
     expect((await store.reports()).single['state'], 'blocked');

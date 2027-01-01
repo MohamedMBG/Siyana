@@ -593,7 +593,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   void requestSync() {
     syncAfterAction = false;
     if (session == null || passwordChangeRequired) return;
-    if (busy) {
+    if (busy || dirty) {
+      // Kept until the action ends or the input is saved or left.
       syncAfterAction = true;
     } else {
       unawaited(action(sync, forSync: true));
@@ -687,7 +688,10 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       );
       if (mounted && saved == true) setState(() => message = _strings.saved);
     } finally {
-      if (mounted) setState(() => dirty = false);
+      if (mounted) {
+        setState(() => dirty = false);
+        if (syncAfterAction) requestSync();
+      }
     }
   }
 
@@ -897,6 +901,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       messageIsError = false;
       tab = destination;
     });
+    if (syncAfterAction) requestSync();
   }
 
   Widget buildReport(BuildContext context, PilotWorkOrder order) {
@@ -1005,7 +1010,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
             isOnline: hasLink,
             busy: busy,
             editable: editable,
-            message: message,
+            message: message.isEmpty && state == 'blocked'
+                ? strings.reportRefusal(row?['failure_code'] as String?)
+                : message,
             onBack: closeReport,
             onChanged: (text) => setState(() {
               dirty = text != (row?['narrative'] ?? '');
@@ -1028,9 +1035,11 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     Widget? relatedReport,
   ) {
     final form = workReportForm(order);
+    final blocked = state == 'blocked';
+    final failure =
+        reportFor(order, structured: true)?['failure_code'] as String?;
     final allowed = canWriteWorkReport(order);
-    final editable =
-        !busy && allowed && state != 'frozen' && state != 'blocked';
+    final editable = !busy && allowed && state != 'frozen' && !blocked;
     final texts = [diagnosis.text, actions.text];
     // The field counts what the user sees; the server counts code points.
     final tooLong = texts.any(
@@ -1052,8 +1061,12 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       editable: editable,
       message: tooLong
           ? _strings.reportTextTooLong
-          : message.isNotEmpty || allowed
+          : message.isNotEmpty
           ? message
+          : blocked
+          ? _strings.reportRefusal(failure)
+          : allowed
+          ? ''
           : _strings.reportRequiresStartedOrder,
       onBack: closeReport,
       onChanged: (_) => setState(() {
@@ -1067,7 +1080,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
           ? () => action(() => saveWorkReport(order, form.version))
           : null,
       relatedReport: relatedReport,
-      compare: state == 'blocked',
+      // Reports blocked before the reason was stored have no code.
+      compare: blocked && (failure == null || failure == 'VERSION_CONFLICT'),
       serverCopy: order.workReport,
     );
   }

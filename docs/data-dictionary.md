@@ -309,7 +309,8 @@ envoi, puis le contenu est figé pour les reprises.
 
 SQLite v7 (INT-06) ajoute `entry_id`, `started_at` et `duration_minutes` à
 `report_draft`, et `failure_code` à `pending_operations` pour garder le motif
-du refus d’une ligne de temps. Chaque ligne `WORK_TIME` a son brouillon et son
+du refus d’une ligne de temps, d’un rapport ou d’une note ; il reste vide
+pour les envois refusés avant cette version. Chaque ligne `WORK_TIME` a son brouillon et son
 opération : plusieurs temps coexistent sur un OT avec la note et le rapport.
 `pilot_work_time` conserve par compte les lignes confirmées par le serveur,
 avec leur OT, leur début en UTC et leur durée en minutes entières. La clé

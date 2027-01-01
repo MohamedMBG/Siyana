@@ -266,15 +266,11 @@ class SyncPilot {
         } else if (workReport) {
           await store.markWorkReportSent(account, id, version);
         } else {
-          await store.markOperation(account, id, 'sent');
+          await store.markSent(account, id);
         }
       } on PilotFailure catch (error) {
         if (![400, 404, 409].contains(error.status)) rethrow;
-        if (workTime) {
-          await store.markWorkTimeBlocked(account, id, error.code);
-        } else {
-          await store.markOperation(account, id, 'blocked');
-        }
+        await store.markBlocked(account, id, error.code);
       }
     }
     await _pull(account, completesSync: true);

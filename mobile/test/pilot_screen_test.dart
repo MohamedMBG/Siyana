@@ -84,6 +84,14 @@ void main() {
     await _tap(tester, find.text(strings.editWorkTime));
     await tester.enterText(input, '35');
     await tester.pumpAndSettle();
+    store.overlaps = true;
+    await _tap(tester, save);
+    expect(
+      find.text(strings.workTimeRefusal('TIME_ENTRY_OVERLAP')),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextField>(input).controller!.text, '35');
+    store.overlaps = false;
     await _tap(tester, save);
     expect(store.rows.single['entry_id'], recorded['entry_id']);
     expect(store.rows.single['started_at'], recorded['started_at']);
@@ -315,6 +323,79 @@ void main() {
     expect(_serverText('Joint usé'), findsOneWidget);
     expect(_serverText('Inspection visuelle'), findsOneWidget);
   });
+
+  for (final (code, compared) in [
+    ('VERSION_CONFLICT', true),
+    ('REPORT_NOT_ALLOWED', false),
+    ('WORK_ORDER_NOT_FOUND', false),
+  ]) {
+    testWidgets('INT06_report_refused_with_${code}_gives_its_reason', (
+      tester,
+    ) async {
+      const strings = ReportLocalizations();
+      await _signIn(
+        tester,
+        orders: [_started],
+        cachedSync: DateTime.utc(2026, 12, 20),
+        reports: [
+          {
+            'work_order_id': _started.id,
+            'type': 'WORK_REPORT',
+            'state': 'blocked',
+            'failure_code': code,
+            'base_version': 2,
+            'diagnosis': 'Contrôle local',
+            'actions': null,
+          },
+        ],
+      );
+      await _tap(tester, find.text(_started.equipmentName));
+      expect(find.text('Contrôle local'), findsOneWidget);
+      expect(
+        find.text(strings.reportRefusal(code), skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.serverReportCopy, skipOffstage: false),
+        compared ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  for (final exit in ['save', 'discard', 'time editor']) {
+    testWidgets('SYN02_sync_requested_while_editing_runs_after_$exit', (
+      tester,
+    ) async {
+      const strings = ReportLocalizations();
+      final lastSync = DateTime.utc(2026, 12, 20);
+      final store = _Store([_started], [], lastSync, false, null);
+      final api = await _signIn(tester, cachedSync: lastSync, store: store);
+      await _tap(tester, find.text(_started.equipmentName));
+      if (exit == 'time editor') {
+        await _tap(tester, find.text(strings.workTimes));
+        await _tap(tester, find.text(strings.addWorkTime));
+      } else {
+        await tester.enterText(find.byType(TextField).first, 'Palier usé');
+        await tester.pumpAndSettle();
+      }
+      final attempts = api.requests;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(api.requests, attempts);
+
+      switch (exit) {
+        case 'save':
+          await _tap(tester, find.text(strings.save));
+        case 'discard':
+          await _tap(tester, find.byTooltip(strings.backToTour));
+          await _tap(tester, find.text(strings.leaveWithoutSaving));
+        default:
+          await _tap(tester, find.text(strings.cancel));
+      }
+      expect(api.requests, greaterThan(attempts));
+    });
+  }
 
   testWidgets('NFRUX01_page_down_from_navigation_scrolls_the_tour', (
     tester,
@@ -1141,6 +1222,7 @@ class _Store extends Fake implements ReportStore {
   DateTime? cachedSync;
   final bool failSave;
   final _ReadFailure? readFailure;
+  bool overlaps = false;
 
   @override
   String get accountId => _accountId;
@@ -1235,6 +1317,7 @@ class _Store extends Fake implements ReportStore {
     required DateTime startedAt,
     required int durationMinutes,
   }) async {
+    if (overlaps) throw const WorkTimeOverlap();
     if (failSave) throw StateError('Simulated write failure');
     final id = entryId ?? 'fictional-time-${rows.length}';
     rows.removeWhere((row) => row['entry_id'] == id);

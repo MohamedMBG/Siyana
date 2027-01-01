@@ -131,7 +131,7 @@ class _SiyanaWorkTimeEditorState extends State<SiyanaWorkTimeEditor> {
     text: widget.entry?.durationMinutes.toString() ?? '',
   );
   bool saving = false;
-  bool failed = false;
+  String? failure;
 
   Future<void> pickDate() async {
     final chosen = await showDatePicker(
@@ -153,18 +153,21 @@ class _SiyanaWorkTimeEditorState extends State<SiyanaWorkTimeEditor> {
   }
 
   Future<void> save(DateTime start, int minutes) async {
+    final strings = ReportLocalizations.of(context);
     setState(() {
       saving = true;
-      failed = false;
+      failure = null;
     });
     try {
       await widget.onSave(start, minutes);
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         saving = false;
-        failed = true;
+        failure = error is WorkTimeOverlap
+            ? strings.workTimeRefusal('TIME_ENTRY_OVERLAP')
+            : strings.saveError;
       });
     }
   }
@@ -232,13 +235,11 @@ class _SiyanaWorkTimeEditorState extends State<SiyanaWorkTimeEditor> {
               ),
               onChanged: (_) => setState(() {}),
             ),
-            if (!validStart || failed) ...[
+            if (!validStart || failure != null) ...[
               const SizedBox(height: 12),
               Semantics(
                 liveRegion: true,
-                child: Text(
-                  failed ? strings.saveError : strings.workTimeInvalidStart,
-                ),
+                child: Text(failure ?? strings.workTimeInvalidStart),
               ),
             ],
             if (saving) const LinearProgressIndicator(),

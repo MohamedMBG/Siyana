@@ -204,6 +204,7 @@ class ReportStore {
         where: byReport,
         whereArgs: reportKey,
       );
+      if (workTime != null) await _refuseOverlap(txn, workTime);
       final draft = {
         'account_id': _accountId,
         'report_id': reportId,
@@ -255,6 +256,28 @@ class ReportStore {
       });
       return operation;
     });
+  }
+
+  /// Same rule as the server: entries of zero minutes never overlap, and one may
+  /// start when another ends. A refused entry is not recorded, so it is ignored.
+  Future<void> _refuseOverlap(DatabaseExecutor txn, PilotWorkTime time) async {
+    if (time.durationMinutes == 0) return;
+    final others = await txn.rawQuery(
+      '''SELECT d.entry_id, d.started_at, d.duration_minutes $_operationSource
+         WHERE p.account_id = ? AND d.type = ? AND p.state != 'blocked'
+         UNION ALL
+         SELECT entry_id, started_at, duration_minutes FROM pilot_work_time
+         WHERE account_id = ?''',
+      [_accountId, workTimeType, _accountId],
+    );
+    for (final other in others.map(_workTimeFromRow)) {
+      if (other.entryId != time.entryId &&
+          other.durationMinutes > 0 &&
+          other.startedAt.isBefore(time.endedAt) &&
+          other.endedAt.isAfter(time.startedAt)) {
+        throw const WorkTimeOverlap();
+      }
+    }
   }
 
   static const _operationFields = '''
@@ -655,11 +678,20 @@ class ReportStore {
         return rows.single;
       });
 
-  Future<void> markOperation(String account, String id, String state) async {
-    if (state != 'sent' && state != 'blocked') throw ArgumentError.value(state);
+  Future<void> markSent(String account, String id) async {
     await db.update(
       'pending_operations',
-      {'state': state},
+      {'state': 'sent'},
+      where: "account_id = ? AND operation_id = ? AND state = 'frozen'",
+      whereArgs: [account, id],
+    );
+  }
+
+  Future<void> markBlocked(String account, String id, String? code) async {
+    if (account != _accountId) throw StateError('Account mismatch');
+    await db.update(
+      'pending_operations',
+      {'state': 'blocked', 'failure_code': code},
       where: "account_id = ? AND operation_id = ? AND state = 'frozen'",
       whereArgs: [account, id],
     );
@@ -722,22 +754,6 @@ class ReportStore {
       whereArgs: [account, id],
     );
   });
-
-  Future<void> markWorkTimeBlocked(
-    String account,
-    String id,
-    String? code,
-  ) async {
-    if (account != _accountId) throw StateError('Account mismatch');
-    await db.rawUpdate(
-      '''UPDATE pending_operations SET state = 'blocked', failure_code = ?
-         WHERE account_id = ? AND operation_id = ? AND state = 'frozen'
-         AND EXISTS (SELECT 1 FROM report_draft d
-                     WHERE d.account_id = pending_operations.account_id
-                       AND d.report_id = pending_operations.report_id AND d.type = ?)''',
-      [code, account, id, workTimeType],
-    );
-  }
 
   Future<List<Map<String, Object?>>> reports() => db.rawQuery(
     '''SELECT $_operationFields, p.state, p.failure_code, d.report_id $_operationSource
@@ -859,6 +875,12 @@ class PilotWorkTime {
   final String entryId;
   final DateTime startedAt;
   final int durationMinutes;
+
+  DateTime get endedAt => startedAt.add(Duration(minutes: durationMinutes));
+}
+
+class WorkTimeOverlap implements Exception {
+  const WorkTimeOverlap();
 }
 
 class PilotEquipment {

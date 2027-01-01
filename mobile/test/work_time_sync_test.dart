@@ -32,6 +32,7 @@ void main() {
   late int ackVersion;
   String? rejectedEntry;
   late String rejection;
+  late int rejectionStatus;
 
   PilotApi connect({bool dropFirstAck = false}) => PilotApi(
     origin: Uri.parse('http://127.0.0.1:${server.port}'),
@@ -65,7 +66,7 @@ void main() {
         sends.add(body);
         final command = jsonDecode(body) as Map<String, dynamic>;
         if (command['entryId'] == rejectedEntry) {
-          response.statusCode = HttpStatus.conflict;
+          response.statusCode = rejectionStatus;
           response.write(jsonEncode({'code': rejection}));
         } else {
           response.write(
@@ -149,14 +150,17 @@ void main() {
     },
   );
 
-  for (final code in [
-    'TIME_ENTRY_OVERLAP',
-    'TIME_ENTRY_ID_REUSED',
-    'OPERATION_ID_REUSED',
-    'REPORT_NOT_ALLOWED',
+  for (final (status, code) in [
+    (HttpStatus.badRequest, 'INVALID_OPERATION'),
+    (HttpStatus.notFound, 'WORK_ORDER_NOT_FOUND'),
+    (HttpStatus.conflict, 'TIME_ENTRY_OVERLAP'),
+    (HttpStatus.conflict, 'TIME_ENTRY_ID_REUSED'),
+    (HttpStatus.conflict, 'OPERATION_ID_REUSED'),
+    (HttpStatus.conflict, 'REPORT_NOT_ALLOWED'),
   ]) {
     test('INT06_keeps_${code}_and_skips_the_blocked_time_on_retry', () async {
       rejection = code;
+      rejectionStatus = status;
       final store = await bootstrap();
       rejectedEntry = await store.saveWorkTime(
         workOrderId: _order,

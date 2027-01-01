@@ -16,13 +16,17 @@ void main() {
   Future<ReportStore> open([String id = account]) =>
       ReportStore.open(databaseFactoryFfi, directory.path, accountId: id);
 
-  Future<String> save({String? entryId, int duration = 25}) =>
-      store.saveWorkTime(
-        workOrderId: order,
-        entryId: entryId,
-        startedAt: start,
-        durationMinutes: duration,
-      );
+  Future<String> save({
+    String? entryId,
+    int duration = 25,
+    int after = 0,
+    String workOrderId = order,
+  }) => store.saveWorkTime(
+    workOrderId: workOrderId,
+    entryId: entryId,
+    startedAt: start.add(Duration(minutes: after)),
+    durationMinutes: duration,
+  );
 
   Future<List<PilotWorkTime>> serverTimes() async =>
       (await store.cachedAccount()).workOrders.single.workTimes;
@@ -125,7 +129,7 @@ void main() {
     expect(frozen['duration_minutes'], ReportStore.maxWorkTimeMinutes);
     await expectLater(save(entryId: id), throwsStateError);
     expect(await store.freezeOperation(account, operation), frozen);
-    await store.markWorkTimeBlocked(account, operation, 'TIME_ENTRY_OVERLAP');
+    await store.markBlocked(account, operation, 'TIME_ENTRY_OVERLAP');
     await store.close();
 
     store = await open();
@@ -168,6 +172,35 @@ void main() {
     expect(await store.pending(), hasLength(1));
   });
 
+  test('INT06_time_overlapping_a_recorded_one_is_refused_offline', () async {
+    await store.cacheAccount(account, [workOrder], [], 1, [change(1, newId())]);
+    final overlap = throwsA(isA<WorkTimeOverlap>());
+    await expectLater(save(workOrderId: 'other-ot', after: 24), overlap);
+    await expectLater(save(workOrderId: 'other-ot', after: -24), overlap);
+    await expectLater(save(after: -10, duration: 60), overlap);
+    expect(await store.db.query('report_draft'), isEmpty);
+    expect(await store.pending(), isEmpty);
+
+    await save(after: 10, duration: 0);
+    await save(after: -25);
+    final id = await save(after: 25);
+    // The edited entry does not overlap itself, only the following one.
+    await save(entryId: id, after: 25, duration: 30);
+    await expectLater(save(workOrderId: 'other-ot', after: 54), overlap);
+    await save(workOrderId: 'other-ot', after: 55);
+    await expectLater(save(entryId: id, after: 25, duration: 31), overlap);
+    final kept = (await store.reports()).singleWhere(
+      (row) => row['entry_id'] == id,
+    );
+    expect(kept['duration_minutes'], 30);
+
+    final operation = kept['operation_id'] as String;
+    await store.freezeOperation(account, operation);
+    await expectLater(save(after: 30), overlap);
+    await store.markBlocked(account, operation, 'REPORT_NOT_ALLOWED');
+    await save(after: 30);
+  });
+
   test('INT06_time_ack_and_server_changes_use_one_projection', () async {
     await store.cacheAccount(account, [workOrder], [], 0, []);
     final id = await save();
@@ -195,7 +228,7 @@ void main() {
     expect(entry.startedAt, start);
     expect(entry.durationMinutes, 25);
 
-    final pendingId = await save();
+    final pendingId = await save(after: 25);
     await store.cacheAccount(account, [workOrder], [], 2, []);
     expect(await serverTimes(), isEmpty);
     expect((await store.pending()).single['entry_id'], pendingId);
