@@ -654,6 +654,41 @@ class WorkReportIntegrationTest {
     }
 
     @Test
+    void INT06_SYN02_concurrentRetriesOfOneCommandApplyItOnce() throws Exception {
+        withSite(site -> {
+            String id = started(site);
+            String command =
+                    command(
+                            UUID.randomUUID(),
+                            UUID.randomUUID(),
+                            id,
+                            0,
+                            "\"diagnosis\":\"Roulement\"");
+            long watermark = site.jdbc().queryForObject(WATERMARK, Long.class);
+            Callable<HttpResponse<String>> send =
+                    () -> site.call("POST", "sync/operations", site.technicianToken(), command);
+            var bodies = new ArrayList<String>();
+            try (var pool = Executors.newFixedThreadPool(4)) {
+                for (Future<HttpResponse<String>> response :
+                        pool.invokeAll(List.of(send, send, send, send))) {
+                    assertThat(response.get().statusCode()).isEqualTo(200);
+                    bodies.add(response.get().body());
+                }
+            }
+            assertThat(bodies).hasSize(4).containsOnly(bodies.getFirst());
+            assertThat(site.jdbc().queryForObject(WATERMARK, Long.class)).isEqualTo(watermark + 1);
+            assertThat(site.jdbc().queryForMap(REPORT, UUID.fromString(id)))
+                    .containsEntry("version", 1L);
+            assertThat(
+                            site.jdbc()
+                                    .queryForObject(
+                                            "SELECT count(*) FROM siyana.work_report_operations",
+                                            Integer.class))
+                    .isOne();
+        });
+    }
+
+    @Test
     void INT06_concurrentChangesOnTheSameVersionKeepOnlyOne() throws Exception {
         withSite(site -> {
             String id = started(site);
