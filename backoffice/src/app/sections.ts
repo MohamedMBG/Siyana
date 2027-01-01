@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import { Equipment } from '../features/equipment/Equipment';
 import { ManagerRequests } from '../features/requests/ManagerRequests';
 import { Requests } from '../features/requests/Requests';
+import { WorkOrders } from '../features/work-orders/WorkOrders';
 import {
   AccountChanged, ApiError, listInterventionRequests, listMyInterventionRequests, passwordChangeRequired, unauthorized,
   type Session,
@@ -28,6 +29,7 @@ export const sections: Section[] = [
   { id: 'equipment', icon: 'machine', label: fr.equipment, Page: Equipment },
   { id: 'requests', icon: 'request', label: fr.requests, access: requester, Page: Requests },
   { id: 'decisions', icon: 'check', label: fr.managerRequests, access: manager, Page: ManagerRequests },
+  { id: 'workOrders', icon: 'jobs', label: fr.workOrders, access: manager, Page: WorkOrders },
 ];
 
 // Only a refusal of the role hides a section: after an outage its page explains the failure and offers a retry.

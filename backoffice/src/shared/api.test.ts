@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
   AccountChanged, ApiError, changePassword, closeSession, listMachines, listMyInterventionRequests,
-  decideInterventionRequest, listInterventionRequests,
+  createWorkOrder, decideInterventionRequest, listInterventionRequests, listWorkOrders, type WorkOrderInput,
   login, passwordChangeRequired, refresh, submitInterventionRequest, unauthorized,
 } from './api';
 
@@ -451,5 +451,28 @@ test('INT02_expired session renews once then sends the same decision', async () 
   expect(keep).toHaveBeenCalledWith(sessionXRenewed);
   expect(fetcher).toHaveBeenNthCalledWith(3, expect.any(String), expect.objectContaining({
     headers: { Authorization: 'Bearer access-x-2', 'Content-Type': 'application/json' }, body: JSON.stringify(reason),
+  }));
+});
+
+const order = {
+  id: '5a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d', siteId: submitted.siteId, equipmentId: submitted.equipmentId, requestId: submitted.id,
+  kind: 'CORRECTIVE', priority: 'HIGH', dueAt: '2027-01-15T09:00:00Z', status: 'NEW', assigneeId: null, plannedAt: null,
+  version: 0, createdBy: accountX, createdAt: '2026-12-25T11:00:00Z',
+};
+const orderInput: WorkOrderInput = {
+  equipmentId: submitted.equipmentId, kind: 'CORRECTIVE', priority: 'HIGH', dueAt: '2027-01-15T09:00:00.000Z', requestId: submitted.id,
+};
+test('INT03_manager creates and lists work orders, and an order on another machine never counts as created', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json(order, { status: 201 }))
+    .mockResolvedValueOnce(Response.json([order]))
+    .mockResolvedValueOnce(Response.json({ ...order, equipmentId: accountX }, { status: 201 }));
+  vi.stubGlobal('fetch', fetcher);
+  expect(await createWorkOrder(sessionX, ignore, orderInput)).toEqual(order);
+  expect(await listWorkOrders(sessionX, ignore, 'NEW')).toEqual([order]);
+  await expect(createWorkOrder(sessionX, ignore, orderInput)).rejects.toThrow();
+  expect(paths(fetcher)).toEqual(['/api/v1/work-orders', '/api/v1/work-orders?status=NEW', '/api/v1/work-orders']);
+  expect(fetcher).toHaveBeenNthCalledWith(1, expect.any(String), expect.objectContaining({
+    method: 'POST', body: JSON.stringify(orderInput),
   }));
 });

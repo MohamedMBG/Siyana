@@ -1,6 +1,6 @@
 # Back-office React
 
-Back-office React, TypeScript et Vite pour se connecter, consulter les équipements autorisés par le serveur, soumettre une demande d’intervention (DI) et suivre ses DI (INT-01). Le responsable maintenance y décide les DI de ses sites (INT-02). Tant que le mot de passe du compte est temporaire, la session ouverte affiche seulement le formulaire de changement du mot de passe, sans autre appel à l’API ; un refus `403 PASSWORD_CHANGE_REQUIRED` y ramène aussi. Après le changement, la même session continue vers les équipements, sans nouvelle connexion. Le jeton d’accès reste en mémoire. Le renouvellement utilise le cookie de session HttpOnly et Secure.
+Back-office React, TypeScript et Vite pour se connecter, consulter les équipements autorisés par le serveur, soumettre une demande d’intervention (DI) et suivre ses DI (INT-01). Le responsable maintenance y décide les DI de ses sites (INT-02) et crée un OT depuis une DI acceptée ou sans DI (INT-03). Tant que le mot de passe du compte est temporaire, la session ouverte affiche seulement le formulaire de changement du mot de passe, sans autre appel à l’API ; un refus `403 PASSWORD_CHANGE_REQUIRED` y ramène aussi. Après le changement, la même session continue vers les équipements, sans nouvelle connexion. Le jeton d’accès reste en mémoire. Le renouvellement utilise le cookie de session HttpOnly et Secure.
 
 La liste des équipements du back-office et la vue « Demandes d’intervention » utilisent les machines des sites du compte (GET /api/v1/machines), distinctes des équipements de synchronisation mobile. Le formulaire exige l’équipement, le symptôme sur une ligne de 1 à 1 000 caractères, la gravité et la présence d’un arrêt, avec son heure en cas d’arrêt, et refuse une DI incomplète avant tout envoi. Les heures sont saisies et affichées dans le fuseau du site (`Africa/Casablanca`) et envoyées en UTC. La liste « Mes demandes » montre pour chaque DI son état, l’identifiant du responsable qui l’a décidée et le motif. Un refus du serveur est expliqué d’après son code : saisie refusée, équipement hors périmètre ou rôle sans accès aux DI. La photo facultative d’INT-01 n’est pas proposée tant que le serveur ne la prend pas en charge (ADR-037).
 
@@ -40,7 +40,7 @@ Chaque écran a son dossier dans `src/features/` et exporte un composant qui re�
 
 ## Contrat OpenAPI
 
-Après une modification des opérations de session, de lecture des équipements et des machines, ou de soumission, de suivi et de décision des DI dans le [contrat OpenAPI](../docs/openapi-v0.yml) ou les fichiers qu’il référence, régénérer `src/shared/openapi.ts` depuis la racine du dépôt avec le JDK 21 et les dépendances Maven du backend.
+Après une modification des opérations de session, de lecture des équipements et des machines, de soumission, de suivi et de décision des DI, ou de création et de suivi des OT dans le [contrat OpenAPI](../docs/openapi-v0.yml) ou les fichiers qu’il référence, régénérer `src/shared/openapi.ts` depuis la racine du dépôt avec le JDK 21 et les dépendances Maven du backend.
 
 Sous Linux et macOS :
 
