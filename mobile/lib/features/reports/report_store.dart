@@ -263,19 +263,22 @@ class ReportStore {
   Future<void> _refuseOverlap(DatabaseExecutor txn, PilotWorkTime time) async {
     if (time.durationMinutes == 0) return;
     final others = await txn.rawQuery(
-      '''SELECT d.entry_id, d.started_at, d.duration_minutes $_operationSource
+      '''SELECT d.work_order_id, d.entry_id, d.started_at, d.duration_minutes
+         $_operationSource
          WHERE p.account_id = ? AND d.type = ? AND p.state != 'blocked'
          UNION ALL
-         SELECT entry_id, started_at, duration_minutes FROM pilot_work_time
+         SELECT work_order_id, entry_id, started_at, duration_minutes
+         FROM pilot_work_time
          WHERE account_id = ?''',
       [_accountId, workTimeType, _accountId],
     );
-    for (final other in others.map(_workTimeFromRow)) {
+    for (final row in others) {
+      final other = PilotWorkTime.fromRow(row);
       if (other.entryId != time.entryId &&
           other.durationMinutes > 0 &&
           other.startedAt.isBefore(time.endedAt) &&
           other.endedAt.isAfter(time.startedAt)) {
-        throw const WorkTimeOverlap();
+        throw WorkTimeOverlap(other, row['work_order_id'] as String);
       }
     }
   }
@@ -355,6 +358,9 @@ class ReportStore {
   }
 
   static Future<void> _addWorkTimes(DatabaseExecutor db) async {
+    // Older versions did not ask for reports and times: their cursor is past
+    // entries this device never received, so the journal is read again.
+    await db.delete('pilot_meta', where: "meta_key LIKE 'cursor:%'");
     await db.execute('ALTER TABLE report_draft ADD COLUMN entry_id TEXT');
     await db.execute('ALTER TABLE report_draft ADD COLUMN started_at TEXT');
     await db.execute(
@@ -460,7 +466,7 @@ class ReportStore {
     );
     for (final time in times) {
       final order = time['work_order_id'] as String;
-      (timesByOrder[order] ??= []).add(_workTimeFromRow(time));
+      (timesByOrder[order] ??= []).add(PilotWorkTime.fromRow(time));
     }
     for (final entries in timesByOrder.values) {
       entries.sort((a, b) {
@@ -598,13 +604,6 @@ class ReportStore {
       actions as String?,
     );
   }
-
-  static PilotWorkTime _workTimeFromRow(Map<String, Object?> row) =>
-      PilotWorkTime(
-        entryId: row['entry_id'] as String,
-        startedAt: DateTime.parse(row['started_at'] as String),
-        durationMinutes: row['duration_minutes'] as int,
-      );
 
   static Future<void> _projectWorkTime(
     DatabaseExecutor db,
@@ -745,7 +744,7 @@ class ReportStore {
       txn,
       account,
       row['work_order_id'] as String,
-      _workTimeFromRow(row),
+      PilotWorkTime.fromRow(row),
     );
     await txn.update(
       'pending_operations',
@@ -872,6 +871,13 @@ class PilotWorkTime {
     required this.durationMinutes,
   });
 
+  PilotWorkTime.fromRow(Map<String, Object?> row)
+    : this(
+        entryId: row['entry_id'] as String,
+        startedAt: DateTime.parse(row['started_at'] as String),
+        durationMinutes: row['duration_minutes'] as int,
+      );
+
   final String entryId;
   final DateTime startedAt;
   final int durationMinutes;
@@ -880,7 +886,11 @@ class PilotWorkTime {
 }
 
 class WorkTimeOverlap implements Exception {
-  const WorkTimeOverlap();
+  const WorkTimeOverlap(this.other, this.workOrderId);
+
+  /// The line already recorded on the device and its work order.
+  final PilotWorkTime other;
+  final String workOrderId;
 }
 
 class PilotEquipment {

@@ -18,6 +18,11 @@ OT affectés planifiés, en cours ou en attente de pièce, et leurs machines.
 la priorité et l’échéance, également hors ligne. Les checklists ne sont pas
 encore téléchargées.
 
+Si le serveur refuse le chargement parce qu’il dépasse sa limite
+(`SNAPSHOT_TOO_LARGE`), l’application garde la tournée enregistrée, envoie
+quand même les saisies en attente et signale que la tournée n’est pas à jour.
+Sans tournée enregistrée, elle affiche l’erreur.
+
 Dans « Tournée », ouvrir un OT en cours ou en attente de pièce pour
 renseigner le diagnostic et les actions, puis sélectionner « Enregistrer
 hors ligne ». Le brouillon reste modifiable jusqu’à son premier envoi. En
@@ -33,13 +38,14 @@ d’envoi. Chaque temps a une date, une heure de début et une durée en minutes
 entières. Il s’enregistre hors ligne, même avant le diagnostic, et reste
 modifiable jusqu’à son premier envoi. Un temps qui en chevauche un autre déjà
 enregistré sur l’appareil, sur n’importe quel OT du compte, est refusé à la
-saisie. Un temps refusé par le serveur reste
+saisie, avec la date, l’heure, la durée et l’OT du temps en conflit. Un temps refusé par le serveur reste
 affiché « À vérifier » avec le motif et n’est pas renvoyé ; la correction se
 saisit comme un nouveau temps. La saisie des temps nécessite un serveur
 prenant en charge `WORK_TIME`, à déployer avant cette version.
 
 « Synchro » affiche l’état de chaque envoi et permet de réessayer après une
-erreur. « Compte » donne accès à la déconnexion et signale les rapports
+erreur. Un envoi refusé y montre son motif et la saisie conservée, en lecture
+seule, même si l’OT a quitté la tournée. « Compte » donne accès à la déconnexion et signale les rapports
 non synchronisés qui resteront sur l’appareil.
 
 Un compte au mot de passe temporaire voit d’abord l’écran de changement du

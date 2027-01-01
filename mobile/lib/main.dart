@@ -408,6 +408,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     final active = session;
     if (active == null) return false;
     var online = false;
+    var tooLarge = false;
     try {
       store = await SyncPilot.bootstrap(index!, api!, active.email);
       online = true;
@@ -419,7 +420,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       if (e.status == 401 || e.status == 403) {
         throw AuthFailure(_strings.sessionRejected, unauthorized: true);
       }
-      if (allowCache && e.status >= 500) {
+      tooLarge = e.snapshotTooLarge;
+      if (tooLarge || (allowCache && e.status >= 500)) {
         store = await index!.forEmail(active.email);
       }
     } catch (_) {
@@ -445,9 +447,16 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       selectOrder(assigned.isEmpty ? null : assigned.first);
       refreshFailed = !online;
       message = '';
-      syncError = online ? null : _strings.ordersRefreshError;
+      syncError = online
+          ? null
+          : tooLarge && result == null
+          ? _strings.snapshotTooLargeWithoutCopy
+          : tooLarge
+          ? _strings.snapshotTooLarge
+          : _strings.ordersRefreshError;
     });
-    return online;
+    // Too large a load still leaves the queue to send.
+    return online || (tooLarge && result != null);
   }
 
   void selectOrder(PilotWorkOrder? workOrder) {
@@ -560,7 +569,12 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
           clearScreen();
           accessNotice = SiyanaAccessNotice.sessionRequired;
         }
-        showActionError(_strings.syncSuspended, forSync: forSync);
+        showActionError(
+          e.snapshotTooLarge
+              ? _strings.snapshotTooLargeWithoutCopy
+              : _strings.syncSuspended,
+          forSync: forSync,
+        );
       });
     } catch (_) {
       if (mounted) {
@@ -674,6 +688,10 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
         barrierDismissible: false,
         builder: (context) => SiyanaWorkTimeEditor(
           entry: entry,
+          workOrderNames: {
+            for (final order in account?.workOrders ?? const <PilotWorkOrder>[])
+              order.id: order.label,
+          },
           onSave: (startedAt, durationMinutes) async {
             await store!.saveWorkTime(
               workOrderId: order.id,
@@ -699,14 +717,24 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     final active = session;
     if (active == null) return;
     if (dirty) return;
-    store = await SyncPilot.bootstrap(
-      index!,
-      api!,
-      active.email,
-      current: store,
-    );
+    var refreshed = true;
     try {
-      await SyncPilot(store!, api!).sync(store!.accountId);
+      store = await SyncPilot.bootstrap(
+        index!,
+        api!,
+        active.email,
+        current: store,
+      );
+    } on PilotFailure catch (e) {
+      // The cached round stays as it is, and the queue is still sent.
+      if (store == null || !e.snapshotTooLarge) rethrow;
+      refreshed = false;
+    }
+    try {
+      await SyncPilot(
+        store!,
+        api!,
+      ).sync(store!.accountId, refreshed: refreshed);
     } finally {
       final rows = await store!.reports();
       final updated = await store!.cachedAccount();
@@ -715,6 +743,11 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
         setState(() {
           reports = rows;
           account = updated;
+          // « Saved, waiting » is over once nothing is left to send.
+          if (message == _strings.saved &&
+              rows.every((row) => row['state'] != 'draft')) {
+            message = '';
+          }
           if (preferred?.id != selected?.id) {
             reportOpen = false;
             savedLocally = false;
@@ -725,9 +758,9 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     setState(() {
-      refreshFailed = false;
-      syncedThisSession = true;
-      syncError = null;
+      refreshFailed = !refreshed;
+      syncedThisSession = refreshed;
+      syncError = refreshed ? null : _strings.snapshotTooLarge;
     });
   }
 
@@ -996,6 +1029,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
             narrative: narrative.text,
             sent: sent,
             state: state ?? 'draft',
+            failure: row?['failure_code'] as String?,
             isOnline: hasLink,
             onBack: closeReport,
             onAction: sent ? closeReport : () => closeReport(destination: 1),
@@ -1010,7 +1044,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
             isOnline: hasLink,
             busy: busy,
             editable: editable,
-            message: message.isEmpty && state == 'blocked'
+            message: state == 'blocked'
                 ? strings.reportRefusal(row?['failure_code'] as String?)
                 : message,
             onBack: closeReport,
@@ -1059,12 +1093,12 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       isOnline: hasLink,
       busy: busy,
       editable: editable,
-      message: tooLong
+      message: blocked
+          ? _strings.reportRefusal(failure)
+          : tooLong
           ? _strings.reportTextTooLong
           : message.isNotEmpty
           ? message
-          : blocked
-          ? _strings.reportRefusal(failure)
           : allowed
           ? ''
           : _strings.reportRequiresStartedOrder,

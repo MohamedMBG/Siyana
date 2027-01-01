@@ -577,6 +577,41 @@ void main() {
     }
   });
 
+  test('SYN01_queue_is_sent_from_the_cache_without_a_sync_date', () async {
+    final fixture = await _Fixture.start();
+    try {
+      var store = await fixture.bootstrap();
+      fixture.snapshotTooLarge = true;
+      await store.saveWorkReport(
+        workOrderId: 'ot-1',
+        baseVersion: 0,
+        diagnosis: 'Fuite fictive',
+        actions: null,
+      );
+      await store.saveWorkTime(
+        workOrderId: 'ot-1',
+        startedAt: DateTime.utc(2026, 12, 26, 8),
+        durationMinutes: 20,
+      );
+      await store.close();
+      // After a restart, the account file is found without the server.
+      store = (await (await fixture.reopen()).forEmail(_email))!;
+
+      await SyncPilot(store, fixture.api).sync('a', refreshed: false);
+      expect(fixture.sends.map((body) => jsonDecode(body)['type']), [
+        'WORK_REPORT',
+        'WORK_TIME',
+      ]);
+      expect(await store.pending(), isEmpty);
+      final account = await store.cachedAccount();
+      expect(account.workOrders, hasLength(2));
+      expect(account.lastSyncedAt, isNull);
+      await store.close();
+    } finally {
+      await fixture.stop();
+    }
+  });
+
   test('MOB01_upgrade_from_v4_keeps_drafts_queue_and_cached_orders', () async {
     final temporary = await Directory.systemTemp.createTemp('siyana_v4_');
     Future<ReportStore> open() =>

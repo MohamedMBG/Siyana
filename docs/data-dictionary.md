@@ -307,6 +307,10 @@ copie dans la même transaction, sans faire reculer la version du rapport.
 Une modification conserve sa version de départ et son UUID jusqu’au premier
 envoi, puis le contenu est figé pour les reprises.
 
+La migration vers SQLite v7 efface aussi le curseur enregistré : il couvre des
+rapports et des temps que les versions précédentes ne demandaient pas. Sans
+nouveau chargement initial, le journal est donc relu depuis le début.
+
 SQLite v7 (INT-06) ajoute `entry_id`, `started_at` et `duration_minutes` à
 `report_draft`, et `failure_code` à `pending_operations` pour garder le motif
 du refus d’une ligne de temps, d’un rapport ou d’une note ; il reste vide

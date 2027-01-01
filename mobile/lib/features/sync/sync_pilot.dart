@@ -217,7 +217,9 @@ class SyncPilot {
             (rune) => rune == 0 || rune >= 0xd800 && rune <= 0xdfff,
           );
 
-  Future<void> sync(String account) async {
+  /// Sends the queue between two reads of the journal. The sync date is only
+  /// recorded when the initial load of the cycle was [refreshed].
+  Future<void> sync(String account, {bool refreshed = true}) async {
     if (store.accountId != account) throw StateError('Account mismatch');
     await _pull(account);
     final device = await store.deviceId();
@@ -273,7 +275,7 @@ class SyncPilot {
         await store.markBlocked(account, id, error.code);
       }
     }
-    await _pull(account, completesSync: true);
+    await _pull(account, completesSync: refreshed);
   }
 
   Future<void> _pull(String account, {bool completesSync = false}) async {

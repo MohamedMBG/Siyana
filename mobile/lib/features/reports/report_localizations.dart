@@ -32,6 +32,12 @@ class ReportLocalizations {
   String get configureOrigin => 'Configurer SIYANA_API_ORIGIN pour le pilote.';
   String get startupError => 'Démarrage impossible.';
   String get ordersRefreshError => 'Impossible d’actualiser les ordres.';
+  String get snapshotTooLarge =>
+      'Trop de données à télécharger : la tournée affichée n’est pas à jour. '
+      'Vos envois continuent. Contactez votre responsable.';
+  String get snapshotTooLargeWithoutCopy =>
+      'Trop de données à télécharger et aucune tournée sur cet appareil. '
+      'Contactez votre responsable.';
   String get localReadError => 'Impossible de lire les données locales.';
   String get sessionRejected => 'Session refusée.';
   String get syncSuspended =>
@@ -216,6 +222,10 @@ class ReportLocalizations {
       'Saisissez un nombre entier de minutes entre 0 et 2 147 483 647.';
   String get workTimeInvalidStart =>
       'Choisissez une date et une heure valides.';
+  String workTimeOverlap(String line, String? orderName) =>
+      'Ce temps chevauche celui du $line'
+      '${orderName == null ? '' : ' ($orderName)'}.';
+  String get keptInput => 'Saisie conservée';
   String workTimeRefusal(String? code) => switch (code) {
     'TIME_ENTRY_OVERLAP' => 'Ce temps chevauche un autre temps enregistré.',
     'REPORT_NOT_ALLOWED' => _orderNotActive,
@@ -241,7 +251,6 @@ class ReportLocalizations {
   String get savedLocally => 'Terminé localement';
   String get savedLocallyDetail => 'Rapport enregistré sur cet appareil.';
   String get uploadPending => 'Transmission en attente';
-  String get reportKept => 'Le rapport reste disponible sur cet appareil.';
   String get savedAwaitingSync =>
       'Le rapport sera envoyé à la prochaine synchronisation.';
   String get leaveReport => 'Quitter le rapport ?';

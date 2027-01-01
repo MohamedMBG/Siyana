@@ -52,6 +52,8 @@ void main() {
   });
 
   test('INT06_v6_upgrade_keeps_both_frozen_report_and_note', () async {
+    await store.cacheAccount(account, [], [], 5, []);
+    expect(await store.cursor(account), 5);
     final note = await store.saveDraft(
       reportId: order,
       workOrderId: order,
@@ -84,6 +86,8 @@ void main() {
 
     store = await open();
     expect(await store.db.getVersion(), 7);
+    // The old cursor is past times this device never asked for.
+    expect(await store.cursor(account), 0);
     expect(await store.freezeOperation(account, note), frozenNote);
     expect(await store.freezeOperation(account, report), frozenReport);
     final draft = (await store.reports()).last;

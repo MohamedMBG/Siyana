@@ -160,6 +160,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
     required this.onAction,
     this.isOnline,
     this.state = 'draft',
+    this.failure,
     this.relatedReport,
   });
 
@@ -170,6 +171,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
   final VoidCallback onAction;
   final bool? isOnline;
   final String state;
+  final String? failure;
   final Widget? relatedReport;
 
   @override
@@ -266,7 +268,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
                     ? strings.orderReportBlocked
                     : strings.uploadPending,
                 detail: blocked
-                    ? strings.reportKept
+                    ? strings.reportRefusal(failure)
                     : strings.savedAwaitingSync,
                 tone: blocked ? SiyanaTone.error : SiyanaTone.warning,
               ),

@@ -15,6 +15,9 @@ class PilotFailure implements Exception {
   /// The session stays valid; only a password change unlocks it (ADR-034).
   bool get passwordChangeRequired =>
       status == 403 && code == 'PASSWORD_CHANGE_REQUIRED';
+
+  /// The initial load is over the server limit; commands are still accepted.
+  bool get snapshotTooLarge => status == 409 && code == 'SNAPSHOT_TOO_LARGE';
 }
 
 class PilotApi {

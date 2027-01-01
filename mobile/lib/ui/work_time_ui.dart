@@ -5,6 +5,14 @@ import '../features/reports/report_store.dart';
 import 'report_ui.dart';
 import 'siyana_theme.dart';
 
+String workTimeSummary(BuildContext context, PilotWorkTime time) {
+  final strings = ReportLocalizations.of(context);
+  final start = time.startedAt.toLocal();
+  return '${MaterialLocalizations.of(context).formatCompactDate(start)}'
+      ' · ${strings.time(start)}'
+      ' · ${strings.workTimeMinutes(time.durationMinutes)}';
+}
+
 class SiyanaWorkTimes extends StatelessWidget {
   const SiyanaWorkTimes({
     super.key,
@@ -31,11 +39,7 @@ class SiyanaWorkTimes extends StatelessWidget {
     final lines = [
       for (final row in local)
         (
-          entry: PilotWorkTime(
-            entryId: row['entry_id'] as String,
-            startedAt: DateTime.parse(row['started_at'] as String),
-            durationMinutes: row['duration_minutes'] as int,
-          ),
+          entry: PilotWorkTime.fromRow(row),
           state: row['state'] as String,
           failure: row['failure_code'] as String?,
         ),
@@ -113,10 +117,16 @@ class SiyanaWorkTimes extends StatelessWidget {
 }
 
 class SiyanaWorkTimeEditor extends StatefulWidget {
-  const SiyanaWorkTimeEditor({super.key, this.entry, required this.onSave});
+  const SiyanaWorkTimeEditor({
+    super.key,
+    this.entry,
+    required this.onSave,
+    this.workOrderNames = const {},
+  });
 
   final PilotWorkTime? entry;
   final Future<void> Function(DateTime startedAt, int durationMinutes) onSave;
+  final Map<String, String> workOrderNames;
 
   @override
   State<SiyanaWorkTimeEditor> createState() => _SiyanaWorkTimeEditorState();
@@ -166,7 +176,10 @@ class _SiyanaWorkTimeEditorState extends State<SiyanaWorkTimeEditor> {
       setState(() {
         saving = false;
         failure = error is WorkTimeOverlap
-            ? strings.workTimeRefusal('TIME_ENTRY_OVERLAP')
+            ? strings.workTimeOverlap(
+                workTimeSummary(context, error.other),
+                widget.workOrderNames[error.workOrderId],
+              )
             : strings.saveError;
       });
     }

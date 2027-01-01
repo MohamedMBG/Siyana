@@ -9,6 +9,7 @@ import 'package:siyana_mobile/features/reports/report_localizations.dart';
 import 'package:siyana_mobile/features/reports/report_store.dart';
 import 'package:siyana_mobile/features/sync/pilot_api.dart';
 import 'package:siyana_mobile/main.dart';
+import 'package:siyana_mobile/ui/report_ui.dart';
 import 'package:siyana_mobile/ui/session_ui.dart';
 import 'package:siyana_mobile/ui/siyana_theme.dart';
 import 'package:siyana_mobile/ui/work_orders_ui.dart';
@@ -87,7 +88,11 @@ void main() {
     store.overlaps = true;
     await _tap(tester, save);
     expect(
-      find.text(strings.workTimeRefusal('TIME_ENTRY_OVERLAP')),
+      find.textContaining(
+        RegExp(
+          r'Ce temps chevauche celui du .*20 min \(Pompe de démonstration\)',
+        ),
+      ),
       findsOneWidget,
     );
     expect(tester.widget<TextField>(input).controller!.text, '35');
@@ -354,7 +359,10 @@ void main() {
       await _tap(tester, find.text(_started.equipmentName));
       expect(find.text('Contrôle local'), findsOneWidget);
       expect(
-        find.text(strings.reportRefusal(code), skipOffstage: false),
+        find.descendant(
+          of: find.byType(SiyanaReport),
+          matching: find.text(strings.reportRefusal(code), skipOffstage: false),
+        ),
         findsOneWidget,
       );
       expect(
@@ -908,6 +916,152 @@ void main() {
     });
   }
 
+  final unsent = [
+    {
+      'operation_id': 'fictional-report',
+      'work_order_id': _order.id,
+      'type': 'WORK_REPORT',
+      'base_version': 0,
+      'diagnosis': 'Fuite fictive',
+      'actions': null,
+      'state': 'draft',
+    },
+    {
+      'operation_id': 'fictional-time',
+      'work_order_id': _order.id,
+      'type': 'WORK_TIME',
+      'entry_id': 'fictional-entry',
+      'started_at': '2026-12-20T08:00:00.000Z',
+      'duration_minutes': 20,
+      'state': 'draft',
+    },
+  ];
+  const cycle = [
+    'PUT /api/v1/sync/devices/fictional-device',
+    'GET /api/v1/sync/bootstrap',
+    'GET /api/v1/sync/changes',
+    'POST WORK_REPORT',
+    'POST WORK_TIME',
+    'GET /api/v1/sync/changes',
+  ];
+
+  testWidgets('SYN01_too_large_a_load_still_sends_the_queue_while_open', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final store = _Store([_order], [], null, false, null);
+    final api = await _signIn(tester, store: store);
+    store.rows.addAll(unsent.map(Map.of));
+    api.bootstrapFailure = const PilotFailure(
+      409,
+      'fictional-access',
+      'SNAPSHOT_TOO_LARGE',
+    );
+    store.cachedSync = null;
+    api.calls.clear();
+    await _tap(tester, find.text('Synchro'));
+    await _tap(tester, find.text('Synchroniser'));
+
+    expect(api.calls, cycle);
+    expect(store.rows.map((row) => row['state']), ['sent', 'sent']);
+    expect(store.cachedSync, isNull);
+    expect(find.text(strings.syncUpToDate), findsNothing);
+    expect(find.text(strings.snapshotTooLarge), findsWidgets);
+    await _tap(tester, find.text('Tournée'));
+    expect(find.text(_order.equipmentName), findsOneWidget);
+    expect(find.text(strings.ordersSynced), findsNothing);
+  });
+
+  testWidgets('SYN01_too_large_a_load_still_sends_the_queue_after_signing_in', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    final store = _Store(
+      [_order],
+      unsent.map(Map.of).toList(),
+      null,
+      false,
+      null,
+    );
+    final api = await _signIn(
+      tester,
+      store: store,
+      bootstrapFailure: const PilotFailure(
+        409,
+        'fictional-access',
+        'SNAPSHOT_TOO_LARGE',
+      ),
+    );
+    expect(api.calls, ['GET /api/v1/sync/bootstrap', ...cycle]);
+    expect(store.rows.map((row) => row['state']), ['sent', 'sent']);
+    expect(find.text(strings.ordersSynced), findsNothing);
+    await _tap(tester, find.text('Synchro'));
+    expect(find.text(strings.snapshotTooLarge), findsOneWidget);
+    expect(find.text(strings.syncUpToDate), findsNothing);
+  });
+
+  for (final structured in [true, false]) {
+    final kind = structured ? 'report' : 'note';
+    testWidgets('MOB04_a_${kind}_refused_right_after_saving_gives_its_reason', (
+      tester,
+    ) async {
+      const strings = ReportLocalizations();
+      final order = structured ? _started : _order;
+      final store = _Store([order], [], null, false, null);
+      await _signIn(tester, orders: [order], store: store);
+      await _tap(tester, find.text(order.equipmentName));
+      await tester.enterText(find.byType(TextField).first, 'Saisie fictive');
+      await tester.pump();
+      await _tap(tester, find.text(strings.save));
+      store.rows.single.addAll({
+        'state': 'blocked',
+        'failure_code': 'REPORT_NOT_ALLOWED',
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      final reason = find.text(strings.reportRefusal('REPORT_NOT_ALLOWED'));
+      await tester.ensureVisible(reason.first);
+      expect(reason.hitTestable(), findsOneWidget);
+      expect(find.text(strings.saved), findsNothing);
+    });
+  }
+
+  testWidgets('SYN01_too_large_a_first_load_is_explained', (tester) async {
+    const strings = ReportLocalizations();
+    await _signIn(
+      tester,
+      noStore: true,
+      bootstrapFailure: const PilotFailure(
+        409,
+        'fictional-access',
+        'SNAPSHOT_TOO_LARGE',
+      ),
+    );
+    expect(find.text(strings.snapshotTooLargeWithoutCopy), findsWidgets);
+
+    await _tap(tester, find.text('Synchro'));
+    await _tap(tester, find.text(strings.retrySync));
+    expect(find.text(strings.snapshotTooLargeWithoutCopy), findsWidgets);
+  });
+
+  testWidgets('SYN01_another_conflict_sends_nothing', (tester) async {
+    final store = _Store([_order], [], null, false, null);
+    final api = await _signIn(tester, store: store);
+    store.rows.addAll(unsent.map(Map.of));
+    api.bootstrapFailure = const PilotFailure(409, 'fictional-access', 'OTHER');
+    api.calls.clear();
+    await _tap(tester, find.text('Synchro'));
+    await _tap(tester, find.text('Synchroniser'));
+
+    expect(api.calls, cycle.take(2));
+    expect(store.rows.map((row) => row['state']), ['draft', 'draft']);
+    expect(
+      find.text('Synchronisation suspendue. Brouillons conservés.'),
+      findsWidgets,
+    );
+  });
+
   testWidgets('NFRUX01_save_failure_stays_in_the_open_report', (tester) async {
     await _signIn(tester, failSave: true);
     await _tap(tester, find.text(_order.equipmentName));
@@ -993,6 +1147,8 @@ Future<_Api> _signIn(
   bool storeUnavailable = false,
   _Auth? auth,
   _Store? store,
+  PilotFailure? bootstrapFailure,
+  bool noStore = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(440, 900);
@@ -1013,7 +1169,8 @@ Future<_Api> _signIn(
 
   final api = _Api(orders)
     ..unavailable = cachedSync != null || bootstrapUnavailable
-    ..changesUnavailable = changesUnavailable;
+    ..changesUnavailable = changesUnavailable
+    ..bootstrapFailure = bootstrapFailure;
   final index = _Index(
     store ??
         _Store(
@@ -1024,6 +1181,7 @@ Future<_Api> _signIn(
           readFailure,
         ),
     failOpen: storeUnavailable,
+    noStore: noStore,
   );
   final client = auth ?? _Auth(restoreOffline: cachedSync != null);
   await tester.pumpWidget(
@@ -1049,6 +1207,7 @@ Future<_Api> _signIn(
   if (!bootstrapUnavailable &&
       readFailure == null &&
       !storeUnavailable &&
+      !noStore &&
       !client.temporaryPassword) {
     expect(find.text(_order.equipmentName), findsOneWidget);
   }
@@ -1107,6 +1266,13 @@ class _Api extends Fake implements PilotApi {
   Future<void>? bootstrapGate;
   final calls = <String>[];
   PilotFailure? registrationFailure;
+  PilotFailure? bootstrapFailure;
+
+  @override
+  Future<Map<String, dynamic>> submit(Map<String, Object?> command) async {
+    calls.add('POST ${command['type']}');
+    return {'operationId': command['operationId'], 'revision': 1, 'version': 1};
+  }
 
   @override
   Future<void> put(String path) async {
@@ -1143,6 +1309,7 @@ class _Api extends Fake implements PilotApi {
       };
     }
     expect(path, '/api/v1/sync/bootstrap');
+    if (bootstrapFailure case final failure?) throw failure;
     return {
       'accountId': _accountId,
       'workOrders': [
@@ -1187,15 +1354,16 @@ class _Api extends Fake implements PilotApi {
 }
 
 class _Index extends Fake implements PilotIndex {
-  _Index(this.store, {this.failOpen = false});
+  _Index(this.store, {this.failOpen = false, this.noStore = false});
 
   final ReportStore store;
   final bool failOpen;
+  final bool noStore;
 
   @override
   Future<ReportStore?> forEmail(String email) async {
     if (failOpen) throw StateError('fictional storage failure');
-    return store;
+    return noStore ? null : store;
   }
 
   @override
@@ -1236,7 +1404,31 @@ class _Store extends Fake implements ReportStore {
   Future<String> deviceId() async => 'fictional-device';
 
   @override
-  Future<List<Map<String, Object?>>> pending() async => [];
+  Future<List<Map<String, Object?>>> pending() async => [
+    for (final row in rows)
+      if (row['operation_id'] != null && row['state'] == 'draft') row,
+  ];
+
+  @override
+  Future<Map<String, Object?>?> freezeOperation(
+    String account,
+    String id,
+  ) async =>
+      rows.singleWhere((row) => row['operation_id'] == id)
+        ..['state'] = 'frozen';
+
+  void _sent(String id) =>
+      rows.singleWhere((row) => row['operation_id'] == id)['state'] = 'sent';
+
+  @override
+  Future<void> markWorkReportSent(
+    String account,
+    String id,
+    int version,
+  ) async => _sent(id);
+
+  @override
+  Future<void> markWorkTimeSent(String account, String id) async => _sent(id);
 
   @override
   Future<void> applyPage(
@@ -1319,7 +1511,16 @@ class _Store extends Fake implements ReportStore {
     required DateTime startedAt,
     required int durationMinutes,
   }) async {
-    if (overlaps) throw const WorkTimeOverlap();
+    if (overlaps) {
+      throw WorkTimeOverlap(
+        PilotWorkTime(
+          entryId: 'fictional-other',
+          startedAt: DateTime.utc(2026, 12, 15, 8),
+          durationMinutes: 20,
+        ),
+        workOrderId,
+      );
+    }
     if (failSave) throw StateError('Simulated write failure');
     final id = entryId ?? 'fictional-time-${rows.length}';
     rows.removeWhere((row) => row['entry_id'] == id);

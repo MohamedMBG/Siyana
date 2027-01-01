@@ -4,6 +4,7 @@ import '../features/reports/report_localizations.dart';
 import '../features/reports/report_store.dart';
 import 'access_ui.dart' show SiyanaMark;
 import 'siyana_theme.dart';
+import 'work_time_ui.dart' show workTimeSummary;
 
 enum SiyanaSyncStatus { offline, ready, syncing, synced, failed }
 
@@ -214,11 +215,8 @@ class SiyanaSync extends StatelessWidget {
                     child: Divider(height: 1),
                   ),
                   itemBuilder: (context, index) {
-                    final row = rows[index];
                     return _SyncReportRow(
-                      state: row['state'],
-                      isWorkTime: row['type'] == ReportStore.workTimeType,
-                      orderId: row['work_order_id'] as String?,
+                      row: rows[index],
                       workOrderNames: workOrderNames,
                     );
                   },
@@ -233,21 +231,17 @@ class SiyanaSync extends StatelessWidget {
 }
 
 class _SyncReportRow extends StatelessWidget {
-  const _SyncReportRow({
-    required this.state,
-    required this.isWorkTime,
-    required this.orderId,
-    required this.workOrderNames,
-  });
+  const _SyncReportRow({required this.row, required this.workOrderNames});
 
-  final Object? state;
-  final bool isWorkTime;
-  final String? orderId;
+  final Map<String, Object?> row;
   final Map<String, String> workOrderNames;
 
   @override
   Widget build(BuildContext context) {
     final strings = ReportLocalizations.of(context);
+    final state = row['state'];
+    final isWorkTime = row['type'] == ReportStore.workTimeType;
+    final orderId = row['work_order_id'] as String?;
     final (label, tone, detail) = switch (state) {
       'sent' => (
         strings.reportSynced,
@@ -307,10 +301,55 @@ class _SyncReportRow extends StatelessWidget {
               ),
             ],
           ),
+          // The order may have left the round: this row is then the only
+          // place where the refused input can still be read.
+          if (state == 'blocked')
+            ..._refusedInput(context, row, isWorkTime: isWorkTime),
         ],
       ),
     );
   }
+}
+
+List<Widget> _refusedInput(
+  BuildContext context,
+  Map<String, Object?> row, {
+  required bool isWorkTime,
+}) {
+  final strings = ReportLocalizations.of(context);
+  final code = row['failure_code'] as String?;
+  final inputs = [
+    if (isWorkTime)
+      (strings.workTimes, workTimeSummary(context, PilotWorkTime.fromRow(row)))
+    else
+      for (final (label, text) in [
+        (strings.narrative, row['narrative']),
+        (strings.diagnosis, row['diagnosis']),
+        (strings.actions, row['actions']),
+      ])
+        if (text case final String text when text.isNotEmpty) (label, text),
+  ];
+  return [
+    const SizedBox(height: 6),
+    Text(
+      isWorkTime ? strings.workTimeRefusal(code) : strings.reportRefusal(code),
+    ),
+    if (inputs.isNotEmpty)
+      ExpansionTile(
+        title: Text(strings.keptInput),
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        shape: const Border(),
+        children: [
+          for (final (label, text) in inputs) ...[
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            SelectableText(text),
+            const SizedBox(height: 8),
+          ],
+        ],
+      ),
+  ];
 }
 
 class SiyanaAccount extends StatelessWidget {
