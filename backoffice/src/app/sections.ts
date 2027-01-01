@@ -1,8 +1,10 @@
 import type { ComponentType } from 'react';
 import { Equipment } from '../features/equipment/Equipment';
+import { ManagerRequests } from '../features/requests/ManagerRequests';
 import { Requests } from '../features/requests/Requests';
 import {
-  AccountChanged, ApiError, listMyInterventionRequests, passwordChangeRequired, unauthorized, type Session,
+  AccountChanged, ApiError, listInterventionRequests, listMyInterventionRequests, passwordChangeRequired, unauthorized,
+  type Session,
 } from '../shared/api';
 import type { SectionProps } from '../shared/section';
 import type { IconName } from '../shared/ui';
@@ -12,6 +14,7 @@ type Access = (session: Session, keep: (renewed: Session) => void) => Promise<un
 
 // The session does not carry the roles, so the server is asked: a read reserved for the role of the section.
 const requester: Access = listMyInterventionRequests;
+const manager: Access = (session, keep) => listInterventionRequests(session, keep, 'SUBMITTED');
 
 export type Section = {
   id: string;
@@ -24,6 +27,7 @@ export type Section = {
 export const sections: Section[] = [
   { id: 'equipment', icon: 'machine', label: fr.equipment, Page: Equipment },
   { id: 'requests', icon: 'request', label: fr.requests, access: requester, Page: Requests },
+  { id: 'decisions', icon: 'check', label: fr.managerRequests, access: manager, Page: ManagerRequests },
 ];
 
 // Only a refusal of the role hides a section: after an outage its page explains the failure and offers a retry.

@@ -108,13 +108,15 @@ export function RequestForm({ machines, busy, invalid, onSubmit, onCancel }: {
   );
 }
 
-export function RequestTable({ items, machines, busy, onOpen }: {
-  items: InterventionRequest[]; machines: MachineSummary[]; busy: boolean; onOpen: (item: InterventionRequest) => void;
+export function RequestTable({ items, machines, manager, busy, onOpen }: {
+  items: InterventionRequest[]; machines: MachineSummary[]; manager?: boolean; busy: boolean;
+  onOpen: (item: InterventionRequest) => void;
 }) {
-  if (items.length === 0) return <p className="card empty">{fr.emptyRequests}</p>;
+  if (items.length === 0) return <p className="card empty">{manager ? fr.managerEmpty : fr.emptyRequests}</p>;
   const labels = new Map(machines.map((machine) => [machine.id, machineLabel(machine)]));
+  const open = manager ? fr.open : fr.follow;
   return (
-    <DataTable title={fr.myRequests} count={fr.count(items.length, 'demande', 'demandes')} items={items}
+    <DataTable title={manager ? fr.siteRequests : fr.myRequests} count={fr.count(items.length, 'demande', 'demandes')} items={items}
       columns={[
         { title: fr.requestColumn, cell: (item) => <strong>{item.symptom}</strong> },
         { title: fr.severity, cell: (item) => <Badge tone={levelTones[item.severity]}>{severityLabels[item.severity]}</Badge> },
@@ -122,9 +124,9 @@ export function RequestTable({ items, machines, busy, onOpen }: {
         { title: fr.status, cell: (item) => <Badge tone={statusTones[item.status]}>{statusLabels[item.status]}</Badge> },
         { title: fr.requestedAt, cell: (item) => siteTime(item.requestedAt) },
       ]}
-      action={{ title: fr.follow, cell: (item) => (
-        <button type="button" className="link" disabled={busy} aria-label={`${fr.follow} : ${item.symptom}`} onClick={() => onOpen(item)}>
-          {fr.follow}<Icon name="chevron" />
+      action={{ title: open, cell: (item) => (
+        <button type="button" className="link" disabled={busy} aria-label={`${open} : ${item.symptom}`} onClick={() => onOpen(item)}>
+          {open}<Icon name="chevron" />
         </button>
       ) }} />
   );
