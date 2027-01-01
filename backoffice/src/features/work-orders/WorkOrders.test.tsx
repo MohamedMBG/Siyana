@@ -23,7 +23,7 @@ const accepted: InterventionRequest = {
 };
 const order: WorkOrder = {
   id: '5a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d', siteId: machine.siteId, equipmentId: machine.id, requestId: null,
-  kind: 'CORRECTIVE', priority: 'HIGH', dueAt: '2027-01-15T09:00:00Z', status: 'NEW', assigneeId: null, plannedAt: null,
+  kind: 'CORRECTIVE', priority: 'HIGH', dueAt: '2026-07-15T09:00:00Z', status: 'NEW', assigneeId: null, plannedAt: null,
   version: 3, createdBy: technician.id, createdAt: '2026-12-25T11:00:00Z',
 };
 
@@ -74,7 +74,7 @@ test('INT04_every order of the list can be opened by a distinct button', () => {
   const html = renderToStaticMarkup(
     <WorkOrderTable items={[order, other]} machines={[machine]} busy={false} onOpen={() => undefined} />,
   );
-  for (const kind of ['Correctif', 'Préventif']) expect(html).toContain(`aria-label="${fr.open} : PR-12 — Presse fictive, ${kind}, 15/01/2027 10:00"`);
+  for (const kind of ['Correctif', 'Préventif']) expect(html).toContain(`aria-label="${fr.open} : PR-12 — Presse fictive, ${kind}, 15/07/2026 10:00"`);
 });
 test.each(WorkOrderStatus)('INT05_an order in state %s offers only the commands the server allows', (status) => {
   const current: WorkOrder = { ...order, status, ...(status === 'NEW' ? {} : { assigneeId: technician.id, plannedAt: '2027-01-14T07:30:00Z' }) };
@@ -118,6 +118,27 @@ test.each([
   vi.stubGlobal('fetch', fetcher);
   expect(await changeOrReload(call, order.id, assign)).toEqual({ reloaded: { order: current, technicians: [technician] }, message });
   expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(['PUT', 'GET', 'GET']);
+});
+test('INT04_no technician is preselected when the assigned one is no longer offered', () => {
+  const html = renderToStaticMarkup(
+    <PlanningForm order={{ ...order, status: 'PLANNED', assigneeId: machine.id, plannedAt: order.dueAt }}
+      technicians={[technician]} busy={false} onSubmit={() => undefined} />,
+  );
+  expect(html.match(/<option[^>]*selected=""[^>]*>/g)).toEqual(['<option value="" disabled="" selected="">']);
+});
+test.each([
+  ['the network fails', () => Promise.reject(new TypeError('fetch failed'))],
+  ['the server fails', () => Promise.resolve(Response.json({}, { status: 500 }))],
+])('INT04_a refused command is never reported as uncertain when %s during the reload', async (_, reload) => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 })).mockImplementation(reload);
+  vi.stubGlobal('fetch', fetcher);
+  expect(await changeOrReload(call, order.id, assign)).toEqual({ message: fr.workOrderNotReloaded });
+});
+test('INT04_an order withdrawn during the reload is left to the page', async () => {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ code: 'WORK_ORDER_NOT_FOUND' }, { status: 404 })));
+  await expect(changeOrReload(call, order.id, assign)).rejects.toMatchObject({ status: 404 });
 });
 test('INT04_any other failure is left to the page without a reload', async () => {
   const fetcher = vi.fn(async () => Response.json({ code: 'WORK_ORDER_NOT_FOUND' }, { status: 404 }));

@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { fr } from '../../app/fr';
 import { ApiError, type InterventionRequest } from '../../shared/api';
 import { readReason } from '../../shared/ui';
-import { DecisionForm, decisionFailure } from './ManagerRequests';
+import { DecisionForm, decideOrReload, decisionFailure } from './ManagerRequests';
 import { RequestDetail } from './Requests';
 
 const submitted: InterventionRequest = {
@@ -26,6 +26,20 @@ test.each([400, 403, 404, 409, 500])('INT02_decision failure %s has a safe messa
     409: fr.decisionConflict, 500: fr.decisionUncertain,
   };
   expect(decisionFailure(new ApiError(status))).toBe(messages[status]);
+});
+test.each([
+  ['the list is read again', () => Promise.resolve(), fr.decisionConflict],
+  ['the network fails', () => Promise.reject(new TypeError('fetch failed')), fr.decisionNotReloaded],
+  ['the server fails', () => Promise.reject(new ApiError(500)), fr.decisionNotReloaded],
+])('INT02_a request already decided is never reported as uncertain when %s', async (_, reload, message) => {
+  expect(await decideOrReload(() => Promise.reject(new ApiError(409)), reload)).toBe(message);
+});
+test('INT02_only a conflict reloads the list and a withdrawn access is left to the page', async () => {
+  const reload = vi.fn(() => Promise.reject(new ApiError(403)));
+  expect(await decideOrReload(() => Promise.resolve(), reload)).toBeUndefined();
+  await expect(decideOrReload(() => Promise.reject(new ApiError(404)), reload)).rejects.toMatchObject({ status: 404 });
+  expect(reload).not.toHaveBeenCalled();
+  await expect(decideOrReload(() => Promise.reject(new ApiError(409)), reload)).rejects.toMatchObject({ status: 403 });
 });
 test('INT02_form requires explicit choice and reason without a default decision', () => {
   const html = renderToStaticMarkup(<DecisionForm request={submitted} busy={false} onDecide={() => undefined} />);

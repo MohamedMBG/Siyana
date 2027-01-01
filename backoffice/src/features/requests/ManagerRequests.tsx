@@ -19,6 +19,23 @@ export function decisionFailure(failure: unknown) {
   return fr.decisionUncertain;
 }
 
+// A request already decided changes nothing: the list is read again and the returned message explains the refusal.
+export async function decideOrReload(decide: () => Promise<unknown>, reload: () => Promise<void>) {
+  try {
+    await decide();
+    return undefined;
+  } catch (failure) {
+    if (!(failure instanceof ApiError && failure.status === 409)) throw failure;
+    try {
+      await reload();
+    } catch (unread) {
+      if (unread instanceof ApiError && [401, 403, 404].includes(unread.status)) throw unread;
+      return fr.decisionNotReloaded;
+    }
+    return decisionFailure(failure);
+  }
+}
+
 export function DecisionForm({ request, busy, onDecide }: {
   request: InterventionRequest; busy: boolean; onDecide: (id: string, decision: 'accept' | 'reject', reason: string) => void;
 }) {
@@ -62,12 +79,12 @@ export function ManagerRequests(props: SectionProps) {
 
   function decide(id: string, decision: 'accept' | 'reject', reason: string) {
     void run(async (call) => {
-      try {
-        await call((session, keep) => decideInterventionRequest(session, keep, id, decision, { reason }));
-      } catch (failure) {
-        if (!(failure instanceof ApiError && failure.status === 409)) throw failure;
-        await read(call, status);
-        report(decisionFailure(failure));
+      const refusal = await decideOrReload(
+        () => call((session, keep) => decideInterventionRequest(session, keep, id, decision, { reason })),
+        () => read(call, status),
+      );
+      if (refusal) {
+        report(refusal);
         return;
       }
       setItems((list) => list?.filter((item) => item.id !== id));

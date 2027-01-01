@@ -37,13 +37,20 @@ export async function readOpened(call: Call, id: string): Promise<Opened> {
 }
 
 // A command decided on stale data changes nothing: the current order comes back with the explanation, never a silent retry.
-export async function changeOrReload(call: Call, id: string, change: () => Promise<WorkOrder>) {
+export async function changeOrReload(
+  call: Call, id: string, change: () => Promise<WorkOrder>,
+): Promise<{ changed?: WorkOrder; reloaded?: Opened; message?: string }> {
   try {
     return { changed: await change() };
   } catch (failure) {
     const stale = failure instanceof ApiError && (failure.status === 409 || failure.code === 'TECHNICIAN_NOT_FOUND');
     if (!stale) throw failure;
-    return { reloaded: await readOpened(call, id), message: workOrderFailure(failure) };
+    try {
+      return { reloaded: await readOpened(call, id), message: workOrderFailure(failure) };
+    } catch (unread) {
+      if (unread instanceof ApiError && [401, 403, 404].includes(unread.status)) throw unread;
+      return { message: fr.workOrderNotReloaded };
+    }
   }
 }
 
@@ -102,6 +109,7 @@ export function WorkOrders(props: SectionProps) {
   const [accepted, setAccepted] = useState<InterventionRequest[]>([]);
   const [page, setPage] = useState<'list' | 'new' | Opened>('list');
   const [invalid, setInvalid] = useState<string>();
+  const [changes, setChanges] = useState(0);
 
   function fail(failure: unknown, uncertain = connectionError()) {
     report(workOrderFailure(failure, uncertain));
@@ -169,8 +177,9 @@ export function WorkOrders(props: SectionProps) {
   function change(id: string, command: (call: Call) => Promise<WorkOrder>, success: string) {
     send(async (call) => {
       const { changed, reloaded, message } = await changeOrReload(call, id, () => command(call));
-      const current = changed ?? reloaded.order;
-      setItems((list) => list?.map((item) => (item.id === id ? current : item)).filter((item) => item.status === status));
+      const current = changed ?? reloaded?.order;
+      setChanges((count) => count + 1);
+      setItems((list) => current && list?.map((item) => (item.id === id ? current : item)).filter((item) => item.status === status));
       setPage(reloaded ?? 'list');
       report(message ?? '', changed && success);
     });
@@ -216,7 +225,8 @@ export function WorkOrders(props: SectionProps) {
         <div className="columns">
           <div>
             <WorkOrderDetail order={order} technicians={technicians} source={accepted.find((item) => item.id === order.requestId)} />
-            <PlanningForm order={order} technicians={technicians} busy={busy} invalid={invalid} onSubmit={(event) => plan(event, order)} />
+            {/* A new key drops the values chosen on the stale order, which the new version would otherwise carry. */}
+            <PlanningForm key={changes} order={order} technicians={technicians} busy={busy} invalid={invalid} onSubmit={(event) => plan(event, order)} />
           </div>
           <div>
             {(order.status === 'NEW' || order.status === 'PLANNED') && <Notice tone="blue" title={fr.sync}>{fr.syncNotice}</Notice>}
