@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isSiteTime, siteTime, siteTimeToUtc } from './siteTime';
+import { isSiteTime, siteTime, siteTimeInput, siteTimeToUtc } from './siteTime';
 
 // The two transitions below are the 2026 Ramadan changes of the Africa/Casablanca rules of the runtime
 // tz database (2026b): clocks go back on 2026-02-15 at 03:00 and forward on 2026-03-22 at 02:00. These tests
@@ -16,6 +16,11 @@ test('INT01_stop time repeated when the site clock goes back is read as its firs
 test('INT01_stop time skipped when the site clock goes forward moves forward by the gap', () => {
   expect(siteTimeToUtc('2026-03-22T02:30')).toBe('2026-03-22T02:30:00.000Z');
   expect(siteTime('2026-03-22T02:30:00.000Z')).toBe('22/03/2026 03:30');
+});
+
+test('INT04_planned time is proposed again in site time', () => {
+  expect(siteTimeInput('2026-03-01T10:00:00Z')).toBe('2026-03-01T10:00');
+  expect(siteTimeInput('2026-07-14T07:30:45.5Z')).toBe('2026-07-14T08:30');
 });
 
 test.each(['2026-12-25T10:00', '2028-02-29T23:59', '2026-01-01T00:00'])(

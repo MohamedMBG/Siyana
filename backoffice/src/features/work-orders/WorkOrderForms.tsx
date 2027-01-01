@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { fr } from '../../app/fr';
-import { Kind, Priority, type InterventionRequest, type MachineSummary, type WorkOrderInput } from '../../shared/api';
-import { isSiteTime, siteTimeToUtc } from '../../shared/siteTime';
-import { fieldError, machineLabel, SendButton } from '../../shared/ui';
+import {
+  Kind, Priority, type AssignmentInput, type InterventionRequest, type MachineSummary, type Technician, type WorkOrder,
+  type WorkOrderInput, type WorkOrderStatus,
+} from '../../shared/api';
+import { isSiteTime, siteTimeInput, siteTimeToUtc } from '../../shared/siteTime';
+import { fieldError, machineLabel, ReasonForm, SendButton } from '../../shared/ui';
 
-type Refusal = { field: string; message: string };
+export type Refusal = { field: string; message: string };
 
 // An OT that answers a DI is corrective and concerns its machine (ADR-041).
 export function readWorkOrder(data: FormData, accepted: InterventionRequest[]): WorkOrderInput | Refusal {
@@ -18,6 +21,14 @@ export function readWorkOrder(data: FormData, accepted: InterventionRequest[]): 
   if (!priority) return { field: 'priority', message: fr.missingPriority };
   if (!isSiteTime(dueAt)) return { field: 'dueAt', message: fr.missingDueAt };
   return { equipmentId, kind, priority, dueAt: siteTimeToUtc(dueAt), ...(source && { requestId: source.id }) };
+}
+
+export function readPlanning(data: FormData, version: number): AssignmentInput | Refusal {
+  const technicianId = String(data.get('technicianId') ?? '');
+  const plannedAt = String(data.get('plannedAt') ?? '');
+  if (!technicianId) return { field: 'technicianId', message: fr.missingTechnician };
+  if (!isSiteTime(plannedAt)) return { field: 'plannedAt', message: fr.missingPlannedAt };
+  return { technicianId, plannedAt: siteTimeToUtc(plannedAt), version };
 }
 
 export function WorkOrderForm({ machines, accepted, busy, invalid, onSubmit, onCancel }: {
@@ -69,5 +80,52 @@ export function WorkOrderForm({ machines, accepted, busy, invalid, onSubmit, onC
         <SendButton type="submit" disabled={busy}>{fr.createWorkOrder}</SendButton>
       </div>
     </form>
+  );
+}
+
+// Starts from the current planning of an OT already planned. The server allows both states only (ADR-038).
+export function PlanningForm({ order, technicians, busy, invalid, onSubmit }: {
+  order: WorkOrder; technicians: Technician[]; busy: boolean; invalid?: string;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  if (order.status !== 'NEW' && order.status !== 'PLANNED') return null;
+  if (technicians.length === 0) return <p className="card empty">{fr.noTechnicians}</p>;
+  const assignee = technicians.find((item) => item.id === order.assigneeId)?.id ?? '';
+  return (
+    <form className="card" noValidate onSubmit={onSubmit}>
+      <h2>{fr.planning}</h2>
+      <p>{fr.planningIntro}</p>
+      <label>{fr.assignee}{' '}
+        <select name="technicianId" required disabled={busy} defaultValue={assignee} {...fieldError(invalid, 'technicianId')}>
+          <option value="" disabled>{fr.chooseTechnician}</option>
+          {technicians.map((item) => <option key={item.id} value={item.id}>{item.email}</option>)}
+        </select>
+      </label>
+      <label>{fr.plannedAt}{' '}
+        <input name="plannedAt" type="datetime-local" required disabled={busy}
+          defaultValue={order.plannedAt ? siteTimeInput(order.plannedAt) : ''} {...fieldError(invalid, 'plannedAt')} />
+      </label>
+      <div className="actions">
+        <SendButton type="submit" disabled={busy}>{fr.confirmPlan}</SendButton>
+      </div>
+    </form>
+  );
+}
+
+// An OT is cancelled before its execution and interrupted once started (ADR-002).
+const endings: Record<WorkOrderStatus, 'cancel' | 'interrupt' | undefined> = {
+  NEW: 'cancel', PLANNED: 'cancel', IN_PROGRESS: 'interrupt', WAITING_PART: 'interrupt', CANCELLED: undefined,
+};
+
+export function EndForm({ status, busy, onEnd }: {
+  status: WorkOrderStatus; busy: boolean; onEnd: (command: 'cancel' | 'interrupt', reason: string) => void;
+}) {
+  const command = endings[status];
+  if (!command) return null;
+  const [title, intro] = command === 'cancel' ? [fr.cancelWorkOrder, fr.cancelWorkOrderIntro] :
+    [fr.interruptWorkOrder, fr.interruptWorkOrderIntro];
+  return (
+    <ReasonForm title={title} intro={intro} label={fr.endReason} busy={busy}
+      actions={[{ label: title, danger: true, onConfirm: (reason) => onEnd(command, reason) }]} />
   );
 }

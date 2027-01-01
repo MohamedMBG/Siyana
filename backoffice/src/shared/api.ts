@@ -1,12 +1,14 @@
 import {
-  Kind, operations, Priority, Severity, Status, webClientHeader, WorkOrderStatus, type Credentials,
-  type InterventionRequest, type InterventionRequestInput, type MachineSummary, type PasswordChange,
-  type RequestDecision, type Tokens, type WorkOrder, type WorkOrderInput,
+  Kind, operations, Priority, Severity, Status, webClientHeader, WorkOrderStatus, type AssignmentInput,
+  type Credentials, type InterventionRequest, type InterventionRequestInput, type MachineSummary,
+  type PasswordChange, type RequestDecision, type Technician, type Tokens, type TransitionInput, type WorkOrder,
+  type WorkOrderInput,
 } from './openapi';
 
 export { Kind, Priority, Severity, Status, WorkOrderStatus } from './openapi';
 export type {
-  InterventionRequest, InterventionRequestInput, MachineSummary, RequestDecision, WorkOrder, WorkOrderInput,
+  AssignmentInput, InterventionRequest, InterventionRequestInput, MachineSummary, RequestDecision, Technician,
+  WorkOrder, WorkOrderInput,
 } from './openapi';
 
 type Operation = Omit<(typeof operations)[keyof typeof operations], 'path'> & { path: string };
@@ -148,6 +150,8 @@ const isWorkOrder = matches<WorkOrder>({
   createdBy: isId,
   createdAt: isInstant,
 });
+
+const isTechnician = matches<Technician>({ id: isId, email: isText });
 
 function bearer(accessToken: string, body?: unknown): RequestInit {
   return {
@@ -292,4 +296,30 @@ async function sendWorkOrder(operation: Operation, accessToken: string, input: u
 export function createWorkOrder(current: Session, keep: (renewed: Session) => void, input: WorkOrderInput) {
   return authorized(current, keep, (accessToken) => sendWorkOrder(operations.createWorkOrder, accessToken, input,
     (order) => order.status === 'NEW' && order.equipmentId === input.equipmentId && order.requestId === (input.requestId ?? null)));
+}
+
+export function getWorkOrder(current: Session, keep: (renewed: Session) => void, id: string) {
+  const route = withId(operations.getWorkOrder, 'workOrderId', id);
+  return authorized(current, keep, (accessToken) => sendWorkOrder(route, accessToken, undefined, (order) => order.id === id));
+}
+
+export function listAssignableTechnicians(current: Session, keep: (renewed: Session) => void, id: string) {
+  const route = withId(operations.listAssignableTechnicians, 'workOrderId', id);
+  return authorized(current, keep, (accessToken) => readList(route, accessToken, isTechnician));
+}
+
+export function assignWorkOrder(current: Session, keep: (renewed: Session) => void, id: string, input: AssignmentInput) {
+  const route = withId(operations.assignWorkOrder, 'workOrderId', id);
+  return authorized(current, keep, (accessToken) => sendWorkOrder(route, accessToken, input,
+    (order) => order.id === id && order.status === 'PLANNED' && order.assigneeId === input.technicianId));
+}
+
+// Cancels an order before execution or interrupts it once started; both need a reason (ADR-002).
+export function endWorkOrder(
+  current: Session, keep: (renewed: Session) => void, id: string, command: 'cancel' | 'interrupt', input: Required<TransitionInput>,
+) {
+  const route = withId(operations.transitionWorkOrder, 'workOrderId', id);
+  const operation = { ...route, path: route.path.replace('{command}', command) };
+  return authorized(current, keep, (accessToken) => sendWorkOrder(operation, accessToken, input,
+    (order) => order.id === id && order.status === 'CANCELLED'));
 }
