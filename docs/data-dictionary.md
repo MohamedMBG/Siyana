@@ -262,6 +262,31 @@ Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-gén�
 
 Les occurrences sont des lignes historiques. Le job inscrit les dates manquantes et avance `next_due_date` dans la même transaction que la création ou le rattachement à un OT. Le curseur technique ne modifie ni la version métier du plan ni sa date de modification. Une nouvelle règle ou une désactivation ne modifie ni leurs dates ni leurs liens. Le rattrapage couvre uniquement les dates survenues depuis le jour de création pendant l’activité du plan. Pour un OT automatique, `work_orders.due_at` (`timestamptz`) représente la dernière minute de la plus ancienne journée locale couverte. Le serveur retranche une minute au premier instant valide du jour local suivant dans le fuseau IANA du site et enregistre le résultat en UTC. Un rattachement ultérieur conserve cette échéance. Dans le périmètre calendrier, l’OT n’embarque aucune copie de la checklist.
 
+### Épisodes de panne (V19)
+
+La migration définie par [ADR-048](decisions.md#adr-048--épisodes-de-panne-et-remise-en-service-56-57) ajoute une table dans `siyana` et un lien facultatif sur la DI. Les heures utilisent `timestamptz` en UTC. Les clés étrangères utilisent `ON DELETE NO ACTION`.
+
+| Table | Colonne | Type et règle |
+|---|---|---|
+| `failure_episodes` | `id` | `uuid`, clé primaire attribuée par le serveur. |
+| | `equipment_id`, `site_id` | `uuid` obligatoires. FK composite vers `equipment(id, site_id)`. Valeurs reprises de la DI et fixes. |
+| | `started_at` | `timestamptz` obligatoire. Début validé, corrigeable avec motif. La DI conserve son heure déclarée. |
+| | `validated_by`, `validated_at` | `uuid` obligatoire référençant `users.id` et `timestamptz` obligatoire. Auteur et date serveur de la première validation. |
+| | `restored_at`, `restored_by` | `timestamptz` et `uuid` référençant `users.id`. Nuls pendant l’arrêt, puis renseignés ensemble. Heure constatée de retour et premier validateur. La date d’enregistrement reste dans l’audit. |
+| | `version` | `bigint` obligatoire, 0 par défaut, `CHECK (version >= 0)`. |
+| `intervention_requests` | `failure_episode_id` | `uuid` facultatif, FK composite `(failure_episode_id, site_id, equipment_id)` vers `failure_episodes(id, site_id, equipment_id)`. `CHECK (failure_episode_id IS NULL OR status = 'ACCEPTED')`. |
+
+L’unicité `(id, site_id, equipment_id)` sert de cible à la FK. L’index unique partiel `(equipment_id) WHERE restored_at IS NULL` garantit un seul épisode ouvert par machine. Index de lecture `failure_episodes(site_id, equipment_id, id)` et de rattachement `intervention_requests(failure_episode_id)`. Contraintes de paire `(restored_at IS NULL) = (restored_by IS NULL)` et d’ordre `restored_at IS NULL OR restored_at >= started_at`. Le service vérifie les dates au regard de l’horloge serveur et protège la fin contre toute remise à nul.
+
+Les DI historiques gardent un lien nul. La DI est rattachée à l’acceptation et son lien reste ensuite fixe. Un OT accède à l’épisode en suivant la DI liée par V13. V19 ne modifie pas `work_orders`.
+
+| Action d’audit | Ressource | Détails |
+|---|---|---|
+| `FAILURE_EPISODE_STARTED` | `FAILURE_EPISODE` | `requestId`, `declaredStoppedAt`, `startedAt`, `startReason` si l’heure diffère. |
+| `REQUEST_ACCEPTED` | `INTERVENTION_REQUEST` | Champs existants et `failureEpisodeId` si rattachée. |
+| `FAILURE_EPISODE_RESTORED` | `FAILURE_EPISODE` | `restoredAt` et `version` (PAN-02). |
+| `FAILURE_EPISODE_TIMES_CORRECTED` | `FAILURE_EPISODE` | Anciennes et nouvelles valeurs des bornes modifiées, `reason` et `version` (PAN-02). |
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |

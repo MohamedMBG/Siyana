@@ -68,6 +68,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | acceptée | 2027-01-02 |
 | ADR-046 | Plans préventifs calendrier et génération idempotente | acceptée | 2027-01-02 |
 | ADR-047 | Étiquette QR imprimable d’une machine (#49) | acceptée | 2027-01-02 |
+| ADR-048 | Épisodes de panne et remise en service (#56, #57) | acceptée | 2027-01-02 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -858,3 +859,53 @@ La liste d’occurrences matérialise le rattrapage sans dupliquer ses dates sur
 - Alternatives écartées : `qrcode`, qui apporte trois dépendances ; `qrcode-generator`, sans dépendance mais sept fois plus volumineux ; un encodeur écrit dans le projet, à maintenir et à vérifier soi-même ; une image produite par le serveur, qui ajouterait une route et une dépendance au backend.
 - Conséquences : les étiquettes s’impriment une par une. Une étiquette reste valable quand le code ou le nom change, mais le texte imprimé devient ancien.
 - Condition de réexamen : avis de sécurité ou abandon de `uqr`, besoin d’imprimer plusieurs étiquettes à la fois, ou lecture difficile d’une étiquette papier lors de R34.
+
+### ADR-048 — Épisodes de panne et remise en service (#56, #57)
+
+V19 ajoute une table `failure_episodes`. Son `id` identifie la panne, `equipment_id` et `site_id` identifient sa machine et son site, et `started_at` conserve le début validé. `validated_by` et `validated_at` identifient le responsable et l’instant de première validation. `restored_at` et `restored_by` portent l’heure constatée de remise en service et son premier validateur. `version` protège les écritures concurrentes. La DI porte le seul lien nouvellement ajouté, `intervention_requests.failure_episode_id`. Un OT retrouve l’épisode par sa DI (ADR-041). Un OT sans DI n’a pas d’épisode. La trace existante conserve les heures corrigées et leurs motifs.
+
+- Date : 2027-01-02
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée.
+- Exigences concernées : PAN-01 ([#56](https://github.com/MohamedMBG/Siyana/issues/56)), PAN-02 ([#57](https://github.com/MohamedMBG/Siyana/issues/57)), INT-02, INT-03, SOC-02, SOC-05, NFR-SEC-01 et R33 (G3). PAN-04 est une extension.
+- Contexte : le CDC validé (sections 3, 7 et 8) et ADR-003 fixent la validation du début à l’acceptation motivée de la DI, la correction avec motif audité et le regroupement des DI et OT d’un même arrêt. La remise en service clôt l’arrêt indépendamment de l’OT (ADR-011). ADR-037 conserve le signalement initial et ADR-041 autorise plusieurs OT depuis une même DI acceptée.
+
+#### Décision
+
+1. **Acceptation.** Pour une DI avec arrêt, le responsable ouvre explicitement un épisode et valide le début ou choisit un épisode identifié de la même machine. Un début différent de l’heure déclarée exige un motif distinct. Pour une DI sans arrêt, le motif seul suffit et le responsable peut choisir un épisode existant. Une DI sans arrêt ne peut ouvrir d’épisode. Un épisode remis en service accepte une DI tardive sans modifier ses bornes. Le rattachement se fait à l’acceptation et reste fixe ensuite. Les DI déjà acceptées restent utilisables pour créer des OT avec leur lien actuel, éventuellement vide. Le rejet conserve son contrat et ne crée pas d’épisode. Aucun OT n’est créé à l’acceptation.
+2. **Un arrêt ouvert par machine.** Un index unique partiel sur `equipment_id` pour `restored_at IS NULL` arbitre les ouvertures concurrentes. La seconde ouverture est refusée en `409 FAILURE_EPISODE_ALREADY_OPEN`. Le responsable rejoint l’épisode en cours ou enregistre d’abord la remise en service. Un arrêt indépendant demande une nouvelle DI selon ADR-003. Le rapport d’origine `stopped_at` reste conservé dans la DI.
+3. **Remise en service et corrections.** Le responsable saisit l’heure réellement constatée. `restored_at` fixe la fin de l’arrêt, sans dépendre d’une clôture ou d’une autre transition d’OT. La date d’enregistrement de la remise en service figure dans l’audit. Le responsable peut corriger le début, la fin ou les deux, même après la remise en service, avec motif et version. Il ne peut fixer une fin que par la commande de remise en service si l’épisode est ouvert. Une fois renseignée, la fin ne redevient jamais nulle. Les bornes à valider sont `début ≤ heure serveur` et, si la fin existe, `début ≤ fin ≤ heure serveur`. L’intervalle physique terminé est `[started_at, restored_at)`. Selon ADR-009, une attente de créneau ne crée aucun état OT ni session de réparation active.
+4. **Audit.** `AuditTrail` écrit dans la transaction (ADR-035). `FAILURE_EPISODE_STARTED` trace la DI, l’heure déclarée, le début validé et le motif d’écart le cas échéant. `REQUEST_ACCEPTED` conserve ses champs actuels et ajoute l’identifiant de l’épisode s’il existe. `FAILURE_EPISODE_RESTORED` trace l’heure effective et la version. `FAILURE_EPISODE_TIMES_CORRECTED` conserve les anciennes et nouvelles valeurs des bornes modifiées, le motif et la version. La première validation et le premier responsable de remise en service restent dans la ligne d’épisode. Les corrections ultérieures sont attribuées par l’audit. Aucun accès d’audit supplémentaire n’est livré.
+
+#### Intégrité et transactions
+
+- Le [dictionnaire](data-dictionary.md#épisodes-de-panne-v19) détaille les types, contraintes et index. Les FK composites imposent la même machine et le même site. Une DI ne porte un épisode que si elle est `ACCEPTED`. Les OT suivent la FK DI existante de V13. V19 ne change ni les OT ni leurs réponses HTTP.
+- Les commandes et les lectures d’épisodes sont réservées à `MAINTENANCE_MANAGER` dans ses sites. La session et le rôle sont contrôlés avant de lire le corps. La mutation revérifie le rôle et verrouille l’affectation au site via `Accounts`. Une DI, une machine ou un épisode hors site est indistinguable d’un identifiant inconnu. Le rôle `ADMIN` seul n’accorde aucun accès métier. Les lectures existantes des DI par leur auteur et les droits des techniciens restent inchangés.
+- L’acceptation et le rejet verrouillent la DI visible par `FOR UPDATE` et relisent le statut. L’ouverture s’appuie sur l’index unique partiel pour rendre le conflit prévisible sans verrou équipement. Un rattachement lit l’épisode du même site et de la même machine après la DI. Les corrections et la remise en service verrouillent seulement la ligne d’épisode avant de comparer la version. Aucun chemin n’acquiert de verrou DI après celui d’un épisode ou d’un OT. La création d’OT conserve la lecture partagée de la DI acceptée. Elle ne modifie aucun lien.
+- La décision, la panne éventuelle, le lien et l’audit sont atomiques. Deux décisions concurrentes ou une réémission après un résultat perdu laissent une seule décision. Une DI visible déjà décidée répond `409 REQUEST_ALREADY_DECIDED` et peut être relue. Les mutations de l’épisode exigent la version lue et incrémentent la version sous verrou. Après un délai réseau, la relecture permet de connaître le résultat. Un échec annule la mutation et son audit. La création manuelle d’OT garde la possibilité de créer plusieurs OT depuis la même DI.
+
+#### Contrat HTTP
+
+| Route sous `/api/v1` | Contrat |
+|---|---|
+| `POST /intervention-requests/{requestId}/accept` | `200` avec la DI. Corps `{reason, startedAt, startReason?}` pour ouvrir ou `{reason, failureEpisodeId}` pour rattacher. `{reason}` seul est réservé aux DI sans arrêt. Les variantes sont exclusives. |
+| `POST /intervention-requests/{requestId}/reject` | Corps `{reason}` et codes existants. |
+| `GET /failure-episodes?equipmentId=…` | Liste du responsable par machine, tri croissant par identifiant, `after` facultatif et `limit` de 1 à 100 (50 par défaut). Réponse `{items, nextAfter}`. La liste peut inclure les épisodes remis en service. |
+| `GET /failure-episodes/{episodeId}` | Épisode avec `id`, `equipmentId`, `siteId`, `startedAt`, `validatedAt`, `validatedBy`, `restoredAt`, `restoredBy` et `version`. |
+| `POST /failure-episodes/{episodeId}/restore` | `{restoredAt, version}`, retour `200` avec l’épisode remis en service. Livré avec PAN-02. |
+| `PUT /failure-episodes/{episodeId}/times` | `{reason, version, startedAt?, restoredAt?}`, au moins une borne renseignée et non nulle. Une correction de fin suppose une remise en service déjà enregistrée. Retour `200` avec l’épisode corrigé. Livré avec PAN-02. |
+
+Le responsable reçoit `failureEpisodeId` dans ses réponses de DI quand il existe. Ce champ est facultatif afin de conserver les réponses de suivi actuelles des demandeurs. Les dates suivent `JsonRequests.instant`. Les motifs suivent la limite actuelle de 1 à 1 000 caractères après retrait des espaces de bordure. Codes stables `INVALID_REQUEST` (400, corps, chronologie ou choix invalide), `FAILURE_EPISODE_EQUIPMENT_MISMATCH` (400, épisode visible d’une autre machine), `SESSION_REJECTED` (401), `ACCESS_DENIED` et `PASSWORD_CHANGE_REQUIRED` (403), `REQUEST_NOT_FOUND`, `EQUIPMENT_NOT_FOUND` et `FAILURE_EPISODE_NOT_FOUND` (404, inconnu ou hors périmètre). Conflits 409 `REQUEST_ALREADY_DECIDED` et `FAILURE_EPISODE_ALREADY_OPEN`, puis en PAN-02 `VERSION_CONFLICT` avec `currentVersion` et `FAILURE_EPISODE_ALREADY_RESTORED`.
+
+L’écran `ManagerRequests` est livré avec l’acceptation modifiée. Il présente l’heure déclarée, le choix d’ouverture ou de rattachement, les épisodes de la machine et le motif d’écart. Il conserve la saisie lors du conflit d’ouverture et permet de charger la liste à jour. Les types générés distinguent l’entrée d’acceptation de celle du rejet. Pour un OT, on utilise le `requestId` existant puis la DI autorisée pour retrouver son épisode. Aucun changement du contrat de création d’OT n’est requis.
+
+#### Vérifications et livraison
+
+- **PAN-01** : vérifier la création et le rapprochement de deux DI, y compris tardive ou sans arrêt, l’heure déclarée préservée, le motif d’écart, le rejet sans effet, la compatibilité des DI déjà acceptées, les deux créations concurrentes sur une machine et le refus hors site. Vérifier que plusieurs OT issus de DI rattachées retrouvent le même épisode et qu’un OT sans DI n’en a pas. Couvrir l’écran et le contrat généré.
+- **PAN-02** : vérifier une remise en service sans OT, les bornes et la saisie tardive, le conflit de version, l’audit des deux corrections et le refus de réouverture. Une transition d’OT ne modifie pas l’arrêt.
+- **R33** : saisir deux DI, un épisode et plusieurs OT, puis vérifier l’arrêt arrêté à la remise en service. Compléter la clôture réelle avec INT-07 et les mesures détaillées avec PAN-04.
+- Deux PR fonctionnelles, chacune visée autour de 400 lignes hors migration et génération. PAN-01 livre V19, les lectures, l’acceptation et son écran dans la même PR. PAN-02 livre la remise en service et les corrections avec leur écran. Actualiser la matrice de tests et le contrat à chaque tranche.
+
+- Alternatives écartées : heuristique de rapprochement, verrou équipement et lien dénormalisé sur l’OT. Le responsable identifie le même arrêt, et l’unicité en base arbitre les ouvertures.
+- Conséquences : PAN-03, PAN-04, les KPI, la synchronisation et le mobile restent hors périmètre. PAN-04 pourra ajouter `downtime_intervals` et `repair_sessions` en référant les épisodes ou OT existants sans modifier V19. L’agrégation future devra dédupliquer les intervalles détaillés et les bornes existantes.
+- Condition de réexamen : besoin confirmé de plusieurs arrêts ouverts pour une machine ou de rattachement d’un OT sans DI.
