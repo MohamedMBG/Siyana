@@ -187,6 +187,11 @@ class InterventionRequests {
                 .orElseThrow(NotFound::new);
     }
 
+    /**
+     * Decides a submitted DI of the manager's sites. The row lock lets exactly one of two
+     * concurrent decisions through; the other then reads it decided and gets {@link
+     * AlreadyDecided}. The DI is locked before the assignment and the episode.
+     */
     @Transactional
     InterventionRequest decide(
             UUID manager, UUID id, Status decision, String reason, FailureEpisodes.Choice choice) {

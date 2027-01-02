@@ -72,6 +72,13 @@ test('PAN01_a stopped request requires an explicit choice and an explanation for
   expect(acceptanceChoice(submitted, 'new', '', '', [])).toBeUndefined();
 });
 
+test('PAN01_only a stopped request explains that accepting needs an episode', () => {
+  const form = (machineStopped: boolean) => renderToStaticMarkup(
+    <DecisionForm request={{ ...submitted, machineStopped, stoppedAt: machineStopped ? submitted.requestedAt : null }} busy={false} onDecide={() => undefined} />);
+  expect(form(true)).toContain(fr.failureEpisodeRule);
+  expect(form(false)).not.toContain(fr.failureEpisodeRule);
+});
+
 test('PAN01_the open-episode conflict preserves the form instead of reloading the requests', async () => {
   const reload = vi.fn();
   const conflict = new ApiError(409, 'FAILURE_EPISODE_ALREADY_OPEN');

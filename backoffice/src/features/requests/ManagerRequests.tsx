@@ -65,6 +65,7 @@ export function DecisionForm({ request, busy, episodes = [], onDecide }: {
     ]}>
       <label>{fr.failureEpisode}{' '}
         <select name="failureEpisode" value={selected} disabled={busy}
+          aria-describedby={request.machineStopped ? 'episode-rule' : undefined}
           onChange={(event) => setSelected(event.target.value)}>
           <option value="">{request.machineStopped ? fr.chooseFailureEpisode : fr.noFailureEpisode}</option>
           {request.machineStopped && <option value="new">{fr.openFailureEpisode}</option>}
@@ -73,15 +74,17 @@ export function DecisionForm({ request, busy, episodes = [], onDecide }: {
           </option>)}
         </select>
       </label>
+      {request.machineStopped && <p className="hint" id="episode-rule">{fr.failureEpisodeRule}</p>}
       {selected === 'new' && <>
         <label>{fr.correctedEpisodeStart}{' '}
           <input type="datetime-local" name="startedAt" value={correction} disabled={busy}
             onChange={(event) => setCorrection(event.target.value)} />
         </label>
         {correction && <label>{fr.episodeStartReason}{' '}
-          <input name="startReason" required value={startReason} disabled={busy}
+          <input name="startReason" required value={startReason} disabled={busy} aria-describedby="start-rule"
             onChange={(event) => setStartReason(event.target.value)} />
         </label>}
+        {correction && <p className="hint" id="start-rule">{fr.episodeStartRule}</p>}
       </>}
     </ReasonForm>
   );
