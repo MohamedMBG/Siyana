@@ -139,7 +139,12 @@ button.secondary {
   background: var(--surface);
 }
 
-button.secondary:hover:not(:disabled) {
+button.danger {
+  color: var(--red-ink);
+  background: var(--red);
+}
+
+button.secondary:hover:not(:disabled), button.danger:hover:not(:disabled) {
   border-color: currentcolor;
 }
 
@@ -250,6 +255,11 @@ input[type='radio'] {
 .hint {
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+.hint[role='alert'] {
+  color: var(--red-ink);
+  font-weight: 700;
 }
 
 .actions {
@@ -400,6 +410,27 @@ input[type='radio'] {
 .page-header p {
   margin-top: 0.35rem;
   color: var(--muted);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.tabs button {
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+
+.tabs button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.tabs button[aria-pressed='true'] {
+  color: var(--primary);
+  background: var(--selected);
 }
 
 .columns {
@@ -698,12 +729,22 @@ dt, dd {
     padding: 1.25rem 1.5rem 2rem;
   }
 
-  .page-header > .actions, .page-header > button, form .actions {
+  .page-header > .actions, .page-header > button, .tabs, form .actions {
     width: 100%;
   }
 
   .actions button, .page-header > button {
     flex: 1 1 auto;
+  }
+
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .tabs button {
+    flex: 1 0 auto;
+    padding: 0.5rem 0.75rem;
   }
 }
 
