@@ -43,7 +43,7 @@ void main() {
     expect(pending.single['narrative'], narrative);
     expect(await save(text: 'Edited offline'), id);
     expect((await store.pending()).single['narrative'], 'Edited offline');
-    expect(await store.db.getVersion(), 5);
+    expect(await store.db.getVersion(), 7);
   });
 
   test('MOB03_two_accounts_use_separate_database_files', () async {
@@ -130,7 +130,7 @@ void main() {
     await downgraded.close();
     store = await open(ReportStore.demoAccountId);
     expect((await store.pending()).single['operation_id'], id);
-    expect(await store.db.getVersion(), 5);
+    expect(await store.db.getVersion(), 7);
   });
 
   test('MOB03_narrative_limit_counts_grapheme_clusters', () async {

@@ -10,6 +10,12 @@ export const operations = {
   listInterventionRequests: { method: 'GET', path: '/api/v1/intervention-requests', status: 200 },
   acceptInterventionRequest: { method: 'POST', path: '/api/v1/intervention-requests/{requestId}/accept', status: 200 },
   rejectInterventionRequest: { method: 'POST', path: '/api/v1/intervention-requests/{requestId}/reject', status: 200 },
+  listWorkOrders: { method: 'GET', path: '/api/v1/work-orders', status: 200 },
+  createWorkOrder: { method: 'POST', path: '/api/v1/work-orders', status: 201 },
+  getWorkOrder: { method: 'GET', path: '/api/v1/work-orders/{workOrderId}', status: 200 },
+  listAssignableTechnicians: { method: 'GET', path: '/api/v1/work-orders/{workOrderId}/technicians', status: 200 },
+  assignWorkOrder: { method: 'PUT', path: '/api/v1/work-orders/{workOrderId}/assignment', status: 200 },
+  transitionWorkOrder: { method: 'POST', path: '/api/v1/work-orders/{workOrderId}/{command}', status: 200 },
 } as const;
 
 export const webClientHeader = { 'X-Siyana-Client': 'web' } as const;
@@ -72,4 +78,53 @@ export type InterventionRequest = {
 
 export type RequestDecision = {
   reason: string;
+};
+
+export const Kind = ['CORRECTIVE', 'PREVENTIVE'] as const;
+export type Kind = (typeof Kind)[number];
+
+export const Priority = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL'] as const;
+export type Priority = (typeof Priority)[number];
+
+export type WorkOrderInput = {
+  equipmentId: string;
+  kind: Kind;
+  priority: Priority;
+  dueAt: string;
+  requestId?: string;
+};
+
+export const WorkOrderStatus = ['NEW', 'PLANNED', 'IN_PROGRESS', 'WAITING_PART', 'CANCELLED'] as const;
+export type WorkOrderStatus = (typeof WorkOrderStatus)[number];
+
+export type WorkOrder = {
+  id: string;
+  siteId: string;
+  equipmentId: string;
+  requestId: string | null;
+  kind: Kind;
+  priority: Priority;
+  dueAt: string;
+  status: WorkOrderStatus;
+  assigneeId: string | null;
+  plannedAt: string | null;
+  version: number;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type Technician = {
+  id: string;
+  email: string;
+};
+
+export type AssignmentInput = {
+  technicianId: string;
+  plannedAt: string;
+  version: number;
+};
+
+export type TransitionInput = {
+  version: number;
+  reason?: string;
 };

@@ -13,6 +13,7 @@ import 'package:siyana_mobile/features/reports/report_localizations.dart';
 import 'package:siyana_mobile/features/reports/report_store.dart';
 import 'package:siyana_mobile/main.dart';
 import 'package:siyana_mobile/ui/access_ui.dart';
+import 'package:siyana_mobile/ui/machine_ui.dart';
 import 'package:siyana_mobile/ui/report_ui.dart';
 import 'package:siyana_mobile/ui/session_ui.dart';
 import 'package:siyana_mobile/ui/siyana_theme.dart';
@@ -47,6 +48,30 @@ const _names = {
   'OT-2026-0143': 'Élévateur à godets',
   'OT-2026-0144': 'Ensacheuse E-07',
 };
+const _machine = PilotEquipment(
+  id: '3f2a8c1e-0b7d-4e55-9a31-6c1d2b4f7a90',
+  code: 'PR-12',
+  name: 'Presse hydraulique P-12',
+  model: 'HP-400',
+  serialNumber: 'SN-0042',
+  criticality: 'HIGH',
+  state: 'IN_SERVICE',
+  location: 'Atelier de découpe, hall A, allée centrale',
+  siteId: 'site-1',
+  lineId: 'line-1',
+);
+const _machineWithoutOptionalFields = PilotEquipment(
+  id: '9d4e6b20-71c3-4a08-8f5e-2b6a1c3d5e7f',
+  code: 'EL-03',
+  name: 'Élévateur à godets',
+  model: null,
+  serialNumber: null,
+  criticality: 'LOW',
+  state: 'OUT_OF_SERVICE',
+  location: 'Silo 2',
+  siteId: 'site-1',
+  lineId: 'line-1',
+);
 const _email = 'technicien.terrain@exemple.test';
 const _narrative =
     'Pompe vérifiée.\nJoint du vérin remplacé.\nFuite résiduelle '
@@ -306,6 +331,41 @@ final _cases = <_Case>[
       ),
       action: find.widgetWithText(FilledButton, 'Enregistrer hors ligne'),
       field: editable ? find.byType(TextField) : null,
+    ),
+  for (final (name, denied) in [
+    ('camera ready', null),
+    ('camera refused', true),
+  ])
+    _Case(
+      'SiyanaScan $name',
+      (_) => _tabHost(
+        SiyanaScan(
+          isOnline: false,
+          scannerBuilder: (_, _) => denied == null
+              ? const SizedBox(
+                  height: 240,
+                  child: ColoredBox(color: Colors.black),
+                )
+              : SiyanaCameraNotice(denied: denied),
+          findByCode: (_) async => null,
+          findById: (_) async => null,
+          onOpen: (_) async {},
+        ),
+      ),
+      action: find.byTooltip('Rechercher'),
+      field: find.byType(TextField),
+      tab: SiyanaScan,
+    ),
+  for (final (name, machine) in [
+    ('complete', _machine),
+    ('without model and serial', _machineWithoutOptionalFields),
+  ])
+    _Case(
+      'SiyanaMachineCard $name',
+      (_) => SiyanaMachineCard(machine: machine, onBack: _noop),
+      action: find.text(
+        'Fiche téléchargée lors de la dernière synchronisation.',
+      ),
     ),
   // Live debug harness (SiyanaApp) restoring a saved draft from the store.
   _Case(

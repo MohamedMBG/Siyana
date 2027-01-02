@@ -4,6 +4,18 @@ import 'pilot_api.dart';
 class SyncPilot {
   const SyncPilot(this.store, this.api, {this.clock = DateTime.now});
 
+  static const _workChangeQuery = {
+    'includeWorkReports': 'true',
+    'includeWorkTimes': 'true',
+  };
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+  static final _workTimeInstant = RegExp(
+    r'^(?!0000-)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$',
+  );
+
   final ReportStore store;
   final PilotApi api;
   final DateTime Function() clock;
@@ -18,10 +30,14 @@ class SyncPilot {
     ReportStore? current,
   }) async {
     if (current != null) await _register(api, current);
-    final reply = await api.get('/api/v1/sync/bootstrap');
+    final reply = await api.get(
+      '/api/v1/sync/bootstrap',
+      query: _workChangeQuery,
+    );
     final String account = _field(reply, 'accountId');
     final int nextCursor = _field(reply, 'nextCursor');
     final changes = _rows(reply, 'changes');
+    _validateChanges(changes, 0, nextCursor);
     final equipment = _rows(reply, 'equipment').map((row) {
       return PilotEquipment(
         id: _field(row, 'id'),
@@ -125,7 +141,85 @@ class SyncPilot {
     return date;
   }
 
-  Future<void> sync(String account) async {
+  static void _validateChanges(
+    List<Map<String, dynamic>> changes,
+    int cursor,
+    int nextCursor, {
+    bool hasMore = false,
+  }) {
+    var revision = cursor;
+    for (final change in changes) {
+      final int nextRevision = _field(change, 'revision');
+      if (nextRevision <= revision || nextRevision > nextCursor) {
+        throw const FormatException('Révision de synchronisation invalide');
+      }
+      revision = nextRevision;
+      if (_field<String>(change, 'workOrderId').isEmpty ||
+          _field<int>(change, 'version') < 0) {
+        throw const FormatException('Ordre de travail invalide');
+      }
+      final type = change['type'];
+      if (type == null) continue;
+      _instant(change, 'receivedAt');
+      if (type == ReportStore.workTimeType) {
+        _validateWorkTime(change);
+        continue;
+      }
+      if (type != ReportStore.workReportType ||
+          _field<String>(change, 'operationId').isEmpty ||
+          _field<int>(change, 'reportVersion') < 1) {
+        throw const FormatException('Rapport de synchronisation invalide');
+      }
+      _instant(change, 'observedAt');
+      final diagnosis = change['diagnosis'];
+      final actions = change['actions'];
+      if ((diagnosis == null && actions == null) ||
+          !_validReportText(diagnosis) ||
+          !_validReportText(actions)) {
+        throw const FormatException('Texte du rapport invalide');
+      }
+    }
+    if (nextCursor < cursor ||
+        (hasMore && (revision == cursor || nextCursor != revision))) {
+      throw const FormatException('Curseur de synchronisation invalide');
+    }
+  }
+
+  static void _validateWorkTime(Map<String, dynamic> change) {
+    final int minutes = _field(change, 'durationMinutes');
+    if (minutes < 0 ||
+        minutes > ReportStore.maxWorkTimeMinutes ||
+        change['reportVersion'] != null ||
+        ![
+          'entryId',
+          'operationId',
+          'workOrderId',
+        ].every((key) => _uuid.hasMatch(_field<String>(change, key)))) {
+      throw const FormatException('Ligne de temps invalide');
+    }
+    for (final key in ['startedAt', 'observedAt']) {
+      final String text = _field(change, key);
+      final date = _instant(change, key);
+      // DateTime.parse normalizes out-of-range calendar components.
+      if (!_workTimeInstant.hasMatch(text) ||
+          !date.toIso8601String().startsWith(text.substring(0, 19))) {
+        throw FormatException('Champ $key invalide');
+      }
+    }
+  }
+
+  static bool _validReportText(Object? value) =>
+      value == null ||
+      value is String &&
+          value.isNotEmpty &&
+          value.runes.length <= ReportStore.maxNarrativeLength &&
+          !value.runes.any(
+            (rune) => rune == 0 || rune >= 0xd800 && rune <= 0xdfff,
+          );
+
+  /// Sends the queue between two reads of the journal. The sync date is only
+  /// recorded when the initial load of the cycle was [refreshed].
+  Future<void> sync(String account, {bool refreshed = true}) async {
     if (store.accountId != account) throw StateError('Account mismatch');
     await _pull(account);
     final device = await store.deviceId();
@@ -134,15 +228,30 @@ class SyncPilot {
       final id = row['operation_id'] as String;
       final frozen = await store.freezeOperation(account, id);
       if (frozen == null) continue;
+      final type = frozen['type'];
+      final workReport = type == ReportStore.workReportType;
+      final workTime = type == ReportStore.workTimeType;
+      if (type != null && !workReport && !workTime) {
+        throw const FormatException('Type de commande invalide');
+      }
       try {
         final reply = await api.submit({
+          'type': ?type,
           'deviceId': device,
           'operationId': id,
           'workOrderId': frozen['work_order_id'],
-          'baseVersion': frozen['base_version'],
+          if (!workTime) 'baseVersion': frozen['base_version'],
           if (frozen['observed_at'] case final String observedAt)
             'observedAt': observedAt,
-          'narrative': frozen['narrative'],
+          if (workTime) ...{
+            'entryId': frozen['entry_id'],
+            'startedAt': frozen['started_at'],
+            'durationMinutes': frozen['duration_minutes'],
+          } else if (workReport) ...{
+            'diagnosis': frozen['diagnosis'],
+            'actions': frozen['actions'],
+          } else
+            'narrative': frozen['narrative'],
         });
         final revision = reply['revision'];
         final version = reply['version'];
@@ -150,16 +259,23 @@ class SyncPilot {
             revision is! int ||
             revision < 1 ||
             version is! int ||
-            version < 0) {
+            version < (workReport ? 1 : 0) ||
+            (workTime && version != 1)) {
           throw const FormatException('Acquittement');
         }
-        await store.markOperation(account, id, 'sent');
+        if (workTime) {
+          await store.markWorkTimeSent(account, id);
+        } else if (workReport) {
+          await store.markWorkReportSent(account, id, version);
+        } else {
+          await store.markSent(account, id);
+        }
       } on PilotFailure catch (error) {
         if (![400, 404, 409].contains(error.status)) rethrow;
-        await store.markOperation(account, id, 'blocked');
+        await store.markBlocked(account, id, error.code);
       }
     }
-    await _pull(account, completesSync: true);
+    await _pull(account, completesSync: refreshed);
   }
 
   Future<void> _pull(String account, {bool completesSync = false}) async {
@@ -167,16 +283,15 @@ class SyncPilot {
     while (true) {
       final page = await api.get(
         '/api/v1/sync/changes',
-        query: {'cursor': '$cursor', 'limit': '50'},
+        query: {'cursor': '$cursor', 'limit': '50', ..._workChangeQuery},
       );
-      final next = page['nextCursor'] as int;
-      final hasMore = page['hasMore'] as bool;
-      if (page['protocolVersion'] != 0 ||
-          next < cursor ||
-          (hasMore && next == cursor)) {
-        throw const FormatException('Curseur de synchronisation invalide');
+      final int next = _field(page, 'nextCursor');
+      final bool hasMore = _field(page, 'hasMore');
+      if (_field<int>(page, 'protocolVersion') != 0) {
+        throw const FormatException('Version de synchronisation invalide');
       }
-      final changes = (page['changes'] as List).cast<Map<String, dynamic>>();
+      final changes = _rows(page, 'changes');
+      _validateChanges(changes, cursor, next, hasMore: hasMore);
       await store.applyPage(
         account,
         next,

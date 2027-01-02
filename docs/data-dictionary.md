@@ -365,6 +365,31 @@ garde les brouillons, la file, les `operationId` et l’UUID de l’appareil. Le
 OT déjà en cache gardent leurs nouvelles colonnes vides et restent ouvrables
 hors ligne jusqu’au prochain chargement initial.
 
+SQLite v6 (INT-06) ajoute `type`, `diagnosis` et `actions` à
+`report_draft`. Un brouillon `WORK_REPORT` et une note peuvent coexister
+sur le même OT. Les lignes historiques gardent leurs textes, dates, états
+et identifiants d’opération. `pilot_work_report` conserve par compte et OT
+le diagnostic, les actions et leur version côté serveur. Un téléchargement
+ne remplace pas un brouillon. Un acquittement met à jour la file et cette
+copie dans la même transaction, sans faire reculer la version du rapport.
+Une modification conserve sa version de départ et son UUID jusqu’au premier
+envoi, puis le contenu est figé pour les reprises.
+
+La migration vers SQLite v7 efface aussi le curseur enregistré : il couvre des
+rapports et des temps que les versions précédentes ne demandaient pas. Sans
+nouveau chargement initial, le journal est donc relu depuis le début.
+
+SQLite v7 (INT-06) ajoute `entry_id`, `started_at` et `duration_minutes` à
+`report_draft`, et `failure_code` à `pending_operations` pour garder le motif
+du refus d’une ligne de temps, d’un rapport ou d’une note ; il reste vide
+pour les envois refusés avant cette version. Chaque ligne `WORK_TIME` a son brouillon et son
+opération : plusieurs temps coexistent sur un OT avec la note et le rapport.
+`pilot_work_time` conserve par compte les lignes confirmées par le serveur,
+avec leur OT, leur début en UTC et leur durée en minutes entières. La clé
+`(account_id, entry_id)` évite qu’un acquittement et le journal ajoutent deux
+fois la même ligne. La migration ne modifie ni les brouillons ni les commandes
+déjà figées.
+
 ## 4. Contraintes communes
 
 - Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.

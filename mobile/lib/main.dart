@@ -14,10 +14,13 @@ import 'features/reports/report_store.dart';
 import 'features/sync/pilot_api.dart';
 import 'features/sync/sync_pilot.dart';
 import 'ui/access_ui.dart';
+import 'ui/machine_ui.dart';
+import 'ui/qr_scanner.dart';
 import 'ui/report_ui.dart';
 import 'ui/session_ui.dart';
 import 'ui/siyana_theme.dart';
 import 'ui/work_orders_ui.dart';
+import 'ui/work_time_ui.dart';
 
 const _pilotOrigin = String.fromEnvironment('SIYANA_API_ORIGIN');
 
@@ -258,20 +261,29 @@ _connectPilot() async {
 }
 
 class PilotScreen extends StatefulWidget {
-  const PilotScreen({super.key, this.connect = _connectPilot});
+  const PilotScreen({
+    super.key,
+    this.connect = _connectPilot,
+    this.scannerBuilder = mobileQrScanner,
+  });
 
   final Future<({AuthClient auth, PilotIndex index, PilotApi api})?> Function()
   connect;
+  final QrScannerBuilder scannerBuilder;
 
   @override
   State<PilotScreen> createState() => _PilotScreenState();
 }
+
+enum _ReportView { note, structured, time }
 
 class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   static const _strings = ReportLocalizations();
   final email = TextEditingController();
   final password = TextEditingController();
   final narrative = TextEditingController();
+  final diagnosis = TextEditingController();
+  final actions = TextEditingController();
   final currentPassword = TextEditingController();
   final newPassword = TextEditingController();
   final confirmPassword = TextEditingController();
@@ -279,6 +291,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   AuthClient? auth;
   PilotApi? api;
   PilotIndex? index;
+  Route<void>? machineRoute;
   bool dirty = false;
   PilotAccount? account;
   MobileSession? session;
@@ -300,10 +313,11 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   bool syncedThisSession = false;
   String? syncError;
   bool reportOpen = false;
+  _ReportView reportView = _ReportView.note;
   bool signOutOpen = false;
   bool savedLocally = false;
   int tab = 0;
-  final tabControllers = List.generate(3, (_) => ScrollController());
+  final tabControllers = List.generate(4, (_) => ScrollController());
 
   @override
   void initState() {
@@ -402,6 +416,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     final active = session;
     if (active == null) return false;
     var online = false;
+    var tooLarge = false;
     try {
       store = await SyncPilot.bootstrap(index!, api!, active.email);
       online = true;
@@ -413,7 +428,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       if (e.status == 401 || e.status == 403) {
         throw AuthFailure(_strings.sessionRejected, unauthorized: true);
       }
-      if (allowCache && e.status >= 500) {
+      tooLarge = e.snapshotTooLarge;
+      if (tooLarge || (allowCache && e.status >= 500)) {
         store = await index!.forEmail(active.email);
       }
     } catch (_) {
@@ -439,23 +455,81 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
       selectOrder(assigned.isEmpty ? null : assigned.first);
       refreshFailed = !online;
       message = '';
-      syncError = online ? null : _strings.ordersRefreshError;
+      syncError = online
+          ? null
+          : tooLarge && result == null
+          ? _strings.snapshotTooLargeWithoutCopy
+          : tooLarge
+          ? _strings.snapshotTooLarge
+          : _strings.ordersRefreshError;
     });
-    return online;
+    // Too large a load still leaves the queue to send.
+    return online || (tooLarge && result != null);
   }
 
   void selectOrder(PilotWorkOrder? workOrder) {
     selected = workOrder;
     narrative.text = reportFor(workOrder)?['narrative'] as String? ?? '';
+    final form = workReportForm(workOrder);
+    diagnosis.text = form.diagnosis;
+    actions.text = form.actions;
   }
 
-  Map<String, Object?>? reportFor(PilotWorkOrder? current) {
+  Map<String, Object?>? reportFor(
+    PilotWorkOrder? current, {
+    bool structured = false,
+  }) {
     if (current == null) return null;
     for (final row in reports ?? const []) {
-      if (row['work_order_id'] == current.id) return row;
+      if (row['work_order_id'] == current.id &&
+          row['type'] == (structured ? ReportStore.workReportType : null)) {
+        return row;
+      }
     }
     return null;
   }
+
+  ({String diagnosis, String actions, int version}) workReportForm(
+    PilotWorkOrder? order,
+  ) {
+    final cached = order?.workReport;
+    final row = reportFor(order, structured: true);
+    if (row case {'base_version': final int version}) {
+      final sent = row['state'] == 'sent';
+      if (!sent || version >= (cached?.version ?? 0)) {
+        return (
+          diagnosis: row['diagnosis'] as String? ?? '',
+          actions: row['actions'] as String? ?? '',
+          version: sent ? version + 1 : version,
+        );
+      }
+    }
+    return (
+      diagnosis: cached?.diagnosis ?? '',
+      actions: cached?.actions ?? '',
+      version: cached?.version ?? 0,
+    );
+  }
+
+  static bool canWriteWorkReport(PilotWorkOrder order) =>
+      order.status == 'IN_PROGRESS' || order.status == 'WAITING_PART';
+
+  bool hasWorkReport(PilotWorkOrder order) =>
+      hasWorkTimes(order) ||
+      order.workReport != null ||
+      reportFor(order, structured: true) != null;
+
+  Iterable<Map<String, Object?>> localWorkTimes(PilotWorkOrder order) =>
+      (reports ?? const <Map<String, Object?>>[]).where(
+        (row) =>
+            row['work_order_id'] == order.id &&
+            row['type'] == ReportStore.workTimeType,
+      );
+
+  bool hasWorkTimes(PilotWorkOrder order) =>
+      canWriteWorkReport(order) ||
+      order.workTimes.isNotEmpty ||
+      localWorkTimes(order).isNotEmpty;
 
   Future<void> action(
     Future<void> Function() run, {
@@ -503,7 +577,12 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
           clearScreen();
           accessNotice = SiyanaAccessNotice.sessionRequired;
         }
-        showActionError(_strings.syncSuspended, forSync: forSync);
+        showActionError(
+          e.snapshotTooLarge
+              ? _strings.snapshotTooLargeWithoutCopy
+              : _strings.syncSuspended,
+          forSync: forSync,
+        );
       });
     } catch (_) {
       if (mounted) {
@@ -536,7 +615,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   void requestSync() {
     syncAfterAction = false;
     if (session == null || passwordChangeRequired) return;
-    if (busy) {
+    if (busy || dirty) {
+      // Kept until the action ends or the input is saved or left.
       syncAfterAction = true;
     } else {
       unawaited(action(sync, forSync: true));
@@ -544,11 +624,17 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   }
 
   void clearScreen() {
+    // The card is a page above this screen: it must not outlive the session.
+    if (machineRoute case final route? when route.isActive) {
+      Navigator.of(context).removeRoute(route);
+    }
+    machineRoute = null;
     final previous = store;
     store = null;
     if (previous != null) unawaited(previous.close());
     dirty = false;
     reportOpen = false;
+    reportView = _ReportView.note;
     signOutOpen = false;
     savedLocally = false;
     refreshFailed = false;
@@ -560,8 +646,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     session = null;
     account = null;
     reports = null;
-    selected = null;
-    narrative.clear();
+    selectOrder(null);
   }
 
   void clearPasswords() {
@@ -591,35 +676,104 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> saveWorkReport(PilotWorkOrder order, int version) async {
+    await store!.saveWorkReport(
+      workOrderId: order.id,
+      baseVersion: version,
+      diagnosis: diagnosis.text.isEmpty ? null : diagnosis.text,
+      actions: actions.text.isEmpty ? null : actions.text,
+    );
+    final rows = await store!.reports();
+    if (!mounted) return;
+    setState(() {
+      reports = rows;
+      dirty = false;
+      message = _strings.saved;
+    });
+  }
+
+  Future<void> editWorkTime(PilotWorkOrder order, PilotWorkTime? entry) async {
+    if (busy || dirty || !canWriteWorkReport(order)) return;
+    setState(() => dirty = true);
+    try {
+      final saved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => SiyanaWorkTimeEditor(
+          entry: entry,
+          workOrderNames: {
+            for (final order in account?.workOrders ?? const <PilotWorkOrder>[])
+              order.id: order.label,
+          },
+          onSave: (startedAt, durationMinutes) async {
+            await store!.saveWorkTime(
+              workOrderId: order.id,
+              entryId: entry?.entryId,
+              startedAt: startedAt,
+              durationMinutes: durationMinutes,
+            );
+            final rows = await store!.reports();
+            if (mounted) setState(() => reports = rows);
+          },
+        ),
+      );
+      if (mounted && saved == true) setState(() => message = _strings.saved);
+    } finally {
+      if (mounted) {
+        setState(() => dirty = false);
+        if (syncAfterAction) requestSync();
+      }
+    }
+  }
+
   Future<void> sync() async {
     final active = session;
     if (active == null) return;
     if (dirty) return;
-    store = await SyncPilot.bootstrap(
-      index!,
-      api!,
-      active.email,
-      current: store,
-    );
+    var refreshed = true;
     try {
-      await SyncPilot(store!, api!).sync(store!.accountId);
+      store = await SyncPilot.bootstrap(
+        index!,
+        api!,
+        active.email,
+        current: store,
+      );
+    } on PilotFailure catch (e) {
+      // The cached round stays as it is, and the queue is still sent.
+      if (store == null || !e.snapshotTooLarge) rethrow;
+      refreshed = false;
+    }
+    try {
+      await SyncPilot(
+        store!,
+        api!,
+      ).sync(store!.accountId, refreshed: refreshed);
     } finally {
       final rows = await store!.reports();
-      if (mounted) setState(() => reports = rows);
-    }
-    final updated = await store!.cachedAccount();
-    if (!mounted) return;
-    final preferred = selection(updated.workOrders, selected?.id);
-    setState(() {
-      account = updated;
-      if (preferred?.id != selected?.id) {
-        reportOpen = false;
-        savedLocally = false;
+      final updated = await store!.cachedAccount();
+      if (mounted) {
+        final preferred = selection(updated.workOrders, selected?.id);
+        setState(() {
+          reports = rows;
+          account = updated;
+          // « Saved, waiting » is over once nothing is left to send.
+          if (message == _strings.saved &&
+              rows.every((row) => row['state'] != 'draft')) {
+            message = '';
+          }
+          if (preferred?.id != selected?.id) {
+            reportOpen = false;
+            savedLocally = false;
+          }
+          selectOrder(preferred);
+        });
       }
-      selectOrder(preferred);
-      refreshFailed = false;
-      syncedThisSession = true;
-      syncError = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      refreshFailed = !refreshed;
+      syncedThisSession = refreshed;
+      syncError = refreshed ? null : _strings.snapshotTooLarge;
     });
   }
 
@@ -645,6 +799,8 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     email.dispose();
     password.dispose();
     narrative.dispose();
+    diagnosis.dispose();
+    actions.dispose();
     currentPassword.dispose();
     newPassword.dispose();
     confirmPassword.dispose();
@@ -750,13 +906,26 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     setState(() {
       selectOrder(order);
       reportOpen = true;
+      reportView = hasWorkReport(order)
+          ? _ReportView.structured
+          : _ReportView.note;
       savedLocally = false;
       message = '';
       messageIsError = false;
     });
   }
 
-  Future<void> closeReport({int destination = 0}) async {
+  Future<void> openMachine(PilotEquipment machine) {
+    final route = machineRoute = MaterialPageRoute<void>(
+      builder: (context) => SiyanaMachineCard(
+        machine: machine,
+        onBack: Navigator.of(context).pop,
+      ),
+    );
+    return Navigator.of(context).push(route);
+  }
+
+  Future<void> closeReport({int destination = 0, _ReportView? next}) async {
     if (busy && !refreshing) return;
     if (dirty) {
       final discard = await showDialog<bool>(
@@ -781,18 +950,51 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     setState(() {
       if (dirty) selectOrder(selected);
       dirty = false;
-      reportOpen = false;
+      reportOpen = next != null;
+      reportView = next ?? _ReportView.note;
       savedLocally = false;
       message = '';
       messageIsError = false;
       tab = destination;
     });
+    if (syncAfterAction) requestSync();
   }
 
   Widget buildReport(BuildContext context, PilotWorkOrder order) {
+    final showingTime = reportView == _ReportView.time;
+    void back() => unawaited(
+      closeReport(next: showingTime ? _ReportView.structured : null),
+    );
+    return PopScope(
+      key: ValueKey(reportView),
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: showingTime
+          ? SiyanaWorkTimes(
+              order: order,
+              local: localWorkTimes(order).toList(),
+              onBack: back,
+              onEdit: !busy && canWriteWorkReport(order)
+                  ? (entry) => editWorkTime(order, entry)
+                  : null,
+              isOnline: hasLink,
+              message: message.isNotEmpty || canWriteWorkReport(order)
+                  ? message
+                  : _strings.reportRequiresStartedOrder,
+            )
+          : buildReportContent(context, order),
+    );
+  }
+
+  Widget buildReportContent(BuildContext context, PilotWorkOrder order) {
     final strings = ReportLocalizations.of(context);
-    final row = reportFor(order);
-    final state = row?['state'] as String?;
+    final showingWorkReport = reportView == _ReportView.structured;
+    final row = reportFor(order, structured: showingWorkReport);
+    final state =
+        row?['state'] as String? ??
+        (showingWorkReport && order.workReport != null ? 'sent' : null);
     final (label, tone) = switch (state) {
       'sent' => (strings.reportSynced, SiyanaTone.success),
       'frozen' => (strings.reportFrozen, SiyanaTone.warning),
@@ -802,42 +1004,142 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     };
     final sent = state == 'sent';
     final editable = !busy && (row == null || state == 'draft');
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) closeReport();
-      },
-      child: sent || savedLocally
-          ? SiyanaReportConfirmation(
-              orderLabel: order.label,
-              narrative: narrative.text,
-              sent: sent,
-              state: state ?? 'draft',
-              isOnline: hasLink,
-              onBack: closeReport,
-              onAction: sent ? closeReport : () => closeReport(destination: 1),
-            )
-          : SiyanaReport(
-              orderLabel: order.label,
-              narrative: narrative,
-              fieldLabel: strings.narrative,
-              status: label,
-              tone: messageIsError ? SiyanaTone.error : tone,
-              isOnline: hasLink,
-              busy: busy,
-              editable: editable,
-              message: message,
-              onBack: closeReport,
-              onChanged: (text) => setState(() {
-                dirty = text != (row?['narrative'] ?? '');
-                message = dirty ? strings.unsaved : '';
-                messageIsError = false;
-              }),
-              actionLabel: strings.save,
-              onAction: editable && narrative.text.trim().isNotEmpty
-                  ? () => action(save)
-                  : null,
+    final canSwitch = showingWorkReport
+        ? reportFor(order) != null
+        : hasWorkReport(order);
+    final relatedReport = canSwitch
+        ? Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: busy
+                  ? null
+                  : () => closeReport(
+                      next: showingWorkReport
+                          ? _ReportView.note
+                          : _ReportView.structured,
+                    ),
+              child: Text(
+                showingWorkReport ? strings.legacyNote : strings.workReport,
+              ),
             ),
+          )
+        : null;
+    if (showingWorkReport) {
+      return buildWorkReport(
+        order,
+        state,
+        label,
+        tone,
+        hasWorkTimes(order)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ?relatedReport,
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => closeReport(next: _ReportView.time),
+                    child: Text(strings.workTimes),
+                  ),
+                ],
+              )
+            : relatedReport,
+      );
+    }
+    return sent || savedLocally
+        ? SiyanaReportConfirmation(
+            orderLabel: order.label,
+            narrative: narrative.text,
+            sent: sent,
+            state: state ?? 'draft',
+            failure: row?['failure_code'] as String?,
+            isOnline: hasLink,
+            onBack: closeReport,
+            onAction: sent ? closeReport : () => closeReport(destination: 1),
+            relatedReport: relatedReport,
+          )
+        : SiyanaReport(
+            orderLabel: order.label,
+            narrative: narrative,
+            fieldLabel: strings.narrative,
+            status: label,
+            tone: messageIsError ? SiyanaTone.error : tone,
+            isOnline: hasLink,
+            busy: busy,
+            editable: editable,
+            message: state == 'blocked'
+                ? strings.reportRefusal(row?['failure_code'] as String?)
+                : message,
+            onBack: closeReport,
+            onChanged: (text) => setState(() {
+              dirty = text != (row?['narrative'] ?? '');
+              message = dirty ? strings.unsaved : '';
+              messageIsError = false;
+            }),
+            actionLabel: strings.save,
+            onAction: editable && narrative.text.trim().isNotEmpty
+                ? () => action(save)
+                : null,
+            relatedReport: relatedReport,
+          );
+  }
+
+  Widget buildWorkReport(
+    PilotWorkOrder order,
+    String? state,
+    String label,
+    SiyanaTone tone,
+    Widget? relatedReport,
+  ) {
+    final form = workReportForm(order);
+    final blocked = state == 'blocked';
+    final failure =
+        reportFor(order, structured: true)?['failure_code'] as String?;
+    final allowed = canWriteWorkReport(order);
+    final editable = !busy && allowed && state != 'frozen' && !blocked;
+    final texts = [diagnosis.text, actions.text];
+    // The field counts what the user sees; the server counts code points.
+    final tooLong = texts.any(
+      (text) => text.runes.length > ReportStore.maxNarrativeLength,
+    );
+    final valid =
+        texts.any((text) => text.trim().isNotEmpty) &&
+        texts.every((text) => text.isEmpty || text.trim().isNotEmpty) &&
+        !tooLong;
+    return SiyanaReport(
+      orderLabel: order.label,
+      narrative: diagnosis,
+      fieldLabel: _strings.diagnosis,
+      secondField: (controller: actions, label: _strings.actions),
+      status: label,
+      tone: messageIsError ? SiyanaTone.error : tone,
+      isOnline: hasLink,
+      busy: busy,
+      editable: editable,
+      message: blocked
+          ? _strings.reportRefusal(failure)
+          : tooLong
+          ? _strings.reportTextTooLong
+          : message.isNotEmpty
+          ? message
+          : allowed
+          ? ''
+          : _strings.reportRequiresStartedOrder,
+      onBack: closeReport,
+      onChanged: (_) => setState(() {
+        dirty =
+            diagnosis.text != form.diagnosis || actions.text != form.actions;
+        message = dirty ? _strings.unsaved : '';
+        messageIsError = false;
+      }),
+      actionLabel: _strings.save,
+      onAction: editable && dirty && valid
+          ? () => action(() => saveWorkReport(order, form.version))
+          : null,
+      relatedReport: relatedReport,
+      // Reports blocked before the reason was stored have no code.
+      compare: blocked && (failure == null || failure == 'VERSION_CONFLICT'),
+      serverCopy: order.workReport,
     );
   }
 
@@ -930,9 +1232,14 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
                 onSelect: available ? openReport : null,
                 onRetry: available ? manualSync : null,
                 reportStates: {
-                  for (final report in rows)
-                    report['work_order_id'] as String:
-                        report['state'] as String,
+                  for (final order in orders)
+                    if (order.workReport != null) order.id: 'sent',
+                  for (final state in ['sent', 'draft', 'frozen', 'blocked'])
+                    for (final report in rows)
+                      if (report['state'] == state &&
+                          (state != 'sent' ||
+                              report['type'] != ReportStore.workTimeType))
+                        report['work_order_id'] as String: state,
                 },
               ),
               SiyanaSync(
@@ -953,6 +1260,14 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
                 unsentReports: pending,
                 onSignOut: available ? openSignOut : null,
                 onViewSync: () => setState(() => tab = 1),
+              ),
+              SiyanaScan(
+                active: tab == 3 && !showingReport,
+                isOnline: hasLink,
+                scannerBuilder: widget.scannerBuilder,
+                findByCode: (code) async => await store?.machineByCode(code),
+                findById: (id) async => await store?.machineById(id),
+                onOpen: openMachine,
               ),
             ].indexed)
               ExcludeFocus(
@@ -984,6 +1299,10 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
             NavigationDestination(
               icon: const Icon(Icons.person_outline),
               label: strings.accountTab,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.qr_code_scanner),
+              label: strings.scanTab,
             ),
           ],
         ),

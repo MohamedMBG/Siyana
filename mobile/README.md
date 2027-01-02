@@ -10,7 +10,7 @@ En débogage sans `SIYANA_API_ORIGIN`, la démonstration locale conserve le
 fichier historique `siyana.db`. Avec une origine, le pilote ouvre un fichier
 par compte et importe les données de l’ancien pilote lors de la première
 ouverture. Le [dictionnaire](../docs/data-dictionary.md) décrit la migration
-SQLite v5 et les états de la file.
+SQLite v7 et les états de la file.
 
 Chaque synchronisation enregistre l’appareil puis télécharge la tournée :
 OT affectés planifiés, en cours ou en attente de pièce, et leurs machines.
@@ -18,10 +18,34 @@ OT affectés planifiés, en cours ou en attente de pièce, et leurs machines.
 la priorité et l’échéance, également hors ligne. Les checklists ne sont pas
 encore téléchargées.
 
-Dans « Tournée », ouvrir un OT affecté pour rédiger ou relire son rapport.
-La confirmation locale apparaît après l’enregistrement dans SQLite.
+Si le serveur refuse le chargement parce qu’il dépasse sa limite
+(`SNAPSHOT_TOO_LARGE`), l’application garde la tournée enregistrée, envoie
+quand même les saisies en attente et signale que la tournée n’est pas à jour.
+Sans tournée enregistrée, elle affiche l’erreur.
+
+Dans « Tournée », ouvrir un OT en cours ou en attente de pièce pour
+renseigner le diagnostic et les actions, puis sélectionner « Enregistrer
+hors ligne ». Le brouillon reste modifiable jusqu’à son premier envoi. En
+cas de refus, l’écran garde la saisie et en donne le motif ; pour un conflit de
+version, il présente aussi la copie serveur disponible. Une note existante reste accessible depuis le rapport.
+Le diagnostic et les actions nécessitent un serveur prenant en charge
+`WORK_REPORT` ([API du rapport](https://github.com/MohamedMBG/Siyana/pull/188)).
+Déployer ce serveur avant cette version de l’application.
+[Écran de saisie hors ligne](../docs/images/rapport-int06-edition-hors-ligne.png).
+
+« Temps de travail », depuis le rapport, liste les temps de l’OT et leur état
+d’envoi. Chaque temps a une date, une heure de début et une durée en minutes
+entières. Il s’enregistre hors ligne, même avant le diagnostic, et reste
+modifiable jusqu’à son premier envoi. Un temps qui en chevauche un autre déjà
+enregistré sur l’appareil, sur n’importe quel OT du compte, est refusé à la
+saisie, avec la date, l’heure, la durée et l’OT du temps en conflit. Un temps refusé par le serveur reste
+affiché « À vérifier » avec le motif et n’est pas renvoyé ; la correction se
+saisit comme un nouveau temps. La saisie des temps nécessite un serveur
+prenant en charge `WORK_TIME`, à déployer avant cette version.
+
 « Synchro » affiche l’état de chaque envoi et permet de réessayer après une
-erreur. « Compte » donne accès à la déconnexion et signale les rapports
+erreur. Un envoi refusé y montre son motif et la saisie conservée, en lecture
+seule, même si l’OT a quitté la tournée. « Compte » donne accès à la déconnexion et signale les rapports
 non synchronisés qui resteront sur l’appareil.
 
 Un compte au mot de passe temporaire voit d’abord l’écran de changement du
@@ -64,6 +88,13 @@ Utiliser HTTPS hors du mode débogage.
    un seul acquittement en mode débogage, puis synchroniser de nouveau. Vérifier le même identifiant
    de commande, une seule note, une seule entrée du journal et une version
    d’OT inchangée. Comparer les dates selon la [recette G2](../docs/sprints/g2-recette.md).
+
+3. R26, non exécuté à ce jour : synchroniser la tournée, passer en mode avion,
+   puis ouvrir l’onglet Scanner. Scanner le QR d’une machine de la tournée
+   (son UUID) : la fiche s’ouvre. Scanner celui d’une machine absente, puis
+   saisir un code absent : « Équipement non téléchargé » s’affiche. Saisir le
+   code d’une machine présente : la fiche s’ouvre. Refuser ensuite la caméra,
+   l’autoriser dans les réglages et revenir : le scan redémarre.
 
 Les tests automatisés reproduisent la persistance et la reprise de la
 commande. Ils ne remplacent pas ces vérifications physiques.

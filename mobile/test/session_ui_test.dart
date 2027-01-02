@@ -121,6 +121,7 @@ void main() {
     );
 
     expect(find.text('Certains rapports sont à vérifier.'), findsOneWidget);
+    expect(find.text('Saisie conservée'), findsNothing);
     expect(find.text('Votre tournée est à jour.'), findsNothing);
     expect(find.text('Dernière réussite'), findsNothing);
     await tester.scrollUntilVisible(
@@ -128,6 +129,60 @@ void main() {
       150,
     );
     expect(find.text('Envoi bloqué · saisie conservée'), findsOneWidget);
+  });
+
+  testWidgets('MOB04_refused_input_of_a_withdrawn_order_stays_readable', (
+    tester,
+  ) async {
+    const strings = ReportLocalizations();
+    await tester.pumpWidget(
+      testApp(
+        Scaffold(
+          body: SiyanaSync(
+            reports: const [
+              {
+                'state': 'blocked',
+                'work_order_id': 'OT-03',
+                'type': 'WORK_REPORT',
+                'failure_code': 'REPORT_NOT_ALLOWED',
+                'narrative': '',
+                'diagnosis': 'Fuite fictive',
+                'actions': null,
+              },
+              {
+                'state': 'blocked',
+                'work_order_id': 'OT-03',
+                'type': 'WORK_TIME',
+                'failure_code': 'TIME_ENTRY_OVERLAP',
+                'entry_id': 'entry',
+                'started_at': '2026-12-20T08:00:00.000Z',
+                'duration_minutes': 20,
+              },
+            ],
+            status: SiyanaSyncStatus.synced,
+            onSync: () {},
+          ),
+        ),
+        textScale: 1,
+      ),
+    );
+    for (final (reason, kept) in [
+      (strings.reportRefusal('REPORT_NOT_ALLOWED'), 'Fuite fictive'),
+      (strings.workTimeRefusal('TIME_ENTRY_OVERLAP'), '20 min'),
+    ]) {
+      await tester.scrollUntilVisible(
+        find.text(reason),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining(kept), findsNothing);
+      final tile = find.text(strings.keptInput).last;
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(kept), findsOneWidget);
+    }
+    expect(find.byType(TextField), findsNothing);
   });
 
   testWidgets('SOC01 confirms draft retention before invoking logout', (

@@ -32,6 +32,12 @@ class ReportLocalizations {
   String get configureOrigin => 'Configurer SIYANA_API_ORIGIN pour le pilote.';
   String get startupError => 'Démarrage impossible.';
   String get ordersRefreshError => 'Impossible d’actualiser les ordres.';
+  String get snapshotTooLarge =>
+      'Trop de données à télécharger : la tournée affichée n’est pas à jour. '
+      'Vos envois continuent. Contactez votre responsable.';
+  String get snapshotTooLargeWithoutCopy =>
+      'Trop de données à télécharger et aucune tournée sur cet appareil. '
+      'Contactez votre responsable.';
   String get localReadError => 'Impossible de lire les données locales.';
   String get sessionRejected => 'Session refusée.';
   String get syncSuspended =>
@@ -81,6 +87,7 @@ class ReportLocalizations {
   String get tourTab => 'Tournée';
   String get syncTab => 'Synchro';
   String get accountTab => 'Compte';
+  String get scanTab => 'Scanner';
   String get online => 'En ligne';
   String get offline => 'Hors ligne';
   String get ordersTitle => 'Mes interventions';
@@ -123,6 +130,40 @@ class ReportLocalizations {
       }}';
   String orderDue(DateTime date) =>
       'Échéance le ${day(date).toLowerCase()} à ${time(date)}';
+
+  String get scanTitle => 'Scanner un équipement';
+  String get scanOrCode => 'ou code\u00a0:';
+  String get machineCode => 'Code de la machine';
+  String get machineSearch => 'Rechercher';
+  String get machineNotDownloaded => 'Équipement non téléchargé';
+  String machineNotDownloadedDetail({required bool online}) => online
+      ? 'Synchronisez votre tournée, puis réessayez.'
+      : 'Connectez-vous pour l’obtenir.';
+  String get qrUnknown => 'QR non reconnu';
+  String get qrUnknownDetail =>
+      'Ce code ne correspond pas à une machine Siyana.';
+  String get cameraStarting => 'Démarrage de la caméra';
+  String get cameraDenied => 'Accès à la caméra refusé';
+  String get cameraDeniedDetail =>
+      'Saisissez le code de la machine ou autorisez la caméra dans les réglages d’Android.';
+  String get cameraUnavailable => 'Caméra indisponible';
+  String get cameraUnavailableDetail => 'Saisissez le code de la machine.';
+  String get machineCardTitle => 'Fiche équipement';
+  String get backToScan => 'Retour au scan';
+  String get machineModel => 'Modèle';
+  String get machineSerial => 'Numéro de série';
+  String get machineLocation => 'Emplacement';
+  String get notProvided => 'Non renseigné';
+  String get machineDownloaded =>
+      'Fiche téléchargée lors de la dernière synchronisation.';
+  String machineCriticality(String criticality) =>
+      'Criticité\u00a0: ${switch (criticality) {
+        'HIGH' => 'Haute',
+        'MEDIUM' => 'Moyenne',
+        _ => 'Faible',
+      }}';
+  String machineState(String state) =>
+      state == 'IN_SERVICE' ? 'En service' : 'Hors service';
 
   String get sync => 'Synchroniser';
   String get syncTitle => 'Synchronisation';
@@ -190,6 +231,52 @@ class ReportLocalizations {
   String get keepDraftsAndSignOut => 'Conserver les brouillons et quitter';
 
   String get reportTitle => 'Rapport d’intervention';
+  String get diagnosis => 'Diagnostic';
+  String get actions => 'Actions réalisées';
+  String get legacyNote => 'Note d’intervention';
+  String get workReport => 'Diagnostic et actions';
+  String get localReportCopy => 'Saisie conservée sur cet appareil';
+  String get serverReportCopy => 'Version du serveur';
+  String get noServerReport => 'Aucun rapport du serveur en cache.';
+  String get reportFieldEmpty => 'Non renseigné';
+  String get reportTextTooLong =>
+      'Texte trop long : certains caractères, comme les émojis, comptent '
+      'double ou plus. Raccourcissez-le pour l’enregistrer.';
+  String get reportRequiresStartedOrder =>
+      'Démarrez l’OT pour modifier le rapport.';
+  String get workTimes => 'Temps de travail';
+  String get backToReport => 'Retour au rapport';
+  String get noWorkTimes => 'Aucun temps enregistré.';
+  String get addWorkTime => 'Ajouter un temps';
+  String get editWorkTime => 'Modifier le temps';
+  String get workTimeDate => 'Date de début';
+  String get workTimeStart => 'Heure de début';
+  String get workTimeDuration => 'Durée en minutes';
+  String workTimeMinutes(int minutes) => '$minutes min';
+  String get workTimeInvalidDuration =>
+      'Saisissez un nombre entier de minutes entre 0 et 2 147 483 647.';
+  String get workTimeInvalidStart =>
+      'Choisissez une date et une heure valides.';
+  String workTimeOverlap(String line, String? orderName) =>
+      'Ce temps chevauche celui du $line'
+      '${orderName == null ? '' : ' ($orderName)'}.';
+  String get keptInput => 'Saisie conservée';
+  String workTimeRefusal(String? code) => switch (code) {
+    'TIME_ENTRY_OVERLAP' => 'Ce temps chevauche un autre temps enregistré.',
+    'REPORT_NOT_ALLOWED' => _orderNotActive,
+    _ => 'Le serveur a refusé ce temps. La saisie est conservée.',
+  };
+  String reportRefusal(String? code) => switch (code) {
+    'VERSION_CONFLICT' =>
+      'Le rapport a changé sur le serveur. La saisie est conservée.',
+    'REPORT_NOT_ALLOWED' => '$_orderNotActive La saisie est conservée.',
+    _ => 'Le serveur a refusé ce rapport. La saisie est conservée.',
+  };
+  static const _orderNotActive =
+      'L’OT n’est ni en cours ni en attente de pièce.';
+  String workTimeForOrder(String? orderName) =>
+      orderName == null ? workTimes : '$workTimes · $orderName';
+  String get cancel => 'Annuler';
   String get backToTour => 'Retour à la tournée';
   String get viewPendingUploads => 'Voir les envois en attente';
   String get sentReportTitle => 'Rapport synchronisé';
@@ -199,7 +286,6 @@ class ReportLocalizations {
   String get savedLocally => 'Terminé localement';
   String get savedLocallyDetail => 'Rapport enregistré sur cet appareil.';
   String get uploadPending => 'Transmission en attente';
-  String get reportKept => 'Le rapport reste disponible sur cet appareil.';
   String get savedAwaitingSync =>
       'Le rapport sera envoyé à la prochaine synchronisation.';
   String get leaveReport => 'Quitter le rapport ?';
