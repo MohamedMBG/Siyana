@@ -66,7 +66,7 @@ test.each([true, false])('INT01_navigation and sign-out are disabled only while 
     <SectionNavigation sections={sections} view="requests" busy={busy} show={() => undefined} signOut={() => undefined} />,
   );
   const buttons = html.match(/<button[^>]*>/g) ?? [];
-  expect(buttons).toHaveLength(6);
+  expect(buttons).toHaveLength(7);
   for (const button of buttons) expect(button.includes('disabled=""')).toBe(busy);
 });
 
@@ -88,11 +88,11 @@ async function navigation() {
 }
 
 test.each([
-  ['a manager', {}, ['equipment', 'requests', 'decisions', 'workOrders']],
+  ['a manager', {}, ['equipment', 'requests', 'decisions', 'workOrders', 'plans']],
   ['an operator or a technician', { [queue]: [403, 'ACCESS_DENIED'] }, ['equipment', 'requests']],
   ['a storekeeper', { [requests]: [403, 'ACCESS_DENIED'], [queue]: [403, 'ACCESS_DENIED'] }, ['equipment']],
   ['a manager during an outage', { [requests]: [503, 'INTERNAL_ERROR'], [queue]: [503, 'INTERNAL_ERROR'] },
-    ['equipment', 'requests', 'decisions', 'workOrders']],
+    ['equipment', 'requests', 'decisions', 'workOrders', 'plans']],
 ] as [string, Record<string, [number, string]>, string[]][])('SOC02_navigation of %s shows only the sections of the role', async (_case, refusals, expected) => {
   server(refusals);
   expect(await navigation()).toEqual(expected);

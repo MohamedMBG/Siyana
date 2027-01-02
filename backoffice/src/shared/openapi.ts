@@ -16,6 +16,11 @@ export const operations = {
   listAssignableTechnicians: { method: 'GET', path: '/api/v1/work-orders/{workOrderId}/technicians', status: 200 },
   assignWorkOrder: { method: 'PUT', path: '/api/v1/work-orders/{workOrderId}/assignment', status: 200 },
   transitionWorkOrder: { method: 'POST', path: '/api/v1/work-orders/{workOrderId}/{command}', status: 200 },
+  listPreventivePlans: { method: 'GET', path: '/api/v1/preventive-plans', status: 200 },
+  createPreventivePlan: { method: 'POST', path: '/api/v1/preventive-plans', status: 201 },
+  getPreventivePlan: { method: 'GET', path: '/api/v1/preventive-plans/{planId}', status: 200 },
+  editPreventivePlan: { method: 'PUT', path: '/api/v1/preventive-plans/{planId}', status: 200 },
+  deactivatePreventivePlan: { method: 'POST', path: '/api/v1/preventive-plans/{planId}/deactivate', status: 200 },
 } as const;
 
 export const webClientHeader = { 'X-Siyana-Client': 'web' } as const;
@@ -127,4 +132,43 @@ export type AssignmentInput = {
 export type TransitionInput = {
   version: number;
   reason?: string;
+};
+
+export type PlanInput = {
+  equipmentId: string;
+  frequencyDays: number;
+  anchorDate: string;
+  checklist: string[];
+};
+
+export type PlanEdit = {
+  version: number;
+  frequencyDays: number;
+  anchorDate: string;
+  checklist: string[];
+};
+
+export type PlanSummary = {
+  id: string;
+  equipmentId: string;
+  siteId: string;
+  frequencyDays: number;
+  anchorDate: string;
+  active: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PlanDetail = {
+  id: string;
+  equipmentId: string;
+  siteId: string;
+  frequencyDays: number;
+  anchorDate: string;
+  active: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  checklist: string[];
 };

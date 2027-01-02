@@ -8,6 +8,7 @@ const icons = {
   request: [14, 18, 'M0 0L10 0L14 4L14 18L0 18L0 0M9 0L9 5L14 5M3 9L11 9M3 13L9 13'],
   jobs: [18, 18, 'M6 2L2 2C.9 2 0 2.9 0 4L0 18L18 18L18 4C18 2.9 17.1 2 16 2L12 2M6 0L12 0L12 5L6 5L6 0M5 11L7 13L12 8'],
   check: [14, 10, 'M0 6L4 10L14 0'],
+  calendar: [18, 18, 'M0 3L18 3L18 18L0 18L0 3M0 8L18 8M5 0L5 5M13 0L13 5'],
   exit: [17, 18, 'M7 0L0 0L0 18L7 18M4 9L17 9M13 5L17 9L13 13'],
   plus: [14, 14, 'M7 0L7 14M0 7L14 7'],
   chevron: [6, 12, 'M0 0L6 6L0 12'],
@@ -59,6 +60,9 @@ export function Notice({ tone, id, role, title, children }: {
     </div>
   );
 }
+
+// What a form refuses before any request: the name of the field and the message to show.
+export type Refusal = { field: string; message: string };
 
 export const formErrorId = 'form-error';
 
