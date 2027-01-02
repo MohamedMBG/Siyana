@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
   AccountChanged, ApiError, changePassword, closeSession, listMachines, listMyInterventionRequests,
+  assignWorkOrder, createWorkOrder, decideInterventionRequest, endWorkOrder, getWorkOrder, listAssignableTechnicians, listInterventionRequests,
+  listWorkOrders, type WorkOrderInput,
   login, passwordChangeRequired, refresh, submitInterventionRequest, unauthorized,
 } from './api';
 
@@ -400,4 +402,115 @@ test.each([
 ])('INT01_rejects request list containing %j instead of rendering partial results', async (invalid) => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json([submitted, invalid])));
   await expect(listMyInterventionRequests(sessionX, ignore)).rejects.toThrow();
+});
+
+const accepted = { ...submitted, status: 'ACCEPTED', decidedBy: accountY, decidedAt: '2026-12-25T10:00:00Z', decisionReason: 'Vérification nécessaire', version: 1 };
+test('INT02_manager lists submitted requests and sends only the reason to accept or reject', async () => {
+  const rejected = { ...accepted, status: 'REJECTED' };
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json([submitted]))
+    .mockResolvedValueOnce(Response.json(accepted))
+    .mockResolvedValueOnce(Response.json(rejected));
+  vi.stubGlobal('fetch', fetcher);
+  expect(await listInterventionRequests(sessionX, ignore, 'SUBMITTED')).toEqual([submitted]);
+  const reason = { reason: accepted.decisionReason };
+  expect(await decideInterventionRequest(sessionX, ignore, submitted.id, 'accept', reason)).toEqual(accepted);
+  expect(await decideInterventionRequest(sessionX, ignore, submitted.id, 'reject', reason)).toEqual(rejected);
+  expect(paths(fetcher)).toEqual(['/api/v1/intervention-requests?status=SUBMITTED',
+    `/api/v1/intervention-requests/${submitted.id}/accept`, `/api/v1/intervention-requests/${submitted.id}/reject`]);
+  expect(fetcher).toHaveBeenNthCalledWith(2, expect.any(String), expect.objectContaining({
+    method: 'POST', credentials: 'omit', headers: { Authorization: 'Bearer access-x-1', 'Content-Type': 'application/json' },
+    body: JSON.stringify(reason),
+  }));
+});
+test.each([403, 404, 409, 500])('INT02_decision refusal %s is not replayed', async (status) => {
+  const fetcher = vi.fn(async () => Response.json({ code: 'REQUEST_ALREADY_DECIDED' }, { status }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(decideInterventionRequest(sessionX, ignore, submitted.id, 'accept', { reason: 'Fictional' })).rejects.toMatchObject({ status });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+test('INT02_an invalid success or wrong request must not count as accepted', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(submitted))
+    .mockResolvedValueOnce(Response.json({ ...accepted, id: accountX }));
+  vi.stubGlobal('fetch', fetcher);
+  for (let i = 0; i < 2; i++) {
+    await expect(decideInterventionRequest(sessionX, ignore, submitted.id, 'accept', { reason: 'Fictional' })).rejects.toThrow();
+  }
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+test('INT02_pending list rejects decided records rather than displaying action controls', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([submitted, accepted])));
+  await expect(listInterventionRequests(sessionX, ignore, 'SUBMITTED')).rejects.toThrow();
+});
+test('INT02_expired session renews once then sends the same decision', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(Response.json(sessionXRenewed)).mockResolvedValueOnce(Response.json(accepted));
+  vi.stubGlobal('fetch', fetcher);
+  const keep = vi.fn();
+  const reason = { reason: accepted.decisionReason };
+  expect(await decideInterventionRequest(sessionX, keep, submitted.id, 'accept', reason)).toEqual(accepted);
+  expect(keep).toHaveBeenCalledWith(sessionXRenewed);
+  expect(fetcher).toHaveBeenNthCalledWith(3, expect.any(String), expect.objectContaining({
+    headers: { Authorization: 'Bearer access-x-2', 'Content-Type': 'application/json' }, body: JSON.stringify(reason),
+  }));
+});
+
+const order = {
+  id: '5a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d', siteId: submitted.siteId, equipmentId: submitted.equipmentId, requestId: submitted.id,
+  kind: 'CORRECTIVE', priority: 'HIGH', dueAt: '2027-01-15T09:00:00Z', status: 'NEW', assigneeId: null, plannedAt: null,
+  version: 0, createdBy: accountX, createdAt: '2026-12-25T11:00:00Z',
+};
+const orderInput: WorkOrderInput = {
+  equipmentId: submitted.equipmentId, kind: 'CORRECTIVE', priority: 'HIGH', dueAt: '2027-01-15T09:00:00.000Z', requestId: submitted.id,
+};
+const assignment = { technicianId: accountY, plannedAt: '2027-01-14T07:30:00.000Z', version: 0 };
+test('INT04_manager creates, lists and plans a work order', async () => {
+  const planned = { ...order, status: 'PLANNED', assigneeId: accountY, plannedAt: '2027-01-14T07:30:00Z', version: 1 };
+  const technicians = [{ id: accountY, email: 'technicien@example.invalid' }];
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json(order, { status: 201 }))
+    .mockResolvedValueOnce(Response.json([order]))
+    .mockResolvedValueOnce(Response.json(technicians))
+    .mockResolvedValueOnce(Response.json(planned));
+  vi.stubGlobal('fetch', fetcher);
+  expect(await createWorkOrder(sessionX, ignore, orderInput)).toEqual(order);
+  expect(await listWorkOrders(sessionX, ignore, 'NEW')).toEqual([order]);
+  expect(await listAssignableTechnicians(sessionX, ignore, order.id)).toEqual(technicians);
+  expect(await assignWorkOrder(sessionX, ignore, order.id, assignment)).toEqual(planned);
+  expect(paths(fetcher)).toEqual(['/api/v1/work-orders', '/api/v1/work-orders?status=NEW',
+    `/api/v1/work-orders/${order.id}/technicians`, `/api/v1/work-orders/${order.id}/assignment`]);
+  expect(fetcher).toHaveBeenNthCalledWith(1, expect.any(String), expect.objectContaining({
+    method: 'POST', body: JSON.stringify(orderInput),
+  }));
+  expect(fetcher).toHaveBeenNthCalledWith(4, expect.any(String), expect.objectContaining({
+    method: 'PUT', credentials: 'omit', body: JSON.stringify(assignment),
+  }));
+});
+test('INT04_a mismatched answer or a stale version never counts as planned', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(order))
+    .mockResolvedValueOnce(Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(assignWorkOrder(sessionX, ignore, order.id, assignment)).rejects.toThrow();
+  await expect(assignWorkOrder(sessionX, ignore, order.id, assignment)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+test('INT05_manager reads an order then cancels or interrupts it with the version and the reason', async () => {
+  const cancelled = { ...order, status: 'CANCELLED', version: 1 };
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json(order))
+    .mockResolvedValueOnce(Response.json(cancelled))
+    .mockResolvedValueOnce(Response.json(cancelled))
+    .mockResolvedValueOnce(Response.json(order));
+  vi.stubGlobal('fetch', fetcher);
+  const input = { version: 0, reason: 'Doublon fictif' };
+  expect(await getWorkOrder(sessionX, ignore, order.id)).toEqual(order);
+  expect(await endWorkOrder(sessionX, ignore, order.id, 'cancel', input)).toEqual(cancelled);
+  expect(await endWorkOrder(sessionX, ignore, order.id, 'interrupt', input)).toEqual(cancelled);
+  await expect(endWorkOrder(sessionX, ignore, order.id, 'cancel', input)).rejects.toThrow();
+  const path = `/api/v1/work-orders/${order.id}`;
+  expect(paths(fetcher)).toEqual([path, `${path}/cancel`, `${path}/interrupt`, `${path}/cancel`]);
+  expect(fetcher).toHaveBeenNthCalledWith(1, path, expect.objectContaining({ method: 'GET', body: undefined }));
+  expect(fetcher).toHaveBeenNthCalledWith(2, expect.any(String), expect.objectContaining({
+    method: 'POST', credentials: 'omit', body: JSON.stringify(input),
+  }));
 });
