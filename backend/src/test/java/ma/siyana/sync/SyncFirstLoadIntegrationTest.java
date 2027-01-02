@@ -446,7 +446,7 @@ class SyncFirstLoadIntegrationTest {
     }
 
     @Test
-    void SYN01_snapshotOverTheLimitIsRefusedWithoutPartialResult() throws Exception {
+    void SYN01_INT06_snapshotLimitPreservesTheLegacyNotesAllowance() throws Exception {
         withRound(round -> {
             var jdbc = round.jdbc();
             UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
@@ -474,11 +474,144 @@ class SyncFirstLoadIntegrationTest {
             assertThat((List<?>) JsonPath.read(notes, "$.changes")).hasSize(500);
             assertThat((Integer) JsonPath.read(notes, "$.nextCursor")).isEqualTo(500);
 
-            notesInBulk(jdbc, round, 501, 501);
+            String order =
+                    jdbc.queryForObject(
+                            "SELECT id FROM siyana.work_orders WHERE status = 'PLANNED' LIMIT 1",
+                            String.class);
+            round.status(order, "IN_PROGRESS");
+            var report =
+                    round.call(
+                            "POST",
+                            "sync/operations",
+                            round.technicianToken(),
+                            """
+                            {"type":"WORK_REPORT","deviceId":"%s","operationId":"%s","workOrderId":"%s","baseVersion":0,"observedAt":"2027-06-01T08:00:00Z","diagnosis":"Fuite"}
+                            """
+                                    .formatted(UUID.randomUUID(), UUID.randomUUID(), order));
+            assertThat(report.statusCode()).isEqualTo(200);
+            String legacy = round.bootstrap(round.technicianToken());
+            assertThat(JsonPath.<List<String>>read(legacy, "$.changes[*].narrative")).hasSize(500);
+            assertThat(JsonPath.<List<String>>read(legacy, "$.changes[*].type")).isEmpty();
+            assertThat(JsonPath.<Integer>read(legacy, "$.nextCursor")).isEqualTo(501);
+            assertProblem(
+                    round.call(
+                            "GET",
+                            "sync/bootstrap?includeWorkReports=true",
+                            round.technicianToken(),
+                            null),
+                    409,
+                    "SNAPSHOT_TOO_LARGE");
+            assertProblem(
+                    round.call(
+                            "GET",
+                            "sync/bootstrap?includeWorkReports=invalid",
+                            round.technicianToken(),
+                            null),
+                    400,
+                    "INVALID_REQUEST");
+
+            notesInBulk(jdbc, round, 502, 502);
             var tooManyNotes = round.call("GET", "sync/bootstrap", round.technicianToken(), null);
             assertProblem(tooManyNotes, 409, "SNAPSHOT_TOO_LARGE");
             assertThat(tooManyNotes.body())
                     .doesNotContain("workOrders", "equipment", "changes", "nextCursor");
+        });
+    }
+
+    @Test
+    void INT06_SYN01_snapshotLimitCountsOnlyRequestedTimes() throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            String token = round.technicianToken();
+            UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
+            round.plan(press, round.technician(), "2027-06-01T07:00:00Z");
+            String order = round.plan(press, round.technician(), "2027-06-02T07:00:00Z");
+            round.status(order, "IN_PROGRESS");
+            notesInBulk(jdbc, round, 1, 499);
+            var time =
+                    round.call(
+                            "POST",
+                            "sync/operations",
+                            token,
+                            """
+                            {"type":"WORK_TIME","deviceId":"%s","operationId":"%s","workOrderId":"%s","entryId":"%s","observedAt":"2027-06-01T10:00:00Z","startedAt":"2027-06-01T08:00:00Z","durationMinutes":60}
+                            """
+                                    .formatted(
+                                            UUID.randomUUID(),
+                                            UUID.randomUUID(),
+                                            order,
+                                            UUID.randomUUID()));
+            assertThat(time.statusCode()).isEqualTo(200);
+            String timed = "sync/bootstrap?includeWorkTimes=true";
+            var full = round.call("GET", timed, token, null);
+            assertThat(full.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Object>>read(full.body(), "$.changes")).hasSize(500);
+
+            notesInBulk(jdbc, round, 501, 501);
+            var refused = round.call("GET", timed, token, null);
+            assertProblem(refused, 409, "SNAPSHOT_TOO_LARGE");
+            assertThat(refused.body()).doesNotContain("changes", "nextCursor");
+            String notes = round.bootstrap(token);
+            assertThat(JsonPath.<List<Object>>read(notes, "$.changes")).hasSize(500);
+            assertThat(JsonPath.<Integer>read(notes, "$.nextCursor")).isEqualTo(501);
+        });
+    }
+
+    @Test
+    void INT06_SYN01_reportsAndTimesOfClosedOrdersLeaveTheLoadButStayInTheJournal()
+            throws Exception {
+        withRound(round -> {
+            var jdbc = round.jdbc();
+            String token = round.technicianToken();
+            UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
+            String order = round.plan(press, round.technician(), "2027-06-01T07:00:00Z");
+            round.status(order, "IN_PROGRESS");
+            var report =
+                    round.call(
+                            "POST",
+                            "sync/operations",
+                            token,
+                            """
+                            {"type":"WORK_REPORT","deviceId":"%s","operationId":"%s","workOrderId":"%s","baseVersion":0,"observedAt":"2027-06-01T08:00:00Z","diagnosis":"Fuite"}
+                            """
+                                    .formatted(UUID.randomUUID(), UUID.randomUUID(), order));
+            assertThat(report.statusCode()).isEqualTo(200);
+            jdbc.update(
+                    """
+                    INSERT INTO siyana.work_time_entries (account_id, entry_id, work_order_id,
+                        operation_id, device_id, started_at, ended_at, duration_minutes,
+                        observed_at, received_at, revision)
+                    SELECT ?, gen_random_uuid(), ?::uuid, gen_random_uuid(), gen_random_uuid(),
+                        start, start + INTERVAL '1 minute', 1, now(), now(), n
+                    FROM generate_series(2, 501) AS n,
+                        LATERAL (SELECT TIMESTAMPTZ '2027-06-01T08:00:00Z'
+                            + n * INTERVAL '1 minute' AS start) AS s
+                    """,
+                    round.technician(),
+                    order);
+            jdbc.update("UPDATE siyana.sync_clock SET revision = 501");
+            String selected = "includeWorkReports=true&includeWorkTimes=true";
+
+            // 500 times and one report: each open state counts them.
+            for (String status : List.of("PLANNED", "IN_PROGRESS", "WAITING_PART")) {
+                round.status(order, status);
+                assertProblem(
+                        round.call("GET", "sync/bootstrap?" + selected, token, null),
+                        409,
+                        "SNAPSHOT_TOO_LARGE");
+            }
+
+            round.status(order, "CANCELLED");
+            var loaded = round.call("GET", "sync/bootstrap?" + selected, token, null);
+            assertThat(loaded.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Object>>read(loaded.body(), "$.changes")).isEmpty();
+            assertThat(JsonPath.<Integer>read(loaded.body(), "$.nextCursor")).isEqualTo(501);
+
+            var journal = round.call("GET", "sync/changes?limit=100&" + selected, token, null);
+            assertThat(journal.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<Object>>read(journal.body(), "$.changes")).hasSize(100);
+            assertThat(JsonPath.<String>read(journal.body(), "$.changes[0].type"))
+                    .isEqualTo("WORK_REPORT");
         });
     }
 

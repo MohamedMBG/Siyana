@@ -89,6 +89,13 @@ Utiliser HTTPS hors du mode débogage.
    de commande, une seule note, une seule entrée du journal et une version
    d’OT inchangée. Comparer les dates selon la [recette G2](../docs/sprints/g2-recette.md).
 
+3. R26, non exécuté à ce jour : synchroniser la tournée, passer en mode avion,
+   puis ouvrir l’onglet Scanner. Scanner le QR d’une machine de la tournée
+   (son UUID) : la fiche s’ouvre. Scanner celui d’une machine absente, puis
+   saisir un code absent : « Équipement non téléchargé » s’affiche. Saisir le
+   code d’une machine présente : la fiche s’ouvre. Refuser ensuite la caméra,
+   l’autoriser dans les réglages et revenir : le scan redémarre.
+
 Les tests automatisés reproduisent la persistance et la reprise de la
 commande. Ils ne remplacent pas ces vérifications physiques.
 

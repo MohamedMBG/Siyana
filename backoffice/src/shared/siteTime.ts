@@ -18,6 +18,12 @@ function siteOffset(instant: number) {
   return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - seconds;
 }
 
+// The value of a datetime-local field for an instant, in site wall-clock time.
+export function siteTimeInput(instant: string) {
+  const time = Date.parse(instant);
+  return new Date(time + siteOffset(time)).toISOString().slice(0, 16);
+}
+
 const day = 86_400_000;
 
 // Reads a datetime-local value as site wall-clock time, with the offsets in force a day before and after

@@ -30,20 +30,32 @@ public class SyncController {
     private final SessionService sessions;
     private final Accounts accounts;
     private final SyncService sync;
+    private final WorkReports reports;
+    private final WorkTimes times;
     private final MessageSource messages;
 
     SyncController(
-            SessionService sessions, Accounts accounts, SyncService sync, MessageSource messages) {
+            SessionService sessions,
+            Accounts accounts,
+            SyncService sync,
+            WorkReports reports,
+            WorkTimes times,
+            MessageSource messages) {
         this.sessions = sessions;
         this.accounts = accounts;
         this.sync = sync;
+        this.reports = reports;
+        this.times = times;
         this.messages = messages;
     }
 
     @GetMapping("/api/v1/sync/bootstrap")
     public SyncService.Bootstrap bootstrap(
-            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
-        return sync.bootstrap(account(auth));
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
+            @RequestParam(required = false) String includeWorkReports,
+            @RequestParam(required = false) String includeWorkTimes) {
+        UUID account = technician(auth);
+        return sync.bootstrap(account, requested(includeWorkReports), requested(includeWorkTimes));
     }
 
     @PutMapping("/api/v1/sync/devices/{deviceId}")
@@ -62,30 +74,75 @@ public class SyncController {
         UUID account = technician(auth);
         if (request != null) requireJson(contentType);
         JsonNode body = JsonRequests.object(request);
-        return sync.submit(
-                account,
-                new SyncService.Operation(
-                        uuid(body.path("deviceId")),
-                        uuid(body.path("operationId")),
-                        uuid(body.path("workOrderId")),
-                        version(body.path("baseVersion")),
-                        text(body.path("observedAt")),
-                        text(body.path("narrative"))));
+        String type = text(body.path("type"));
+        UUID device = uuid(body.path("deviceId"));
+        UUID operation = uuid(body.path("operationId"));
+        UUID order = uuid(body.path("workOrderId"));
+        String observed = text(body.path("observedAt"));
+        return switch (type) {
+            case null ->
+                    sync.submit(
+                            account,
+                            new SyncService.Operation(
+                                    device,
+                                    operation,
+                                    order,
+                                    integer(body.path("baseVersion")),
+                                    observed,
+                                    text(body.path("narrative"))));
+            case "WORK_REPORT" ->
+                    reports.save(
+                            account,
+                            new WorkReports.Command(
+                                    device,
+                                    operation,
+                                    order,
+                                    integer(body.path("baseVersion")),
+                                    observed,
+                                    text(body.path("diagnosis")),
+                                    text(body.path("actions"))));
+            case "WORK_TIME" ->
+                    times.save(
+                            account,
+                            new WorkTimes.Command(
+                                    device,
+                                    operation,
+                                    order,
+                                    uuid(body.path("entryId")),
+                                    observed,
+                                    text(body.path("startedAt")),
+                                    integer(body.path("durationMinutes"))));
+            default -> throw unreadableRequest();
+        };
     }
 
     @GetMapping("/api/v1/sync/changes")
     public SyncService.Page changes(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth,
             @RequestParam(required = false) String cursor,
-            @RequestParam(required = false) String limit) {
+            @RequestParam(required = false) String limit,
+            @RequestParam(required = false) String includeWorkReports,
+            @RequestParam(required = false) String includeWorkTimes) {
         UUID account = technician(auth);
-        return sync.changes(account, number(cursor, 0), number(limit, 50));
+        return sync.changes(
+                account,
+                number(cursor, 0),
+                number(limit, 50),
+                requested(includeWorkReports),
+                requested(includeWorkTimes));
     }
 
     @GetMapping("/api/v1/equipment")
     public List<SyncService.Equipment> equipment(
             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String auth) {
         return sync.equipment(account(auth));
+    }
+
+    @ExceptionHandler(WorkReports.Conflict.class)
+    public ProblemDetail conflict(WorkReports.Conflict conflict) {
+        var problem = ProblemResponses.problem(messages, HttpStatus.CONFLICT, conflict.code);
+        problem.setProperty(conflict.name, conflict.value);
+        return problem;
     }
 
     @ExceptionHandler(ResponseStatusException.class)
@@ -128,10 +185,19 @@ public class SyncController {
         throw unreadableRequest();
     }
 
-    private static Long version(JsonNode value) {
+    private static Long integer(JsonNode value) {
         if (value.isNull() || value.isMissingNode()) return null;
         if (!value.isIntegralNumber() || !value.canConvertToLong()) throw unreadableRequest();
         return value.longValue();
+    }
+
+    private static boolean requested(String value) {
+        return switch (value) {
+            case null -> false;
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw unreadableRequest();
+        };
     }
 
     private static long number(String value, long defaultValue) {

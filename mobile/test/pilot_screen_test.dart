@@ -9,6 +9,8 @@ import 'package:siyana_mobile/features/reports/report_localizations.dart';
 import 'package:siyana_mobile/features/reports/report_store.dart';
 import 'package:siyana_mobile/features/sync/pilot_api.dart';
 import 'package:siyana_mobile/main.dart';
+import 'package:siyana_mobile/ui/machine_ui.dart';
+import 'package:siyana_mobile/ui/qr_scanner.dart';
 import 'package:siyana_mobile/ui/report_ui.dart';
 import 'package:siyana_mobile/ui/session_ui.dart';
 import 'package:siyana_mobile/ui/siyana_theme.dart';
@@ -28,6 +30,18 @@ const _started = PilotWorkOrder(
 );
 const _accountId = 'fictional-account';
 const _email = 'pilot@example.invalid';
+const _machine = PilotEquipment(
+  id: '3f2a8c1e-0b7d-4e55-9a31-6c1d2b4f7a90',
+  code: 'PR-12',
+  name: 'Presse hydraulique',
+  model: 'HP-400',
+  serialNumber: 'SN-0042',
+  criticality: 'HIGH',
+  state: 'IN_SERVICE',
+  location: 'Atelier A',
+  siteId: 'site-1',
+  lineId: 'line-1',
+);
 const _signOutError = 'Déconnexion impossible.';
 
 void main() {
@@ -449,6 +463,85 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('À traiter').hitTestable(), findsOneWidget);
     expect(find.text(_order.equipmentName), findsNothing);
+  });
+
+  testWidgets(
+    'MOB02_offline_scan_opens_the_downloaded_card_and_unknown_code_does_not',
+    (tester) async {
+      var cameras = 0;
+      var payload = _machine.id;
+      await _signIn(
+        tester,
+        cachedSync: DateTime.utc(2026, 12, 20, 8, 12),
+        scanner: (context, onCode) {
+          cameras++;
+          return TextButton(
+            onPressed: () => onCode(payload),
+            child: const Text('Simuler le scan'),
+          );
+        },
+      );
+      expect(cameras, 0);
+
+      await _tap(tester, find.text('Scanner'));
+      expect(cameras, greaterThan(0));
+      await _tap(tester, find.text('Simuler le scan'));
+      expect(find.text('Presse hydraulique'), findsOneWidget);
+      expect(find.text('HP-400'), findsOneWidget);
+      expect(find.text('Simuler le scan'), findsNothing);
+
+      await _tap(tester, find.byTooltip('Retour au scan'));
+      expect(find.text('Simuler le scan').hitTestable(), findsOneWidget);
+
+      payload = 'E-07';
+      await _tap(tester, find.text('Simuler le scan'));
+      expect(find.text('QR non reconnu'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'E-07');
+      await tester.pump();
+      await _tap(tester, find.byTooltip('Rechercher'));
+      await tester.pumpAndSettle();
+      expect(find.text('Équipement non téléchargé'), findsOneWidget);
+      expect(find.text('Connectez-vous pour l’obtenir.'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'pr-12');
+      await tester.pump();
+      await _tap(tester, find.byTooltip('Rechercher'));
+      expect(find.text('Presse hydraulique'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Retour au scan'));
+
+      // The camera is released when another tab is shown.
+      await _tap(tester, find.text('Tournée'));
+      expect(find.text('Simuler le scan'), findsNothing);
+    },
+  );
+
+  testWidgets('MOB02_an_ended_session_closes_the_machine_card', (tester) async {
+    final api = await _signIn(
+      tester,
+      scanner: (context, onCode) => TextButton(
+        onPressed: () => onCode(_machine.id),
+        child: const Text('Simuler le scan'),
+      ),
+    );
+    final gate = Completer<void>();
+    api.bootstrapGate = gate.future;
+    await _tap(tester, find.text('Synchro'));
+    await tester.tap(find.text('Synchroniser'));
+    await tester.pump();
+    await tester.tap(find.text('Scanner'));
+    await tester.pump();
+    await tester.tap(find.text('Simuler le scan'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Presse hydraulique'), findsOneWidget);
+
+    gate.completeError(
+      const PilotFailure(401, 'fictional-access', 'SESSION_REJECTED'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Presse hydraulique'), findsNothing);
+    expect(find.text(const ReportLocalizations().renewSession), findsOneWidget);
   });
 
   testWidgets('MOB05_offline_restart_displays_cached_sync_time', (
@@ -1149,6 +1242,7 @@ Future<_Api> _signIn(
   _Store? store,
   PilotFailure? bootstrapFailure,
   bool noStore = false,
+  QrScannerBuilder scanner = mobileQrScanner,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(440, 900);
@@ -1193,6 +1287,7 @@ Future<_Api> _signIn(
       ],
       supportedLocales: ReportLocalizations.supportedLocales,
       home: PilotScreen(
+        scannerBuilder: scanner,
         connect: () async => (auth: client, index: index, api: api),
       ),
     ),
@@ -1396,6 +1491,16 @@ class _Store extends Fake implements ReportStore {
 
   @override
   String get accountId => _accountId;
+
+  @override
+  Future<PilotEquipment?> machineByCode(String code) async =>
+      code.trim().toLowerCase() == _machine.code.toLowerCase()
+      ? _machine
+      : null;
+
+  @override
+  Future<PilotEquipment?> machineById(String id) async =>
+      id == _machine.id ? _machine : null;
 
   @override
   Future<int> cursor(String account) async => 0;

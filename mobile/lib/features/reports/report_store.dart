@@ -506,6 +506,35 @@ class ReportStore {
     );
   });
 
+  /// Searches the machines downloaded for this account only (ADR-039).
+  Future<PilotEquipment?> machineByCode(String code) =>
+      _machine('code = ? COLLATE NOCASE', code.trim());
+
+  Future<PilotEquipment?> machineById(String id) => _machine('id = ?', id);
+
+  Future<PilotEquipment?> _machine(String where, String value) async {
+    final rows = await db.query(
+      'pilot_equipment',
+      where: 'account_id = ? AND $where',
+      whereArgs: [_accountId, value],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final r = rows.single;
+    return PilotEquipment(
+      id: r['id'] as String,
+      code: r['code'] as String,
+      name: r['name'] as String,
+      model: r['model'] as String?,
+      serialNumber: r['serial_number'] as String?,
+      criticality: r['criticality'] as String,
+      state: r['state'] as String,
+      location: r['location'] as String,
+      siteId: r['site_id'] as String,
+      lineId: r['line_id'] as String,
+    );
+  }
+
   static DateTime? _instant(Object? value) =>
       value == null ? null : DateTime.parse(value as String);
 
