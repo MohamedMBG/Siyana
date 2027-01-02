@@ -65,8 +65,8 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-042 | Scan des QR codes et recherche par code dans l’application mobile (#63, #186) | acceptée | 2026-12-28 |
 | ADR-043 | Rapport d’intervention : diagnostic, actions et temps (#55) | acceptée | 2026-12-28 |
 | ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | acceptée | 2027-01-01 |
-| ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | proposée | 2027-01-01 |
-| ADR-046 | Plans préventifs calendrier et génération idempotente | V17 acceptée, V18 en attente d’accord | 2027-01-02 |
+| ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | acceptée | 2027-01-02 |
+| ADR-046 | Plans préventifs calendrier et génération idempotente | acceptée | 2027-01-02 |
 | ADR-047 | Étiquette QR imprimable d’une machine (#49) | acceptée | 2027-01-02 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
@@ -759,12 +759,12 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 
 ### ADR-045 — Données de fuseau du navigateur et heure du Maroc (#98)
 
-- Date : 2027-01-01
-- Statut : proposée
-- Décideur : Mohamed BAGHDAD (développeur A), selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Décision attendue.
+- Date : 2027-01-02
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée.
 - Exigences concernées : NFR-UX-01, INT-01, INT-03, INT-04.
 - Contexte : le back-office convertit les heures du site avec `Intl` et le fuseau `Africa/Casablanca`, donc avec les données de fuseau du navigateur. Le Maroc reste à UTC+0 depuis le 2026-09-20 à 02:00 ; la base de l’IANA le contient depuis la version 2026c, publiée le 2026-07-08. Node 24.19.0, utilisé par les tests, embarque la version 2026b et calcule encore UTC+1. Un navigateur aux données antérieures à 2026c affiche les dates postérieures à ce changement avec une heure de trop ; une heure d’arrêt, une échéance ou une date prévue saisie dans ce navigateur est enregistrée une heure trop tôt, sans avertissement.
-- Décision proposée :
+- Décision :
   1. Garder `Intl` comme seule source du décalage, sans décalage fixe dans le code, comme le demande le [dictionnaire de données](data-dictionary.md).
   2. Exiger pour la recette et le déploiement un navigateur dont les données de fuseau sont en version 2026c ou plus récente. Contrôle : `new Date('2026-12-15T09:00Z').toLocaleString('fr', { timeZone: 'Africa/Casablanca' })` doit afficher 09:00.
   3. Dater les tests de conversion avant le 2026-09-20, où les versions 2026b et 2026c donnent le même résultat, jusqu’à ce que Node embarque la version 2026c.
@@ -775,10 +775,10 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 ### ADR-046 — Plans préventifs calendrier et génération idempotente
 
 - **Date** 2027-01-02
-- **Statut** V17 acceptée, V18 en attente d’accord
-- **Décideur** Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée. L’accord porte sur les tables `preventive_plans` et `checklist_items` de V17. Le schéma de V18, qui ajoute le lien plan–OT, les occurrences et les index de génération, reste en attente d’accord.
+- **Statut** acceptée
+- **Décideur** Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée. L’accord du 2027-01-02 couvre V17 (plans et checklist) et V18 (lien plan–OT, occurrences et index de génération).
 - **Exigences** PRE-01 ([#59](https://github.com/MohamedMBG/Siyana/issues/59)), PRE-04 ([#60](https://github.com/MohamedMBG/Siyana/issues/60)), SOC-02, NFR-SEC-01, R15 (calendrier à G3), R35 (G4).
-- **Contexte** Le CDC validé, sections 3, 7 et 8, et les ADR-004 et ADR-011 imposent un plan ancré, une occurrence au plus par date, le rattachement à l’OT ouvert du même plan et le contrôle des sites. Le [dictionnaire](data-dictionary.md#modèle-proposé-pour-les-plans-calendrier-et-leurs-occurrences-pre-01-pre-04) fixe le schéma proposé. Le périmètre couvre la checklist du plan et le backend calendrier. Les compteurs, la vue des échéances et retards PRE-05, la copie et l’exécution de la checklist et les changements de synchronisation, de mobile et de back-office relèvent de livraisons ultérieures.
+- **Contexte** Le CDC validé, sections 3, 7 et 8, et les ADR-004 et ADR-011 imposent un plan ancré, une occurrence au plus par date, le rattachement à l’OT ouvert du même plan et le contrôle des sites. Le [dictionnaire](data-dictionary.md#modèle-des-plans-calendrier-et-de-leurs-occurrences-pre-01-pre-04) fixe le schéma accepté. Le périmètre couvre la checklist du plan et le backend calendrier. Les compteurs, la vue des échéances et retards PRE-05, la copie et l’exécution de la checklist et les changements de synchronisation, de mobile et de back-office relèvent de livraisons ultérieures.
 
 #### Contrat HTTP et accès
 
