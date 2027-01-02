@@ -160,6 +160,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
     required this.onAction,
     this.isOnline,
     this.state = 'draft',
+    this.failure,
     this.relatedReport,
   });
 
@@ -170,6 +171,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
   final VoidCallback onAction;
   final bool? isOnline;
   final String state;
+  final String? failure;
   final Widget? relatedReport;
 
   @override
@@ -266,7 +268,7 @@ class SiyanaReportConfirmation extends StatelessWidget {
                     ? strings.orderReportBlocked
                     : strings.uploadPending,
                 detail: blocked
-                    ? strings.reportKept
+                    ? strings.reportRefusal(failure)
                     : strings.savedAwaitingSync,
                 tone: blocked ? SiyanaTone.error : SiyanaTone.warning,
               ),
@@ -351,10 +353,16 @@ class SiyanaReportTitle extends StatelessWidget {
 }
 
 class SiyanaReportTop extends StatelessWidget {
-  const SiyanaReportTop({super.key, this.onBack, this.isOnline});
+  const SiyanaReportTop({
+    super.key,
+    this.onBack,
+    this.isOnline,
+    this.backLabel,
+  });
 
   final VoidCallback? onBack;
   final bool? isOnline;
+  final String? backLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +372,10 @@ class SiyanaReportTop extends StatelessWidget {
       child: Row(
         children: [
           if (onBack != null)
-            SiyanaBackButton(onPressed: onBack, tooltip: strings.backToTour),
+            SiyanaBackButton(
+              onPressed: onBack,
+              tooltip: backLabel ?? strings.backToTour,
+            ),
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerEnd,

@@ -4,6 +4,18 @@ import 'pilot_api.dart';
 class SyncPilot {
   const SyncPilot(this.store, this.api, {this.clock = DateTime.now});
 
+  static const _workChangeQuery = {
+    'includeWorkReports': 'true',
+    'includeWorkTimes': 'true',
+  };
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+  static final _workTimeInstant = RegExp(
+    r'^(?!0000-)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$',
+  );
+
   final ReportStore store;
   final PilotApi api;
   final DateTime Function() clock;
@@ -20,7 +32,7 @@ class SyncPilot {
     if (current != null) await _register(api, current);
     final reply = await api.get(
       '/api/v1/sync/bootstrap',
-      query: const {'includeWorkReports': 'true'},
+      query: _workChangeQuery,
     );
     final String account = _field(reply, 'accountId');
     final int nextCursor = _field(reply, 'nextCursor');
@@ -148,13 +160,17 @@ class SyncPilot {
       }
       final type = change['type'];
       if (type == null) continue;
+      _instant(change, 'receivedAt');
+      if (type == ReportStore.workTimeType) {
+        _validateWorkTime(change);
+        continue;
+      }
       if (type != ReportStore.workReportType ||
           _field<String>(change, 'operationId').isEmpty ||
           _field<int>(change, 'reportVersion') < 1) {
         throw const FormatException('Rapport de synchronisation invalide');
       }
       _instant(change, 'observedAt');
-      _instant(change, 'receivedAt');
       final diagnosis = change['diagnosis'];
       final actions = change['actions'];
       if ((diagnosis == null && actions == null) ||
@@ -169,6 +185,29 @@ class SyncPilot {
     }
   }
 
+  static void _validateWorkTime(Map<String, dynamic> change) {
+    final int minutes = _field(change, 'durationMinutes');
+    if (minutes < 0 ||
+        minutes > ReportStore.maxWorkTimeMinutes ||
+        change['reportVersion'] != null ||
+        ![
+          'entryId',
+          'operationId',
+          'workOrderId',
+        ].every((key) => _uuid.hasMatch(_field<String>(change, key)))) {
+      throw const FormatException('Ligne de temps invalide');
+    }
+    for (final key in ['startedAt', 'observedAt']) {
+      final String text = _field(change, key);
+      final date = _instant(change, key);
+      // DateTime.parse normalizes out-of-range calendar components.
+      if (!_workTimeInstant.hasMatch(text) ||
+          !date.toIso8601String().startsWith(text.substring(0, 19))) {
+        throw FormatException('Champ $key invalide');
+      }
+    }
+  }
+
   static bool _validReportText(Object? value) =>
       value == null ||
       value is String &&
@@ -178,7 +217,9 @@ class SyncPilot {
             (rune) => rune == 0 || rune >= 0xd800 && rune <= 0xdfff,
           );
 
-  Future<void> sync(String account) async {
+  /// Sends the queue between two reads of the journal. The sync date is only
+  /// recorded when the initial load of the cycle was [refreshed].
+  Future<void> sync(String account, {bool refreshed = true}) async {
     if (store.accountId != account) throw StateError('Account mismatch');
     await _pull(account);
     final device = await store.deviceId();
@@ -187,21 +228,26 @@ class SyncPilot {
       final id = row['operation_id'] as String;
       final frozen = await store.freezeOperation(account, id);
       if (frozen == null) continue;
-      final workReport = switch (frozen['type']) {
-        null => false,
-        ReportStore.workReportType => true,
-        _ => throw const FormatException('Type de commande invalide'),
-      };
+      final type = frozen['type'];
+      final workReport = type == ReportStore.workReportType;
+      final workTime = type == ReportStore.workTimeType;
+      if (type != null && !workReport && !workTime) {
+        throw const FormatException('Type de commande invalide');
+      }
       try {
         final reply = await api.submit({
-          if (workReport) 'type': ReportStore.workReportType,
+          'type': ?type,
           'deviceId': device,
           'operationId': id,
           'workOrderId': frozen['work_order_id'],
-          'baseVersion': frozen['base_version'],
+          if (!workTime) 'baseVersion': frozen['base_version'],
           if (frozen['observed_at'] case final String observedAt)
             'observedAt': observedAt,
-          if (workReport) ...{
+          if (workTime) ...{
+            'entryId': frozen['entry_id'],
+            'startedAt': frozen['started_at'],
+            'durationMinutes': frozen['duration_minutes'],
+          } else if (workReport) ...{
             'diagnosis': frozen['diagnosis'],
             'actions': frozen['actions'],
           } else
@@ -213,20 +259,23 @@ class SyncPilot {
             revision is! int ||
             revision < 1 ||
             version is! int ||
-            version < (workReport ? 1 : 0)) {
+            version < (workReport ? 1 : 0) ||
+            (workTime && version != 1)) {
           throw const FormatException('Acquittement');
         }
-        if (workReport) {
+        if (workTime) {
+          await store.markWorkTimeSent(account, id);
+        } else if (workReport) {
           await store.markWorkReportSent(account, id, version);
         } else {
-          await store.markOperation(account, id, 'sent');
+          await store.markSent(account, id);
         }
       } on PilotFailure catch (error) {
         if (![400, 404, 409].contains(error.status)) rethrow;
-        await store.markOperation(account, id, 'blocked');
+        await store.markBlocked(account, id, error.code);
       }
     }
-    await _pull(account, completesSync: true);
+    await _pull(account, completesSync: refreshed);
   }
 
   Future<void> _pull(String account, {bool completesSync = false}) async {
@@ -234,11 +283,7 @@ class SyncPilot {
     while (true) {
       final page = await api.get(
         '/api/v1/sync/changes',
-        query: {
-          'cursor': '$cursor',
-          'limit': '50',
-          'includeWorkReports': 'true',
-        },
+        query: {'cursor': '$cursor', 'limit': '50', ..._workChangeQuery},
       );
       final int next = _field(page, 'nextCursor');
       final bool hasMore = _field(page, 'hasMore');

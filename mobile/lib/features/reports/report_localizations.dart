@@ -32,6 +32,12 @@ class ReportLocalizations {
   String get configureOrigin => 'Configurer SIYANA_API_ORIGIN pour le pilote.';
   String get startupError => 'Démarrage impossible.';
   String get ordersRefreshError => 'Impossible d’actualiser les ordres.';
+  String get snapshotTooLarge =>
+      'Trop de données à télécharger : la tournée affichée n’est pas à jour. '
+      'Vos envois continuent. Contactez votre responsable.';
+  String get snapshotTooLargeWithoutCopy =>
+      'Trop de données à télécharger et aucune tournée sur cet appareil. '
+      'Contactez votre responsable.';
   String get localReadError => 'Impossible de lire les données locales.';
   String get sessionRejected => 'Session refusée.';
   String get syncSuspended =>
@@ -238,6 +244,39 @@ class ReportLocalizations {
       'double ou plus. Raccourcissez-le pour l’enregistrer.';
   String get reportRequiresStartedOrder =>
       'Démarrez l’OT pour modifier le rapport.';
+  String get workTimes => 'Temps de travail';
+  String get backToReport => 'Retour au rapport';
+  String get noWorkTimes => 'Aucun temps enregistré.';
+  String get addWorkTime => 'Ajouter un temps';
+  String get editWorkTime => 'Modifier le temps';
+  String get workTimeDate => 'Date de début';
+  String get workTimeStart => 'Heure de début';
+  String get workTimeDuration => 'Durée en minutes';
+  String workTimeMinutes(int minutes) => '$minutes min';
+  String get workTimeInvalidDuration =>
+      'Saisissez un nombre entier de minutes entre 0 et 2 147 483 647.';
+  String get workTimeInvalidStart =>
+      'Choisissez une date et une heure valides.';
+  String workTimeOverlap(String line, String? orderName) =>
+      'Ce temps chevauche celui du $line'
+      '${orderName == null ? '' : ' ($orderName)'}.';
+  String get keptInput => 'Saisie conservée';
+  String workTimeRefusal(String? code) => switch (code) {
+    'TIME_ENTRY_OVERLAP' => 'Ce temps chevauche un autre temps enregistré.',
+    'REPORT_NOT_ALLOWED' => _orderNotActive,
+    _ => 'Le serveur a refusé ce temps. La saisie est conservée.',
+  };
+  String reportRefusal(String? code) => switch (code) {
+    'VERSION_CONFLICT' =>
+      'Le rapport a changé sur le serveur. La saisie est conservée.',
+    'REPORT_NOT_ALLOWED' => '$_orderNotActive La saisie est conservée.',
+    _ => 'Le serveur a refusé ce rapport. La saisie est conservée.',
+  };
+  static const _orderNotActive =
+      'L’OT n’est ni en cours ni en attente de pièce.';
+  String workTimeForOrder(String? orderName) =>
+      orderName == null ? workTimes : '$workTimes · $orderName';
+  String get cancel => 'Annuler';
   String get backToTour => 'Retour à la tournée';
   String get viewPendingUploads => 'Voir les envois en attente';
   String get sentReportTitle => 'Rapport synchronisé';
@@ -247,7 +286,6 @@ class ReportLocalizations {
   String get savedLocally => 'Terminé localement';
   String get savedLocallyDetail => 'Rapport enregistré sur cet appareil.';
   String get uploadPending => 'Transmission en attente';
-  String get reportKept => 'Le rapport reste disponible sur cet appareil.';
   String get savedAwaitingSync =>
       'Le rapport sera envoyé à la prochaine synchronisation.';
   String get leaveReport => 'Quitter le rapport ?';

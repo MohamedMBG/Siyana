@@ -296,6 +296,7 @@ void main() {
       expect(await store.pending(), isEmpty);
       final [report, note] = await store.reports();
       expect(report, containsPair('state', 'blocked'));
+      expect(report, containsPair('failure_code', code));
       expect(report, containsPair('base_version', 2));
       expect(report, containsPair('diagnosis', 'Mon diagnostic'));
       expect(note, containsPair('state', 'sent'));
