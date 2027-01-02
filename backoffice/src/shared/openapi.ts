@@ -7,6 +7,9 @@ export const operations = {
   listMachines: { method: 'GET', path: '/api/v1/machines', status: 200 },
   submitInterventionRequest: { method: 'POST', path: '/api/v1/intervention-requests', status: 201 },
   listMyInterventionRequests: { method: 'GET', path: '/api/v1/intervention-requests/mine', status: 200 },
+  listInterventionRequests: { method: 'GET', path: '/api/v1/intervention-requests', status: 200 },
+  acceptInterventionRequest: { method: 'POST', path: '/api/v1/intervention-requests/{requestId}/accept', status: 200 },
+  rejectInterventionRequest: { method: 'POST', path: '/api/v1/intervention-requests/{requestId}/reject', status: 200 },
 } as const;
 
 export const webClientHeader = { 'X-Siyana-Client': 'web' } as const;
@@ -65,4 +68,8 @@ export type InterventionRequest = {
   decidedAt: string | null;
   decisionReason: string | null;
   version: number;
+};
+
+export type RequestDecision = {
+  reason: string;
 };

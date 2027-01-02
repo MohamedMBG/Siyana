@@ -99,6 +99,45 @@ export function SendButton(props: ComponentProps<'button'>) {
 
 export const machineLabel = (machine: MachineSummary) => `${machine.code} — ${machine.name}`;
 
+// Mirrors the server rule of every reason: one line of 1 to 1,000 characters (ADR-037, ADR-038).
+export function readReason(value: string) {
+  const reason = value.trim();
+  return reason && [...reason].length <= 1000 && !/\p{Cc}/u.test(reason) ? reason : null;
+}
+
+export function ReasonForm({ title, intro, label, busy, actions }: {
+  title: string; intro?: string; label: string; busy: boolean;
+  actions: { label: string; danger?: boolean; onConfirm: (reason: string) => void }[];
+}) {
+  const [invalid, setInvalid] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  function confirm(onConfirm: (reason: string) => void) {
+    const reason = readReason(input.current?.value ?? '');
+    setInvalid(!reason);
+    if (reason) onConfirm(reason);
+    else input.current?.focus();
+  }
+  // No button submits the form: Enter in the reason must not pick an action.
+  return (
+    <form className="card" noValidate onSubmit={(event) => event.preventDefault()}>
+      <h2>{title}</h2>
+      {intro && <p>{intro}</p>}
+      <label>{label}{' '}
+        <input ref={input} name="reason" required disabled={busy} aria-invalid={invalid} aria-describedby="reason-rule" />
+      </label>
+      <p className="hint" id="reason-rule" role={invalid ? 'alert' : undefined}>
+        {invalid ? fr.missingReason : fr.reasonRule}
+      </p>
+      <div className="actions">
+        {actions.map((action) => (
+          <SendButton key={action.label} type="button" className={action.danger ? 'danger' : undefined} disabled={busy}
+            onClick={() => confirm(action.onConfirm)}>{action.label}</SendButton>
+        ))}
+      </div>
+    </form>
+  );
+}
+
 // The title takes the focus when its page opens, so that keyboard and screen reader users follow the change.
 export function PageHeader({ title, intro, back, action }: {
   title: string; intro: string; back?: { label: string; disabled: boolean; onClick: () => void }; action?: ReactNode;
@@ -116,6 +155,18 @@ export function PageHeader({ title, intro, back, action }: {
       </div>
       {action}
     </header>
+  );
+}
+
+export function Tabs<T extends string>({ label, values, labels, value, disabled, onChange }: {
+  label: string; values: readonly T[]; labels: Record<T, string>; value: T; disabled: boolean; onChange: (value: T) => void;
+}) {
+  return (
+    <div className="tabs" role="group" aria-label={label}>
+      {values.map((item) => (
+        <button key={item} type="button" aria-pressed={item === value} disabled={disabled} onClick={() => onChange(item)}>{labels[item]}</button>
+      ))}
+    </div>
   );
 }
 

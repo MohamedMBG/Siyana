@@ -20,7 +20,10 @@ class WebOpenApi {
                     "changePassword",
                     "listMachines",
                     "submitInterventionRequest",
-                    "listMyInterventionRequests");
+                    "listMyInterventionRequests",
+                    "listInterventionRequests",
+                    "acceptInterventionRequest",
+                    "rejectInterventionRequest");
 
     private static final Pattern PATH_REFERENCE = Pattern.compile("\\./openapi/([a-z-]+\\.yml)#/paths/(.+)");
 
@@ -128,6 +131,14 @@ class WebOpenApi {
             throw new IllegalArgumentException("Expected the same request schema for submission and list");
         }
         appendType(generated, enums, requests, "InterventionRequest", request);
+        var accept = operations.get("acceptInterventionRequest");
+        var reject = operations.get("rejectInterventionRequest");
+        if (!request.equals(arrayItems(operations.get("listInterventionRequests")))
+                || !request.equals(responseSchema(accept)) || !request.equals(responseSchema(reject))
+                || !requestSchema(accept).equals(requestSchema(reject))) {
+            throw new IllegalArgumentException("Expected the same intervention request and decision schemas");
+        }
+        appendType(generated, enums, requests, "RequestDecision", requestSchema(accept));
         Files.writeString(Path.of("backoffice/src/shared/openapi.ts"), generated);
     }
 

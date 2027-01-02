@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
   AccountChanged, ApiError, changePassword, closeSession, listMachines, listMyInterventionRequests,
+  decideInterventionRequest, listInterventionRequests,
   login, passwordChangeRequired, refresh, submitInterventionRequest, unauthorized,
 } from './api';
 
@@ -400,4 +401,55 @@ test.each([
 ])('INT01_rejects request list containing %j instead of rendering partial results', async (invalid) => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json([submitted, invalid])));
   await expect(listMyInterventionRequests(sessionX, ignore)).rejects.toThrow();
+});
+
+const accepted = { ...submitted, status: 'ACCEPTED', decidedBy: accountY, decidedAt: '2026-12-25T10:00:00Z', decisionReason: 'Vérification nécessaire', version: 1 };
+test('INT02_manager lists submitted requests and sends only the reason to accept or reject', async () => {
+  const rejected = { ...accepted, status: 'REJECTED' };
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json([submitted]))
+    .mockResolvedValueOnce(Response.json(accepted))
+    .mockResolvedValueOnce(Response.json(rejected));
+  vi.stubGlobal('fetch', fetcher);
+  expect(await listInterventionRequests(sessionX, ignore, 'SUBMITTED')).toEqual([submitted]);
+  const reason = { reason: accepted.decisionReason };
+  expect(await decideInterventionRequest(sessionX, ignore, submitted.id, 'accept', reason)).toEqual(accepted);
+  expect(await decideInterventionRequest(sessionX, ignore, submitted.id, 'reject', reason)).toEqual(rejected);
+  expect(paths(fetcher)).toEqual(['/api/v1/intervention-requests?status=SUBMITTED',
+    `/api/v1/intervention-requests/${submitted.id}/accept`, `/api/v1/intervention-requests/${submitted.id}/reject`]);
+  expect(fetcher).toHaveBeenNthCalledWith(2, expect.any(String), expect.objectContaining({
+    method: 'POST', credentials: 'omit', headers: { Authorization: 'Bearer access-x-1', 'Content-Type': 'application/json' },
+    body: JSON.stringify(reason),
+  }));
+});
+test.each([403, 404, 409, 500])('INT02_decision refusal %s is not replayed', async (status) => {
+  const fetcher = vi.fn(async () => Response.json({ code: 'REQUEST_ALREADY_DECIDED' }, { status }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(decideInterventionRequest(sessionX, ignore, submitted.id, 'accept', { reason: 'Fictional' })).rejects.toMatchObject({ status });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+test('INT02_an invalid success or wrong request must not count as accepted', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(submitted))
+    .mockResolvedValueOnce(Response.json({ ...accepted, id: accountX }));
+  vi.stubGlobal('fetch', fetcher);
+  for (let i = 0; i < 2; i++) {
+    await expect(decideInterventionRequest(sessionX, ignore, submitted.id, 'accept', { reason: 'Fictional' })).rejects.toThrow();
+  }
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+test('INT02_pending list rejects decided records rather than displaying action controls', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([submitted, accepted])));
+  await expect(listInterventionRequests(sessionX, ignore, 'SUBMITTED')).rejects.toThrow();
+});
+test('INT02_expired session renews once then sends the same decision', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(Response.json(sessionXRenewed)).mockResolvedValueOnce(Response.json(accepted));
+  vi.stubGlobal('fetch', fetcher);
+  const keep = vi.fn();
+  const reason = { reason: accepted.decisionReason };
+  expect(await decideInterventionRequest(sessionX, keep, submitted.id, 'accept', reason)).toEqual(accepted);
+  expect(keep).toHaveBeenCalledWith(sessionXRenewed);
+  expect(fetcher).toHaveBeenNthCalledWith(3, expect.any(String), expect.objectContaining({
+    headers: { Authorization: 'Bearer access-x-2', 'Content-Type': 'application/json' }, body: JSON.stringify(reason),
+  }));
 });

@@ -1,12 +1,12 @@
 import {
   operations, Severity, Status, webClientHeader, type Credentials, type InterventionRequest,
-  type InterventionRequestInput, type MachineSummary, type PasswordChange, type Tokens,
+  type InterventionRequestInput, type MachineSummary, type PasswordChange, type RequestDecision, type Tokens,
 } from './openapi';
 
 export { Severity, Status } from './openapi';
-export type { InterventionRequest, InterventionRequestInput, MachineSummary } from './openapi';
+export type { InterventionRequest, InterventionRequestInput, MachineSummary, RequestDecision } from './openapi';
 
-type Operation = (typeof operations)[keyof typeof operations];
+type Operation = Omit<(typeof operations)[keyof typeof operations], 'path'> & { path: string };
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -149,6 +149,15 @@ async function readList<T>(operation: Operation, accessToken: string, valid: (it
   return items;
 }
 
+function withStatus(operation: Operation, status: string): Operation {
+  return { ...operation, path: `${operation.path}?status=${encodeURIComponent(status)}` };
+}
+
+function withId(operation: Operation, parameter: string, id: string): Operation {
+  if (!uuid.test(id)) throw new Error('Invalid identifier');
+  return { ...operation, path: operation.path.replace(`{${parameter}}`, id) };
+}
+
 export function unauthorized(error: unknown) {
   return error instanceof ApiError && error.status === 401;
 }
@@ -209,6 +218,30 @@ export function listMachines(current: Session, keep: (renewed: Session) => void)
 export function listMyInterventionRequests(current: Session, keep: (renewed: Session) => void) {
   return authorized(current, keep, (accessToken) =>
     readList(operations.listMyInterventionRequests, accessToken, isInterventionRequest));
+}
+
+export function listInterventionRequests(current: Session, keep: (renewed: Session) => void, status: Status) {
+  const route = withStatus(operations.listInterventionRequests, status);
+  return authorized(current, keep, (accessToken) => readList(route, accessToken,
+    (item): item is InterventionRequest => isInterventionRequest(item) && item.status === status));
+}
+
+export function decideInterventionRequest(
+  current: Session, keep: (renewed: Session) => void, id: string,
+  decision: 'accept' | 'reject', input: RequestDecision,
+) {
+  const operation = decision === 'accept' ? operations.acceptInterventionRequest : operations.rejectInterventionRequest;
+  const route = withId(operation, 'requestId', id);
+  return authorized(current, keep, async (accessToken) => {
+    const response = await request(route, bearer(accessToken, input));
+    const decided: unknown = await response.json();
+    if (!isInterventionRequest(decided) || decided.id !== id ||
+        decided.status !== (decision === 'accept' ? 'ACCEPTED' : 'REJECTED') ||
+        !decided.decidedBy || !decided.decidedAt || !decided.decisionReason) {
+      throw new Error('Invalid decision response');
+    }
+    return decided;
+  });
 }
 
 // Like a password change, a submission refused for its access token creates nothing and is sent once more.

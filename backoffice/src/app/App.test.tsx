@@ -66,12 +66,13 @@ test.each([true, false])('INT01_navigation and sign-out are disabled only while 
     <SectionNavigation sections={sections} view="requests" busy={busy} show={() => undefined} signOut={() => undefined} />,
   );
   const buttons = html.match(/<button[^>]*>/g) ?? [];
-  expect(buttons).toHaveLength(4);
+  expect(buttons).toHaveLength(5);
   for (const button of buttons) expect(button.includes('disabled=""')).toBe(busy);
 });
 
 const session: Session = { accessToken: 'access-x-1', accountId: '3f9a1c2e-7b4d-4e8f-9a6b-1c2d3e4f5a6b', passwordChangeRequired: false };
 const requests = '/api/v1/intervention-requests/mine';
+const queue = '/api/v1/intervention-requests?status=SUBMITTED';
 
 // Answers each read of the navigation check with its own refusal, or with an empty list.
 function server(refusals: Record<string, [number, string]>) {
@@ -87,15 +88,17 @@ async function navigation() {
 }
 
 test.each([
-  ['a requester', {}, ['equipment', 'requests']],
-  ['a storekeeper', { [requests]: [403, 'ACCESS_DENIED'] }, ['equipment']],
-  ['a requester during an outage', { [requests]: [503, 'INTERNAL_ERROR'] }, ['equipment', 'requests']],
+  ['a manager', {}, ['equipment', 'requests', 'decisions']],
+  ['an operator or a technician', { [queue]: [403, 'ACCESS_DENIED'] }, ['equipment', 'requests']],
+  ['a storekeeper', { [requests]: [403, 'ACCESS_DENIED'], [queue]: [403, 'ACCESS_DENIED'] }, ['equipment']],
+  ['a manager during an outage', { [requests]: [503, 'INTERNAL_ERROR'], [queue]: [503, 'INTERNAL_ERROR'] },
+    ['equipment', 'requests', 'decisions']],
 ] as [string, Record<string, [number, string]>, string[]][])('SOC02_navigation of %s shows only the sections of the role', async (_case, refusals, expected) => {
   server(refusals);
   expect(await navigation()).toEqual(expected);
 });
 
 test('SOC07_navigation check reports a required password change instead of hiding sections', async () => {
-  server({ [requests]: [403, 'PASSWORD_CHANGE_REQUIRED'] });
+  server({ [queue]: [403, 'PASSWORD_CHANGE_REQUIRED'] });
   await expect(navigation()).rejects.toMatchObject({ code: 'PASSWORD_CHANGE_REQUIRED' });
 });
