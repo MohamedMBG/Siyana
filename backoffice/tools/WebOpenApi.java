@@ -29,7 +29,12 @@ class WebOpenApi {
                     "getWorkOrder",
                     "listAssignableTechnicians",
                     "assignWorkOrder",
-                    "transitionWorkOrder");
+                    "transitionWorkOrder",
+                    "listPreventivePlans",
+                    "createPreventivePlan",
+                    "getPreventivePlan",
+                    "editPreventivePlan",
+                    "deactivatePreventivePlan");
 
     private static final Pattern PATH_REFERENCE = Pattern.compile("\\./openapi/([a-z-]+\\.yml)#/paths/(.+)");
 
@@ -160,6 +165,21 @@ class WebOpenApi {
         appendType(generated, enums, orders, "Technician", arrayItems(operations.get("listAssignableTechnicians")));
         appendType(generated, enums, orders, "AssignmentInput", requestSchema(assign));
         appendType(generated, enums, orders, "TransitionInput", requestSchema(transition));
+
+        var createPlan = operations.get("createPreventivePlan");
+        var editPlan = operations.get("editPreventivePlan");
+        var plans = createPlan.document();
+        var plan = responseSchema(createPlan);
+        if (!plan.equals(responseSchema(operations.get("getPreventivePlan")))
+                || !plan.equals(responseSchema(editPlan))
+                || !plan.equals(responseSchema(operations.get("deactivatePreventivePlan")))) {
+            throw new IllegalArgumentException("Expected the same preventive plan schema");
+        }
+        var planPage = map(responseSchema(operations.get("listPreventivePlans")).get("properties"));
+        appendType(generated, enums, plans, "PlanInput", requestSchema(createPlan));
+        appendType(generated, enums, plans, "PlanEdit", requestSchema(editPlan));
+        appendType(generated, enums, plans, "PlanSummary", component(plans, map(map(planPage.get("items")).get("items"))));
+        appendType(generated, enums, plans, "PlanDetail", plan);
         Files.writeString(Path.of("backoffice/src/shared/openapi.ts"), generated);
     }
 
@@ -200,11 +220,28 @@ class WebOpenApi {
         return value;
     }
 
-    // shortcut: emit string, boolean, integer and named string enum fields; use a full generator for richer schemas.
+    // shortcut: emit string, boolean, integer, string array and named string enum fields; use a full generator for richer schemas.
     private static void appendType(
             StringBuilder output, Map<String, List<?>> enums, Map<?, ?> document, String name, Map<?, ?> schema) {
-        var required = list(schema.get("required"));
+        var parts =
+                schema.get("allOf") instanceof List<?> all
+                        ? all.stream().map(part -> component(document, map(part))).toList()
+                        : List.of(schema);
         var fields = new StringBuilder();
+        for (var part : parts) {
+            appendFields(output, fields, enums, document, name, part);
+        }
+        output.append("\nexport type %s = {\n%s};\n".formatted(name, fields));
+    }
+
+    private static void appendFields(
+            StringBuilder output,
+            StringBuilder fields,
+            Map<String, List<?>> enums,
+            Map<?, ?> document,
+            String name,
+            Map<?, ?> schema) {
+        var required = list(schema.get("required"));
         for (var property : map(schema.get("properties")).entrySet()) {
             var value = map(property.getValue());
             var definition = component(document, value);
@@ -232,6 +269,9 @@ class WebOpenApi {
                     && List.of("string", "boolean", "integer").contains(scalar)
                     && !definition.containsKey("enum")) {
                 type = "integer".equals(scalar) ? "number" : scalar;
+            } else if ("array".equals(definition.get("type"))
+                    && "string".equals(map(definition.get("items")).get("type"))) {
+                type = "string[]";
             } else {
                 throw new IllegalArgumentException(
                         "Unsupported field in " + name + ": " + property.getKey());
@@ -240,7 +280,6 @@ class WebOpenApi {
             var optional = required.contains(property.getKey()) ? "" : "?";
             fields.append("  %s%s: %s%s;\n".formatted(property.getKey(), optional, type, nullable));
         }
-        output.append("\nexport type %s = {\n%s};\n".formatted(name, fields));
     }
 
     private static Map<?, ?> map(Object value) {
