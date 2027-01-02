@@ -34,6 +34,8 @@ paths:
     "$ref": "./openapi/machines.yml#/paths/~1api~1v1~1machines"
   /api/v1/machines/{machineId}:
     "$ref": "./openapi/machines.yml#/paths/~1api~1v1~1machines~1{machineId}"
+  /api/v1/preventive-occurrences:
+    "$ref": "./openapi/preventive-plans.yml#/paths/~1api~1v1~1preventive-occurrences"
   /api/v1/preventive-plans:
     "$ref": "./openapi/preventive-plans.yml#/paths/~1api~1v1~1preventive-plans"
   /api/v1/preventive-plans/{planId}:

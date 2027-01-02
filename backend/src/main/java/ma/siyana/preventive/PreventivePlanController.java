@@ -23,32 +23,33 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 @RestController
-@RequestMapping(PreventivePlanController.PATH)
 class PreventivePlanController {
     static final String PATH = "/api/v1/preventive-plans";
     private final SessionService sessions;
     private final Accounts accounts;
     private final PreventivePlans plans;
+    private final PreventiveOccurrences occurrences;
     private final MessageSource messages;
 
     PreventivePlanController(
             SessionService sessions,
             Accounts accounts,
             PreventivePlans plans,
+            PreventiveOccurrences occurrences,
             MessageSource messages) {
         this.sessions = sessions;
         this.accounts = accounts;
         this.plans = plans;
+        this.occurrences = occurrences;
         this.messages = messages;
     }
 
-    @PostMapping
+    @PostMapping(PATH)
     ResponseEntity<PreventivePlans.Detail> create(
             @RequestHeader HttpHeaders headers, @RequestBody(required = false) String json) {
         UUID actor = manager(headers);
@@ -62,25 +63,34 @@ class PreventivePlanController {
         return ResponseEntity.created(URI.create(PATH + "/" + detail.plan().id())).body(detail);
     }
 
-    @GetMapping
+    @GetMapping(PATH)
     PreventivePlans.Page list(
             @RequestHeader HttpHeaders headers,
             @RequestParam(required = false) String after,
             @RequestParam(required = false) String limit) {
         UUID actor = manager(headers);
-        if (limit != null && !limit.matches("[1-9][0-9]?|100")) throw new JsonRequests.Invalid();
-        return plans.list(
-                actor,
-                after == null ? null : JsonRequests.uuid(after),
-                limit == null ? 50 : Integer.parseInt(limit));
+        return plans.list(actor, after == null ? null : JsonRequests.uuid(after), pageLimit(limit));
     }
 
-    @GetMapping("/{planId}")
+    @GetMapping("/api/v1/preventive-occurrences")
+    PreventiveOccurrences.Page occurrences(
+            @RequestHeader HttpHeaders headers,
+            @RequestParam(required = false) String workOrderId,
+            @RequestParam(required = false) String after,
+            @RequestParam(required = false) String limit) {
+        return occurrences.list(
+                manager(headers),
+                JsonRequests.uuid(workOrderId),
+                after == null ? null : date(after),
+                pageLimit(limit));
+    }
+
+    @GetMapping(PATH + "/{planId}")
     PreventivePlans.Detail read(@RequestHeader HttpHeaders headers, @PathVariable String planId) {
         return plans.read(manager(headers), JsonRequests.uuid(planId));
     }
 
-    @PutMapping("/{planId}")
+    @PutMapping(PATH + "/{planId}")
     PreventivePlans.Detail edit(
             @RequestHeader HttpHeaders headers,
             @PathVariable String planId,
@@ -91,7 +101,7 @@ class PreventivePlanController {
         return plans.edit(actor, JsonRequests.uuid(planId), version(body), rule(body));
     }
 
-    @PostMapping("/{planId}/deactivate")
+    @PostMapping(PATH + "/{planId}/deactivate")
     PreventivePlans.Detail deactivate(
             @RequestHeader HttpHeaders headers,
             @PathVariable String planId,
@@ -134,19 +144,28 @@ class PreventivePlanController {
                 || !frequency.canConvertToInt()
                 || frequency.intValue() <= 0
                 || !checklist.isArray()
-                || checklist.size() > 100
-                || !anchor.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+                || checklist.size() > 100) {
             throw new JsonRequests.Invalid();
         }
-        LocalDate date;
+        var labels = new ArrayList<String>(checklist.size());
+        checklist.forEach(item -> labels.add(JsonRequests.text(item, 160)));
+        return new PreventivePlans.Rule(frequency.intValue(), date(anchor), List.copyOf(labels));
+    }
+
+    private static LocalDate date(String text) {
+        if (!text.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) throw new JsonRequests.Invalid();
         try {
-            date = LocalDate.parse(anchor);
+            LocalDate date = LocalDate.parse(text);
+            if (date.getYear() != 0) return date;
         } catch (DateTimeParseException invalid) {
             throw new JsonRequests.Invalid();
         }
-        if (date.getYear() == 0) throw new JsonRequests.Invalid();
-        var labels = new ArrayList<String>(checklist.size());
-        checklist.forEach(item -> labels.add(JsonRequests.text(item, 160)));
-        return new PreventivePlans.Rule(frequency.intValue(), date, List.copyOf(labels));
+        throw new JsonRequests.Invalid();
+    }
+
+    private static int pageLimit(String limit) {
+        if (limit == null) return 50;
+        if (!limit.matches("[1-9][0-9]?|100")) throw new JsonRequests.Invalid();
+        return Integer.parseInt(limit);
     }
 }

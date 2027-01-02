@@ -25,7 +25,8 @@ class ModuleArchitectureTest {
                     "ma.siyana.sync.WorkOrderProjection",
                     "ma.siyana.sync.WorkReports",
                     "ma.siyana.sync.WorkReports$Report",
-                    "ma.siyana.workorders.WorkOrderReportAccess");
+                    "ma.siyana.workorders.WorkOrderReportAccess",
+                    "ma.siyana.workorders.PreventiveWorkOrders");
 
     @Test
     void NFRQUAL01_crossModuleDependenciesUseOnlyExportedTypes() {

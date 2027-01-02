@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import ma.siyana.identity.Accounts;
 import ma.siyana.identity.AuditTrail;
@@ -174,21 +175,67 @@ class WorkOrders {
         if (request != null) {
             checkRequest(author, request, equipment);
         }
+        return insert(author, null, equipment, request, null, kind, priority, dueAt)
+                .orElseThrow(EquipmentNotFound::new);
+    }
+
+    UUID lockOrCreatePreventive(
+            UUID plan, UUID equipment, UUID site, UUID author, OffsetDateTime dueAt) {
+        return jdbc.sql(
+                        """
+                        SELECT id FROM siyana.work_orders
+                        WHERE preventive_plan_id = :plan AND status NOT IN ('CANCELLED', 'CLOSED')
+                        FOR NO KEY UPDATE
+                        """)
+                .param("plan", plan)
+                .query(UUID.class)
+                .optional()
+                .orElseGet(() ->
+                        insert(
+                                        author,
+                                        site,
+                                        equipment,
+                                        null,
+                                        plan,
+                                        Kind.PREVENTIVE,
+                                        Priority.NORMAL,
+                                        dueAt)
+                                .orElseThrow()
+                                .id());
+    }
+
+    private Optional<WorkOrder> insert(
+            UUID author,
+            UUID site,
+            UUID equipment,
+            UUID request,
+            UUID plan,
+            Kind kind,
+            Priority priority,
+            OffsetDateTime dueAt) {
+        String siteSource =
+                plan == null
+                        ? """
+                        SELECT e.site_id FROM siyana.equipment AS e
+                        JOIN siyana.user_sites AS s ON s.site_id = e.site_id AND s.user_id = :author
+                        WHERE e.id = :equipment FOR KEY SHARE OF s
+                        """
+                        : "SELECT CAST(:site AS uuid) AS site_id";
         return jdbc.sql(
                         """
                         INSERT INTO siyana.work_orders
-                            (id, site_id, equipment_id, request_id, kind, priority, due_at,
-                             created_by, created_at)
-                        SELECT :id, e.site_id, e.id, CAST(:request AS uuid), :kind, :priority, :due,
-                               :author, :created
-                        FROM siyana.equipment AS e
-                        JOIN siyana.user_sites AS s ON s.site_id = e.site_id AND s.user_id = :author
-                        WHERE e.id = :equipment
-                        FOR KEY SHARE OF s
-                        RETURNING *
-                        """)
+                            (id, site_id, equipment_id, request_id, preventive_plan_id, kind, priority,
+                             due_at, created_by, created_at)
+                        SELECT :id, scope.site_id, :equipment, CAST(:request AS uuid),
+                               CAST(:plan AS uuid), :kind, :priority, :due, :author, :created FROM (
+                        """
+                                + siteSource
+                                + ") AS scope RETURNING *")
                 .param("id", UUID.randomUUID())
+                .param("site", site)
+                .param("equipment", equipment)
                 .param("request", request)
+                .param("plan", plan)
                 .param("kind", kind.name())
                 .param("priority", priority.name())
                 .param("due", dueAt)
@@ -196,10 +243,8 @@ class WorkOrders {
                 .param(
                         "created",
                         clock.instant().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC))
-                .param("equipment", equipment)
                 .query(WorkOrders::row)
-                .optional()
-                .orElseThrow(EquipmentNotFound::new);
+                .optional();
     }
 
     /**

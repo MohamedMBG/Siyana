@@ -229,7 +229,7 @@ La migration `V16__work_time_entries.sql` ajoute `siyana.work_time_entries`. Cha
 
 ### Modèle proposé pour les plans calendrier et leurs occurrences (PRE-01, PRE-04)
 
-Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-génération-idempotente) prévoit trois tables dans `siyana`. V17 crée la table du plan, celle de sa checklist et leurs index d’accès. V18 est proposée pour les occurrences, leur rattachement à l’OT et l’index des candidats du job. Les références utilisent `ON DELETE NO ACTION`. Les UUID sont attribués par le serveur. Les colonnes sont obligatoires sauf mention contraire.
+Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-génération-idempotente) prévoit trois tables dans `siyana`. V17 crée la table du plan, celle de sa checklist et leurs index d’accès. V18 est en attente d’accord. Elle ajoute à `work_orders` le lien facultatif vers le plan, crée la table des occurrences et ajoute l’index des candidats du job. Les références utilisent `ON DELETE NO ACTION`. Les UUID sont attribués par le serveur. Les colonnes sont obligatoires sauf mention contraire.
 
 | Table | Colonne | Type et contrainte |
 |---|---|---|
@@ -260,7 +260,7 @@ Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-gén�
 | Index unique partiel `work_orders (preventive_plan_id) WHERE preventive_plan_id IS NOT NULL AND status NOT IN ('CANCELLED', 'CLOSED')` | Un seul OT ouvert par plan, avec les états terminaux prévus par le CDC. L’état `CLOSED` sera introduit par une autre livraison. |
 | Index `preventive_occurrences (work_order_id, due_date)` | Lecture des dates couvertes dans l’ordre civil et index de la clé étrangère, puisque chaque `work_order_id` désigne un seul plan. |
 
-Les occurrences sont des lignes historiques. Une nouvelle règle ou une désactivation ne modifie ni leurs dates ni leurs liens. Le rattrapage couvre uniquement les dates survenues depuis le jour de création pendant l’activité du plan. Pour un OT automatique, `work_orders.due_at` (`timestamptz`) représente la dernière minute de la plus ancienne journée locale couverte. Le serveur retranche une minute au premier instant valide du jour local suivant dans le fuseau IANA du site et enregistre le résultat en UTC. Un rattachement ultérieur conserve cette échéance. Dans le périmètre calendrier, l’OT n’embarque aucune copie de la checklist.
+Les occurrences sont des lignes historiques. Le job inscrit les dates manquantes et avance `next_due_date` dans la même transaction que la création ou le rattachement à un OT. Le curseur technique ne modifie ni la version métier du plan ni sa date de modification. Une nouvelle règle ou une désactivation ne modifie ni leurs dates ni leurs liens. Le rattrapage couvre uniquement les dates survenues depuis le jour de création pendant l’activité du plan. Pour un OT automatique, `work_orders.due_at` (`timestamptz`) représente la dernière minute de la plus ancienne journée locale couverte. Le serveur retranche une minute au premier instant valide du jour local suivant dans le fuseau IANA du site et enregistre le résultat en UTC. Un rattachement ultérieur conserve cette échéance. Dans le périmètre calendrier, l’OT n’embarque aucune copie de la checklist.
 
 ## 3. Tables de synchronisation
 

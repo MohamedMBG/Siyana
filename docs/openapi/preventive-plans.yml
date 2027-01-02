@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Plans préventifs calendrier
   version: 1.0.0
-  description: Gestion des plans par le responsable maintenance dans ses sites.
+  description: Gestion des plans et consultation des occurrences par le responsable maintenance dans ses sites.
 servers:
   - url: /
 paths:
@@ -94,6 +94,46 @@ paths:
         '403': {$ref: '#/components/responses/PreventivePlanForbidden'}
         '404': {$ref: '#/components/responses/PreventivePlanNotFound'}
         '409': {$ref: '#/components/responses/PreventivePlanConflict'}
+  /api/v1/preventive-occurrences:
+    get:
+      operationId: listPreventiveOccurrences
+      security: [{bearerAuth: []}]
+      summary: Lister les dates couvertes par un OT du périmètre du responsable
+      parameters:
+        - {name: workOrderId, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: after, in: query, schema: {$ref: '#/components/schemas/Anchor'}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: Page d’occurrences par date civile croissante. Liste vide si l’OT visible n’en couvre aucune.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextAfter]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [planId, dueDate, workOrderId]
+                      properties:
+                        planId: {type: string, format: uuid}
+                        dueDate: {$ref: '#/components/schemas/Anchor'}
+                        workOrderId: {type: string, format: uuid}
+                  nextAfter: {type: string, format: date, nullable: true}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PreventivePlanForbidden'}
+        '404':
+          description: OT inconnu ou hors site (WORK_ORDER_NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: {type: string, enum: [WORK_ORDER_NOT_FOUND]}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
