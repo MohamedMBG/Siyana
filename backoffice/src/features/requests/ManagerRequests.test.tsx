@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { fr } from '../../app/fr';
 import { AccountChanged, ApiError, type InterventionRequest } from '../../shared/api';
 import { readReason } from '../../shared/ui';
-import { DecisionForm, decideOrReload, decisionFailure } from './ManagerRequests';
+import { DecisionForm, acceptanceChoice, decideOrReload, decisionFailure } from './ManagerRequests';
 import { RequestDetail } from './Requests';
 
 const submitted: InterventionRequest = {
@@ -58,4 +58,23 @@ test('INT02_manager sees the author and reason of every decided request', () => 
   const html = renderToStaticMarkup(<RequestDetail item={decided} machines={[]} />);
   expect(html).toContain(fr.requestedBy);
   expect(html).toContain('Doublon fictif');
+});
+
+test('PAN01_a stopped request requires an explicit choice and an explanation for a corrected start', () => {
+  const stopped = { ...submitted, machineStopped: true, stoppedAt: '2026-08-09T09:00:00Z' };
+  expect(acceptanceChoice(stopped, '', '', '', [])).toBeUndefined();
+  expect(acceptanceChoice(stopped, 'new', '', '', [])).toEqual({ startedAt: stopped.stoppedAt });
+  expect(acceptanceChoice(stopped, 'new', '2026-08-09T09:30', '', [])).toBeUndefined();
+  expect(acceptanceChoice(stopped, 'new', '2026-08-09T09:30', ' Heure vérifiée ', [])).toEqual({
+    startedAt: '2026-08-09T08:30:00.000Z', startReason: 'Heure vérifiée',
+  });
+  expect(acceptanceChoice(submitted, '', '', '', [])).toEqual({});
+  expect(acceptanceChoice(submitted, 'new', '', '', [])).toBeUndefined();
+});
+
+test('PAN01_the open-episode conflict preserves the form instead of reloading the requests', async () => {
+  const reload = vi.fn();
+  const conflict = new ApiError(409, 'FAILURE_EPISODE_ALREADY_OPEN');
+  expect(await decideOrReload(() => Promise.reject(conflict), reload)).toBe(fr.failureEpisodeAlreadyOpen);
+  expect(reload).not.toHaveBeenCalled();
 });

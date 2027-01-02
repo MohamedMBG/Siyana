@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { fr } from '../../app/fr';
 import {
-  AccountChanged, ApiError, decideInterventionRequest, listInterventionRequests, listMachines, Status,
-  type InterventionRequest, type MachineSummary,
+  AccountChanged, ApiError, decideInterventionRequest, listFailureEpisodes, listInterventionRequests, listMachines, Status,
+  type AcceptRequestDecision, type FailureEpisode, type InterventionRequest, type MachineSummary,
 } from '../../shared/api';
 import { connectionError, useTasks, type Call, type SectionProps } from '../../shared/section';
-import { siteTime } from '../../shared/siteTime';
-import { Feedback, PageHeader, ReasonForm, Tabs } from '../../shared/ui';
+import { isSiteTime, siteTime, siteTimeToUtc } from '../../shared/siteTime';
+import { Feedback, PageHeader, ReasonForm, readReason, Tabs } from '../../shared/ui';
 import { RequestDetail, RequestTable } from './Requests';
 
 export function decisionFailure(failure: unknown) {
@@ -14,6 +14,7 @@ export function decisionFailure(failure: unknown) {
     if (failure.status === 400) return fr.decisionInvalid;
     if (failure.status === 403) return fr.managerForbidden;
     if (failure.status === 404) return fr.decisionNotFound;
+    if (failure.code === 'FAILURE_EPISODE_ALREADY_OPEN') return fr.failureEpisodeAlreadyOpen;
     if (failure.status === 409) return fr.decisionConflict;
   }
   return fr.decisionUncertain;
@@ -26,6 +27,7 @@ export async function decideOrReload(decide: () => Promise<unknown>, reload: () 
     return undefined;
   } catch (failure) {
     if (!(failure instanceof ApiError && failure.status === 409)) throw failure;
+    if (failure.code === 'FAILURE_EPISODE_ALREADY_OPEN') return fr.failureEpisodeAlreadyOpen;
     try {
       await reload();
     } catch (unread) {
@@ -36,14 +38,52 @@ export async function decideOrReload(decide: () => Promise<unknown>, reload: () 
   }
 }
 
-export function DecisionForm({ request, busy, onDecide }: {
-  request: InterventionRequest; busy: boolean; onDecide: (id: string, decision: 'accept' | 'reject', reason: string) => void;
+export function acceptanceChoice(request: InterventionRequest, selected: string, correction: string, reason: string,
+  episodes: FailureEpisode[]): Omit<AcceptRequestDecision, 'reason'> | undefined {
+  if (!selected) return request.machineStopped ? undefined : {};
+  if (selected !== 'new') return episodes.some((item) => item.id === selected) ? { failureEpisodeId: selected } : undefined;
+  if (!request.stoppedAt) return undefined;
+  if (!correction) return { startedAt: request.stoppedAt };
+  const startReason = readReason(reason);
+  return startReason && isSiteTime(correction) ? { startedAt: siteTimeToUtc(correction), startReason } : undefined;
+}
+
+export function DecisionForm({ request, busy, episodes = [], onDecide }: {
+  request: InterventionRequest; busy: boolean; episodes?: FailureEpisode[];
+  onDecide: (id: string, decision: 'accept' | 'reject', input: AcceptRequestDecision) => void;
 }) {
+  const [selected, setSelected] = useState('');
+  const [correction, setCorrection] = useState('');
+  const [startReason, setStartReason] = useState('');
+  const choice = acceptanceChoice(request, selected, correction, startReason, episodes);
   return (
     <ReasonForm title={fr.decision} label={fr.decisionReason} busy={busy} actions={[
-      { label: fr.rejectRequest, danger: true, onConfirm: (reason) => onDecide(request.id, 'reject', reason) },
-      { label: fr.acceptRequest, onConfirm: (reason) => onDecide(request.id, 'accept', reason) },
-    ]} />
+      { label: fr.rejectRequest, danger: true, onConfirm: (reason) => onDecide(request.id, 'reject', { reason }) },
+      { label: fr.acceptRequest, disabled: !choice, onConfirm: (reason) => {
+        if (choice) onDecide(request.id, 'accept', { reason, ...choice });
+      } },
+    ]}>
+      <label>{fr.failureEpisode}{' '}
+        <select name="failureEpisode" value={selected} disabled={busy}
+          onChange={(event) => setSelected(event.target.value)}>
+          <option value="">{request.machineStopped ? fr.chooseFailureEpisode : fr.noFailureEpisode}</option>
+          {request.machineStopped && <option value="new">{fr.openFailureEpisode}</option>}
+          {episodes.map((item) => <option key={item.id} value={item.id}>
+            {siteTime(item.startedAt)} — {item.restoredAt ? `${fr.episodeRestored} ${siteTime(item.restoredAt)}` : fr.episodeOpen}
+          </option>)}
+        </select>
+      </label>
+      {selected === 'new' && <>
+        <label>{fr.correctedEpisodeStart}{' '}
+          <input type="datetime-local" name="startedAt" value={correction} disabled={busy}
+            onChange={(event) => setCorrection(event.target.value)} />
+        </label>
+        {correction && <label>{fr.episodeStartReason}{' '}
+          <input name="startReason" required value={startReason} disabled={busy}
+            onChange={(event) => setStartReason(event.target.value)} />
+        </label>}
+      </>}
+    </ReasonForm>
   );
 }
 
@@ -53,6 +93,7 @@ export function ManagerRequests(props: SectionProps) {
   const [items, setItems] = useState<InterventionRequest[]>();
   const [machines, setMachines] = useState<MachineSummary[]>([]);
   const [selected, setSelected] = useState<InterventionRequest>();
+  const [episodes, setEpisodes] = useState<FailureEpisode[]>([]);
 
   function clear() {
     setItems(undefined);
@@ -77,13 +118,14 @@ export function ManagerRequests(props: SectionProps) {
   const loadOnOpen = useEffectEvent(load);
   useEffect(() => { void loadOnOpen('SUBMITTED'); }, []);
 
-  function decide(id: string, decision: 'accept' | 'reject', reason: string) {
+  function decide(id: string, decision: 'accept' | 'reject', input: AcceptRequestDecision) {
     void run(async (call) => {
       const refusal = await decideOrReload(
-        () => call((session, keep) => decideInterventionRequest(session, keep, id, decision, { reason })),
+        () => call((session, keep) => decideInterventionRequest(session, keep, id, decision, input)),
         () => read(call, status),
       );
       if (refusal) {
+        if (refusal === fr.failureEpisodeAlreadyOpen && selected) await readEpisodes(call, selected.equipmentId);
         report(refusal);
         return;
       }
@@ -97,9 +139,20 @@ export function ManagerRequests(props: SectionProps) {
     }, true);
   }
 
+  async function readEpisodes(call: Call, equipmentId: string) {
+    setEpisodes(await call((session, keep) => listFailureEpisodes(session, keep, equipmentId)));
+  }
+
   function open(item?: InterventionRequest) {
     setSelected(item);
+    setEpisodes([]);
     report('');
+    if (item?.status === 'SUBMITTED') {
+      void run((call) => readEpisodes(call, item.equipmentId), (failure) => {
+        if (failure instanceof ApiError && (failure.status === 403 || failure.status === 404)) clear();
+        report(decisionFailure(failure));
+      });
+    }
   }
 
   const feedback = <Feedback busy={busy} error={error} notice={notice} />;
@@ -111,7 +164,7 @@ export function ManagerRequests(props: SectionProps) {
         {feedback}
         <div className="columns">
           <RequestDetail item={selected} machines={machines} />
-          {selected.status === 'SUBMITTED' && <DecisionForm request={selected} busy={busy} onDecide={decide} />}
+          {selected.status === 'SUBMITTED' && <DecisionForm key={selected.id} request={selected} busy={busy} episodes={episodes} onDecide={decide} />}
         </div>
       </>
     );

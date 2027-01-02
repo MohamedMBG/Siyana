@@ -110,9 +110,10 @@ export function readReason(value: string) {
   return reason && [...reason].length <= 1000 && !/\p{Cc}/u.test(reason) ? reason : null;
 }
 
-export function ReasonForm({ title, intro, label, busy, actions }: {
+export function ReasonForm({ title, intro, label, busy, actions, children }: {
   title: string; intro?: string; label: string; busy: boolean;
-  actions: { label: string; danger?: boolean; onConfirm: (reason: string) => void }[];
+  actions: { label: string; danger?: boolean; disabled?: boolean; onConfirm: (reason: string) => void }[];
+  children?: ReactNode;
 }) {
   const [invalid, setInvalid] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -133,9 +134,10 @@ export function ReasonForm({ title, intro, label, busy, actions }: {
       <p className="hint" id="reason-rule" role={invalid ? 'alert' : undefined}>
         {invalid ? fr.missingReason : fr.reasonRule}
       </p>
+      {children}
       <div className="actions">
         {actions.map((action) => (
-          <SendButton key={action.label} type="button" className={action.danger ? 'danger' : undefined} disabled={busy}
+          <SendButton key={action.label} type="button" className={action.danger ? 'danger' : undefined} disabled={busy || action.disabled}
             onClick={() => confirm(action.onConfirm)}>{action.label}</SendButton>
         ))}
       </div>

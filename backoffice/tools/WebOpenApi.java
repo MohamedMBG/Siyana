@@ -24,6 +24,7 @@ class WebOpenApi {
                     "listInterventionRequests",
                     "acceptInterventionRequest",
                     "rejectInterventionRequest",
+                    "listFailureEpisodes",
                     "listWorkOrders",
                     "createWorkOrder",
                     "getWorkOrder",
@@ -145,11 +146,14 @@ class WebOpenApi {
         var accept = operations.get("acceptInterventionRequest");
         var reject = operations.get("rejectInterventionRequest");
         if (!request.equals(arrayItems(operations.get("listInterventionRequests")))
-                || !request.equals(responseSchema(accept)) || !request.equals(responseSchema(reject))
-                || !requestSchema(accept).equals(requestSchema(reject))) {
-            throw new IllegalArgumentException("Expected the same intervention request and decision schemas");
+                || !request.equals(responseSchema(accept)) || !request.equals(responseSchema(reject))) {
+            throw new IllegalArgumentException("Expected the same intervention request response schemas");
         }
-        appendType(generated, enums, requests, "RequestDecision", requestSchema(accept));
+        appendType(generated, enums, requests, "RequestDecision", requestSchema(reject));
+        appendType(generated, enums, requests, "AcceptRequestDecision", requestSchema(accept));
+        var episodePage = map(responseSchema(operations.get("listFailureEpisodes")).get("properties"));
+        appendType(generated, enums, requests, "FailureEpisode",
+                component(requests, map(map(episodePage.get("items")).get("items"))));
         var create = operations.get("createWorkOrder");
         var assign = operations.get("assignWorkOrder");
         var orders = create.document();
