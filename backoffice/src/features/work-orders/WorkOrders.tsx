@@ -7,9 +7,9 @@ import {
 import { connectionError, useTasks, type Call, type SectionProps } from '../../shared/section';
 import { siteTime } from '../../shared/siteTime';
 import {
-  Badge, DataTable, Details, Feedback, Icon, levelTones, machineLabel, Notice, PageHeader, Tabs, type Tone,
+  Badge, DataTable, Details, Feedback, Icon, levelTones, machineLabel, Notice, PageHeader, Tabs, type Refusal, type Tone,
 } from '../../shared/ui';
-import { EndForm, PlanningForm, readPlanning, readWorkOrder, WorkOrderForm, type Refusal } from './WorkOrderForms';
+import { EndForm, PlanningForm, readPlanning, readWorkOrder, WorkOrderForm } from './WorkOrderForms';
 
 const statusTones: Record<WorkOrderStatus, Tone> = {
   NEW: 'blue', PLANNED: 'green', IN_PROGRESS: 'blue', WAITING_PART: 'amber', CANCELLED: 'neutral',

@@ -5,9 +5,7 @@ import {
   type WorkOrderInput, type WorkOrderStatus,
 } from '../../shared/api';
 import { isSiteTime, siteTimeInput, siteTimeToUtc } from '../../shared/siteTime';
-import { fieldError, machineLabel, ReasonForm, SendButton } from '../../shared/ui';
-
-export type Refusal = { field: string; message: string };
+import { fieldError, machineLabel, ReasonForm, SendButton, type Refusal } from '../../shared/ui';
 
 // An OT that answers a DI is corrective and concerns its machine (ADR-041).
 export function readWorkOrder(data: FormData, accepted: InterventionRequest[]): WorkOrderInput | Refusal {

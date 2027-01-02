@@ -1,13 +1,14 @@
 import {
   Kind, operations, Priority, Severity, Status, webClientHeader, WorkOrderStatus, type AssignmentInput,
   type Credentials, type InterventionRequest, type InterventionRequestInput, type MachineSummary,
-  type PasswordChange, type RequestDecision, type Technician, type Tokens, type TransitionInput, type WorkOrder,
+  type PasswordChange, type PlanDetail, type PlanEdit, type PlanInput, type PlanSummary, type RequestDecision, type Technician, type Tokens, type TransitionInput, type WorkOrder,
   type WorkOrderInput,
 } from './openapi';
 
 export { Kind, Priority, Severity, Status, WorkOrderStatus } from './openapi';
 export type {
-  AssignmentInput, InterventionRequest, InterventionRequestInput, MachineSummary, RequestDecision, Technician,
+  AssignmentInput, InterventionRequest, InterventionRequestInput, MachineSummary, PlanDetail, PlanEdit, PlanInput, PlanSummary,
+  RequestDecision, Technician,
   WorkOrder, WorkOrderInput,
 } from './openapi';
 
@@ -149,6 +150,22 @@ const isWorkOrder = matches<WorkOrder>({
   version: isVersion,
   createdBy: isId,
   createdAt: isInstant,
+});
+
+const planFields: Record<keyof PlanSummary, Check> = {
+  id: isId,
+  equipmentId: isId,
+  siteId: isId,
+  frequencyDays: (value) => isVersion(value) && Number(value) > 0,
+  anchorDate: (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value),
+  active: (value) => typeof value === 'boolean',
+  version: isVersion,
+  createdAt: isInstant,
+  updatedAt: isInstant,
+};
+const isPlanSummary = matches<PlanSummary>(planFields);
+const isPlanDetail = matches<PlanDetail>({
+  ...planFields, checklist: (value) => Array.isArray(value) && value.every(isText),
 });
 
 const isTechnician = matches<Technician>({ id: isId, email: isText });
@@ -322,4 +339,52 @@ export function endWorkOrder(
   const operation = { ...route, path: route.path.replace('{command}', command) };
   return authorized(current, keep, (accessToken) => sendWorkOrder(operation, accessToken, input,
     (order) => order.id === id && order.status === 'CANCELLED'));
+}
+
+// Reads every page. A cursor that does not advance is refused, or the same page would be read forever.
+export async function listPlans(current: Session, keep: (renewed: Session) => void) {
+  return authorized(current, keep, async (accessToken) => {
+    const plans: PlanSummary[] = [];
+    let after: string | null = null;
+    do {
+      const path: string = `${operations.listPreventivePlans.path}?limit=100${after ? `&after=${after}` : ''}`;
+      const response = await request({ ...operations.listPreventivePlans, path }, bearer(accessToken));
+      const page = await response.json() as { items?: unknown; nextAfter?: unknown } | null;
+      const next = page?.nextAfter;
+      if (!Array.isArray(page?.items) || !page.items.every(isPlanSummary) ||
+          (next !== null && (page.items.length === 0 || next !== page.items.at(-1)?.id || next === after))) {
+        throw new Error('Invalid preventive plan page');
+      }
+      plans.push(...page.items);
+      after = next as string | null;
+    } while (after);
+    return plans;
+  });
+}
+
+async function sendPlan(operation: Operation, accessToken: string, input: unknown, expected: (plan: PlanDetail) => boolean) {
+  const response = await request(operation, bearer(accessToken, input));
+  const plan: unknown = await response.json();
+  if (!isPlanDetail(plan) || !expected(plan)) throw new Error('Invalid preventive plan response');
+  return plan;
+}
+
+export function createPlan(current: Session, keep: (renewed: Session) => void, input: PlanInput) {
+  return authorized(current, keep, (accessToken) => sendPlan(operations.createPreventivePlan, accessToken, input,
+    (plan) => plan.active && plan.equipmentId === input.equipmentId));
+}
+
+export function getPlan(current: Session, keep: (renewed: Session) => void, id: string) {
+  const route = withId(operations.getPreventivePlan, 'planId', id);
+  return authorized(current, keep, (accessToken) => sendPlan(route, accessToken, undefined, (plan) => plan.id === id));
+}
+
+export function editPlan(current: Session, keep: (renewed: Session) => void, id: string, input: PlanEdit) {
+  const route = withId(operations.editPreventivePlan, 'planId', id);
+  return authorized(current, keep, (accessToken) => sendPlan(route, accessToken, input, (plan) => plan.id === id && plan.active));
+}
+
+export function deactivatePlan(current: Session, keep: (renewed: Session) => void, id: string, version: number) {
+  const route = withId(operations.deactivatePreventivePlan, 'planId', id);
+  return authorized(current, keep, (accessToken) => sendPlan(route, accessToken, { version }, (plan) => plan.id === id && !plan.active));
 }
