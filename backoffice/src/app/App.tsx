@@ -4,7 +4,6 @@ import {
 } from '../shared/api';
 import { connectionError } from '../shared/section';
 import { Icon, Logo, Notice, PasswordField, useOnline } from '../shared/ui';
-import workshop from '../assets/atelier.webp';
 import { fr } from './fr';
 import { allowedSections, type Section } from './sections';
 
@@ -66,7 +65,6 @@ function Access({ title, intro, children }: { title: string; intro: string; chil
         <div className="brand"><Logo /><span aria-hidden="true">{fr.productName.toLowerCase()}</span></div>
         <p className="tagline">{fr.tagline}</p>
         <p>{fr.scope}</p>
-        <img src={workshop} alt="" width="1100" height="733" />
       </div>
       <main>
         <h1>{title}</h1>

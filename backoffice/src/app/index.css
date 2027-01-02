@@ -311,16 +311,6 @@ input[type='radio'] {
   letter-spacing: -0.02em;
 }
 
-.showcase img {
-  flex: 1 1 12rem;
-  width: 100%;
-  min-height: 0;
-  height: 12rem;
-  margin-top: 1.5rem;
-  border-radius: 18px;
-  object-fit: cover;
-}
-
 .access main {
   display: grid;
   align-content: center;
