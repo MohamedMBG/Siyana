@@ -334,7 +334,7 @@ class AccountIntegrationTest {
                                         .iterator()
                                         .next()
                                         .matches(
-                                                "/api/v1/(admin/.+|sites|work-orders.*|machines.*|intervention-requests.*)"))
+                                                "/api/v1/(admin/.+|sites|work-orders.*|machines.*|intervention-requests.*|failure-episodes.*)"))
                         .collect(
                                 Collectors.groupingBy(
                                         entry ->
