@@ -440,6 +440,11 @@ input[type='radio'] {
   gap: 1rem;
 }
 
+.columns > div:not(.notice) {
+  display: grid;
+  gap: 1rem;
+}
+
 .card {
   padding: 1.35rem;
   border: 1px solid var(--border);
@@ -471,6 +476,10 @@ section.card h2 {
 
 section.card .badges + h2, section.card dl + h2 {
   margin-top: 1.25rem;
+}
+
+section.card .badges + dl {
+  margin-top: 0.75rem;
 }
 
 /* Status: the text always carries the meaning, the colour only supports it. */

@@ -25,7 +25,11 @@ class WebOpenApi {
                     "acceptInterventionRequest",
                     "rejectInterventionRequest",
                     "listWorkOrders",
-                    "createWorkOrder");
+                    "createWorkOrder",
+                    "getWorkOrder",
+                    "listAssignableTechnicians",
+                    "assignWorkOrder",
+                    "transitionWorkOrder");
 
     private static final Pattern PATH_REFERENCE = Pattern.compile("\\./openapi/([a-z-]+\\.yml)#/paths/(.+)");
 
@@ -57,7 +61,7 @@ class WebOpenApi {
                 var refPath = reference.group(2).replace("~1", "/").replace("~0", "~");
                 item = map(map(document.get("paths")).get(refPath));
             }
-            for (var method : List.of("get", "post")) {
+            for (var method : List.of("get", "post", "put")) {
                 if (item.get(method) instanceof Map<?, ?> operation
                         && operation.get("operationId") instanceof String name
                         && OPERATIONS.contains(name)) {
@@ -142,13 +146,20 @@ class WebOpenApi {
         }
         appendType(generated, enums, requests, "RequestDecision", requestSchema(accept));
         var create = operations.get("createWorkOrder");
+        var assign = operations.get("assignWorkOrder");
         var orders = create.document();
         var order = responseSchema(create);
-        if (!order.equals(arrayItems(operations.get("listWorkOrders")))) {
+        var transition = operations.get("transitionWorkOrder");
+        if (!order.equals(arrayItems(operations.get("listWorkOrders"))) || !order.equals(responseSchema(assign))
+                || !order.equals(responseSchema(operations.get("getWorkOrder")))
+                || !order.equals(responseSchema(transition))) {
             throw new IllegalArgumentException("Expected the same work order schema");
         }
         appendType(generated, enums, orders, "WorkOrderInput", requestSchema(create));
         appendType(generated, enums, orders, "WorkOrder", order);
+        appendType(generated, enums, orders, "Technician", arrayItems(operations.get("listAssignableTechnicians")));
+        appendType(generated, enums, orders, "AssignmentInput", requestSchema(assign));
+        appendType(generated, enums, orders, "TransitionInput", requestSchema(transition));
         Files.writeString(Path.of("backoffice/src/shared/openapi.ts"), generated);
     }
 

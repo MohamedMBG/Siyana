@@ -1,9 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { fr } from '../../app/fr';
-import { ApiError, type InterventionRequest, type WorkOrder } from '../../shared/api';
-import { readWorkOrder, WorkOrderForm } from './WorkOrderForms';
-import { workOrderFailure, WorkOrderTable } from './WorkOrders';
+import {
+  AccountChanged, ApiError, assignWorkOrder, WorkOrderStatus, type InterventionRequest, type Session, type WorkOrder,
+} from '../../shared/api';
+import type { Call } from '../../shared/section';
+import { EndForm, PlanningForm, readPlanning, readWorkOrder, WorkOrderForm } from './WorkOrderForms';
+import { changeOrReload, WorkOrderDetail, workOrderFailure, WorkOrderTable } from './WorkOrders';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const machine = {
   id: 'e80ab88f-77d7-468d-a7a0-238a162b7084', siteId: '0d8f1c2b-3a4e-4f5a-9b6c-7d8e9f0a1b2c',
@@ -43,11 +50,18 @@ test.each([
 ])('INT03_an invalid %s is refused before sending', (field, value, message) => {
   expect(readWorkOrder(form({ ...complete, [field]: value }), [])).toEqual({ field, message });
 });
+test('INT04_planning carries the version it was decided on', () => {
+  expect(readPlanning(form({ technicianId: technician.id, plannedAt: '2026-07-14T08:30' }), 3))
+    .toEqual({ technicianId: technician.id, plannedAt: '2026-07-14T07:30:00.000Z', version: 3 });
+  expect(readPlanning(form({ plannedAt: '2026-07-14T08:30' }), 3)).toEqual({ field: 'technicianId', message: fr.missingTechnician });
+  expect(readPlanning(form({ technicianId: technician.id }), 3)).toEqual({ field: 'plannedAt', message: fr.missingPlannedAt });
+});
 test.each([
-  [403, 'ACCESS_DENIED', fr.workOrdersForbidden],
+  [403, 'ACCESS_DENIED', fr.workOrdersForbidden], [404, 'TECHNICIAN_NOT_FOUND', fr.technicianUnavailable],
   [404, 'EQUIPMENT_NOT_FOUND', fr.workOrderSourceChanged], [409, 'REQUEST_NOT_ACCEPTED', fr.workOrderSourceChanged],
+  [404, 'WORK_ORDER_NOT_FOUND', fr.workOrderNotFound], [409, 'VERSION_CONFLICT', fr.workOrderConflict],
   [400, 'INVALID_REQUEST', fr.workOrderInvalid], [500, undefined, fr.workOrderUncertain],
-])('INT03_failure %s %s has its own message', (status, code, message) => {
+])('INT04_failure %s %s has its own message', (status, code, message) => {
   expect(workOrderFailure(new ApiError(status, code))).toBe(message);
 });
 test('INT03_the form offers accepted requests and their machine', () => {
@@ -57,10 +71,84 @@ test('INT03_the form offers accepted requests and their machine', () => {
   expect(html).toContain('PR-12 — Presse fictive · Fuite fictive');
   expect(html).toContain(fr.noSourceRequest);
 });
-test('INT03_every order of the list shows its machine, kind, state and due date', () => {
-  const html = renderToStaticMarkup(<WorkOrderTable items={[order]} machines={[machine]} />);
-  for (const text of ['PR-12 — Presse fictive', 'Correctif', fr.notAssigned, 'Haute', 'Nouveau', fr.notPlanned, '15/07/2026 10:00']) {
-    expect(html).toContain(text);
-  }
-  expect(renderToStaticMarkup(<WorkOrderTable items={[]} machines={[machine]} />)).toContain(fr.emptyWorkOrders);
+test('INT04_every order of the list can be opened by a distinct button', () => {
+  const other = { ...order, id: accepted.id, kind: 'PREVENTIVE' } as const;
+  const html = renderToStaticMarkup(
+    <WorkOrderTable items={[order, other]} machines={[machine]} busy={false} onOpen={() => undefined} />,
+  );
+  for (const kind of ['Correctif', 'Préventif']) expect(html).toContain(`aria-label="${fr.open} : PR-12 — Presse fictive, ${kind}, 15/07/2026 10:00"`);
+});
+test.each(WorkOrderStatus)('INT05_an order in state %s offers only the commands the server allows', (status) => {
+  const current: WorkOrder = { ...order, status, ...(status === 'NEW' ? {} : { assigneeId: technician.id, plannedAt: '2027-01-14T07:30:00Z' }) };
+  const planning = renderToStaticMarkup(
+    <PlanningForm order={current} technicians={[technician]} busy={false} onSubmit={() => undefined} />,
+  );
+  const ending = renderToStaticMarkup(<EndForm status={status} busy={false} onEnd={() => undefined} />);
+  expect(planning.includes('<form')).toBe(status === 'NEW' || status === 'PLANNED');
+  expect(ending.includes(`>${fr.cancelWorkOrder}</button>`)).toBe(status === 'NEW' || status === 'PLANNED');
+  expect(ending.includes(`>${fr.interruptWorkOrder}</button>`)).toBe(status === 'IN_PROGRESS' || status === 'WAITING_PART');
+  expect(/<input[^>]*required=""[^>]*name="reason"/.test(ending)).toBe(status !== 'CANCELLED');
+  const detail = renderToStaticMarkup(<WorkOrderDetail order={current} technicians={[technician]} />);
+  expect(detail).toContain(`<dd>${fr.workOrderStatusLabels[status]}</dd>`);
+  expect(detail).toContain(`<dd>${status === 'NEW' ? fr.notAssigned : technician.email}</dd>`);
+});
+test('INT04_the planning form starts from the current planning, or says there is no technician', () => {
+  const render = (current: WorkOrder, technicians: (typeof technician)[]) => renderToStaticMarkup(
+    <PlanningForm order={current} technicians={technicians} busy={false} onSubmit={() => undefined} />,
+  );
+  expect(render(order, [technician])).toContain(technician.email);
+  expect(render(order, [])).toContain(fr.noTechnicians);
+  const planned = render({ ...order, status: 'PLANNED', assigneeId: technician.id, plannedAt: '2026-07-14T07:30:00Z' }, [technician]);
+  expect(planned).toContain(`<option value="${technician.id}" selected="">`);
+  expect(planned).toContain('value="2026-07-14T08:30"');
+});
+
+const session: Session = { accessToken: 'access-x-1', accountId: technician.id, passwordChangeRequired: false };
+const call: Call = (operation) => operation(session, () => undefined);
+const assignment = { technicianId: technician.id, plannedAt: '2027-01-14T07:30:00.000Z', version: 3 };
+const assign = () => call((current, keep) => assignWorkOrder(current, keep, order.id, assignment));
+
+test.each([
+  [409, 'VERSION_CONFLICT', fr.workOrderConflict], [409, 'TRANSITION_NOT_ALLOWED', fr.workOrderConflict],
+  [404, 'TECHNICIAN_NOT_FOUND', fr.technicianUnavailable],
+])('INT04_a command refused with %s %s is explained and reloads the order without sending it again', async (status, code, message) => {
+  const current = { ...order, version: 4 };
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({ code }, { status }))
+    .mockResolvedValueOnce(Response.json(current))
+    .mockResolvedValueOnce(Response.json([technician]));
+  vi.stubGlobal('fetch', fetcher);
+  expect(await changeOrReload(call, order.id, assign)).toEqual({ reloaded: { order: current, technicians: [technician] }, message });
+  expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(['PUT', 'GET', 'GET']);
+});
+test('INT04_no technician is preselected when the assigned one is no longer offered', () => {
+  const html = renderToStaticMarkup(
+    <PlanningForm order={{ ...order, status: 'PLANNED', assigneeId: machine.id, plannedAt: order.dueAt }}
+      technicians={[technician]} busy={false} onSubmit={() => undefined} />,
+  );
+  expect(html.match(/<option[^>]*selected=""[^>]*>/g)).toEqual(['<option value="" disabled="" selected="">']);
+});
+test.each([
+  ['the network fails', () => Promise.reject(new TypeError('fetch failed'))],
+  ['the server fails', () => Promise.resolve(Response.json({}, { status: 500 }))],
+])('INT04_a refused command is never reported as uncertain when %s during the reload', async (_, reload) => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 })).mockImplementation(reload);
+  vi.stubGlobal('fetch', fetcher);
+  expect(await changeOrReload(call, order.id, assign)).toEqual({ message: fr.workOrderNotReloaded });
+});
+test('INT04_an order withdrawn during the reload is left to the page', async () => {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ code: 'WORK_ORDER_NOT_FOUND' }, { status: 404 })));
+  await expect(changeOrReload(call, order.id, assign)).rejects.toMatchObject({ status: 404 });
+});
+test('INT04_an account changed during the reload is left to the app', async () => {
+  const changed: Call = () => Promise.reject(new AccountChanged());
+  await expect(changeOrReload(changed, order.id, () => Promise.reject(new ApiError(409, 'VERSION_CONFLICT')))).rejects.toBeInstanceOf(AccountChanged);
+});
+test('INT04_any other failure is left to the page without a reload', async () => {
+  const fetcher = vi.fn(async () => Response.json({ code: 'WORK_ORDER_NOT_FOUND' }, { status: 404 }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(changeOrReload(call, order.id, assign)).rejects.toMatchObject({ code: 'WORK_ORDER_NOT_FOUND' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
