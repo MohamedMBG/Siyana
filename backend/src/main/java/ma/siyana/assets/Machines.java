@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import ma.siyana.identity.AuditTrail;
 import org.springframework.dao.DuplicateKeyException;
@@ -17,13 +18,21 @@ import org.springframework.transaction.annotation.Transactional;
  * to the caller is answered like an unknown one, so nothing is revealed about other sites.
  */
 @Service
-class Machines {
+public class Machines {
     private final JdbcClient jdbc;
     private final AuditTrail audit;
 
     Machines(JdbcClient jdbc, AuditTrail audit) {
         this.jdbc = jdbc;
         this.audit = audit;
+    }
+
+    /** The site is immutable for an existing machine. */
+    public Optional<UUID> siteOf(UUID equipment) {
+        return jdbc.sql("SELECT site_id FROM siyana.equipment WHERE id = :id")
+                .param("id", equipment)
+                .query(UUID.class)
+                .optional();
     }
 
     static final class NotFound extends RuntimeException {

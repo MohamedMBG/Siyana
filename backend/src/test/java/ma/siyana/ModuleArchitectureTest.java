@@ -16,6 +16,7 @@ class ModuleArchitectureTest {
                     "^\\s+ma\\.siyana\\.(\\w+)\\.\\S+\\s+->\\s+(ma\\.siyana\\.(\\w+)\\.\\S+)\\s+.*$");
     private static final Set<String> MODULE_EXPORTS =
             Set.of(
+                    "ma.siyana.assets.Machines",
                     "ma.siyana.identity.Accounts",
                     "ma.siyana.identity.AuditTrail",
                     "ma.siyana.identity.Role",
