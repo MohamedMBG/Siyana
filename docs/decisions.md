@@ -65,7 +65,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-042 | Scan des QR codes et recherche par code dans l’application mobile (#63, #186) | acceptée | 2026-12-28 |
 | ADR-043 | Rapport d’intervention : diagnostic, actions et temps (#55) | acceptée | 2026-12-28 |
 | ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | acceptée | 2027-01-01 |
-| ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | proposée | 2027-01-01 |
+| ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | acceptée | 2027-01-02 |
 | ADR-046 | Plans préventifs calendrier et génération idempotente | acceptée | 2027-01-02 |
 | ADR-047 | Étiquette QR imprimable d’une machine (#49) | acceptée | 2027-01-02 |
 
@@ -759,12 +759,12 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 
 ### ADR-045 — Données de fuseau du navigateur et heure du Maroc (#98)
 
-- Date : 2027-01-01
-- Statut : proposée
-- Décideur : Mohamed BAGHDAD (développeur A), selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Décision attendue.
+- Date : 2027-01-02
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée.
 - Exigences concernées : NFR-UX-01, INT-01, INT-03, INT-04.
 - Contexte : le back-office convertit les heures du site avec `Intl` et le fuseau `Africa/Casablanca`, donc avec les données de fuseau du navigateur. Le Maroc reste à UTC+0 depuis le 2026-09-20 à 02:00 ; la base de l’IANA le contient depuis la version 2026c, publiée le 2026-07-08. Node 24.19.0, utilisé par les tests, embarque la version 2026b et calcule encore UTC+1. Un navigateur aux données antérieures à 2026c affiche les dates postérieures à ce changement avec une heure de trop ; une heure d’arrêt, une échéance ou une date prévue saisie dans ce navigateur est enregistrée une heure trop tôt, sans avertissement.
-- Décision proposée :
+- Décision :
   1. Garder `Intl` comme seule source du décalage, sans décalage fixe dans le code, comme le demande le [dictionnaire de données](data-dictionary.md).
   2. Exiger pour la recette et le déploiement un navigateur dont les données de fuseau sont en version 2026c ou plus récente. Contrôle : `new Date('2026-12-15T09:00Z').toLocaleString('fr', { timeZone: 'Africa/Casablanca' })` doit afficher 09:00.
   3. Dater les tests de conversion avant le 2026-09-20, où les versions 2026b et 2026c donnent le même résultat, jusqu’à ce que Node embarque la version 2026c.
@@ -776,9 +776,9 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 
 - **Date** 2027-01-02
 - **Statut** acceptée
-- **Décideur** Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée. L’accord porte sur les tables `preventive_plans` et `checklist_items` de V17. La migration V18 sera soumise à son accord avec la tranche de génération.
+- **Décideur** Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée. L’accord du 2027-01-02 couvre V17 (plans et checklist) et V18 (lien plan–OT, occurrences et index de génération).
 - **Exigences** PRE-01 ([#59](https://github.com/MohamedMBG/Siyana/issues/59)), PRE-04 ([#60](https://github.com/MohamedMBG/Siyana/issues/60)), SOC-02, NFR-SEC-01, R15 (calendrier à G3), R35 (G4).
-- **Contexte** Le CDC validé, sections 3, 7 et 8, et les ADR-004 et ADR-011 imposent un plan ancré, une occurrence au plus par date, le rattachement à l’OT ouvert du même plan et le contrôle des sites. Le [dictionnaire](data-dictionary.md#modèle-proposé-pour-les-plans-calendrier-et-leurs-occurrences-pre-01-pre-04) fixe le schéma proposé. Le périmètre couvre la checklist du plan et le backend calendrier. Les compteurs, la vue des échéances et retards PRE-05, la copie et l’exécution de la checklist et les changements de synchronisation, de mobile et de back-office relèvent de livraisons ultérieures.
+- **Contexte** Le CDC validé, sections 3, 7 et 8, et les ADR-004 et ADR-011 imposent un plan ancré, une occurrence au plus par date, le rattachement à l’OT ouvert du même plan et le contrôle des sites. Le [dictionnaire](data-dictionary.md#modèle-des-plans-calendrier-et-de-leurs-occurrences-pre-01-pre-04) fixe le schéma accepté. Le périmètre couvre la checklist du plan et le backend calendrier. Les compteurs, la vue des échéances et retards PRE-05, la copie et l’exécution de la checklist et les changements de synchronisation, de mobile et de back-office relèvent de livraisons ultérieures.
 
 #### Contrat HTTP et accès
 
@@ -820,7 +820,7 @@ La version est vérifiée avant l’état et les échéances en attente. Une mod
 2. Le service existant `workorders.WorkOrders` crée l’OT. Le module expose une façade interne étroite, proposée sous le nom `PreventiveWorkOrders`, déclarée dans les exports du test d’architecture. Elle utilise le même chemin d’insertion que la création manuelle, et exige la transaction ouverte par `preventive` pour la recherche verrouillée et la création. Le chemin manuel conserve ses contrôles de DI, de rôle et de site. Le chemin automatique utilise le plan préalablement autorisé et verrouillé, sans session synthétique ni dépendance aux droits actuels de son créateur. L’OT créé est `PREVENTIVE`, `NORMAL`, `NEW`, version 0, sans DI, sans assignation et sans date planifiée. L’OT automatique conserve le créateur du plan comme auteur d’origine de la règle dans `created_by`. Le lien `preventive_plan_id` identifie sans ambiguïté la génération automatique. La lecture des occurrences autorise d’abord l’OT avec la lecture existante de `WorkOrders`, dans le même instantané que les occurrences.
 3. `workorders` cherche l’OT ouvert par `preventive_plan_id` et verrouille sa ligne avec `FOR NO KEY UPDATE` après celle du plan. Si une transition terminale a pris le verrou en premier, la recherche évalue son nouvel état après attente. Si le rattachement prend le verrou en premier, la transition attend le commit. Les transitions d’OT ne prennent pas le verrou du plan. L’index unique partiel interdit deux OT ouverts d’un même plan, même en présence d’un défaut applicatif. L’ordre des verrous et le fait de ne prendre qu’un plan par transaction évitent un cycle entre deux passages.
 4. Après sélection ou création de l’OT, insérer les occurrences manquantes et avancer le curseur dans la même transaction. Les clés étrangères valident le plan, l’OT et la cohérence de leur équipement et de leur site. La clé `(plan_id, due_date)` est le dernier rempart contre un doublon. Un échec après la création de l’OT ou pendant l’écriture des occurrences annule l’ensemble. Après un commit dont le résultat a été perdu, la reprise retrouve le curseur et les occurrences déjà en base. Elle ne recrée rien. Une erreur d’un plan est journalisée par identifiant et cause technique utile, sans contenu libre, et les autres plans continuent. Le plan en échec reste candidat au passage suivant.
-5. La génération n’écrit dans aucune table de synchronisation. Un OT créé suit ensuite le circuit existant. La planification par le responsable demeure le point d’entrée qui déclenche la projection d’affectation. Les lectures de planification et de techniciens de [#192](https://github.com/MohamedMBG/Siyana/pull/192), les rapports de [#188](https://github.com/MohamedMBG/Siyana/pull/188) et les temps de [#194](https://github.com/MohamedMBG/Siyana/pull/194) conservent leur contrat. Réconcilier à l’intégration les modifications concurrentes de `WorkOrders` et de la liste des exports d’architecture.
+5. La génération n’écrit dans aucune table de synchronisation. Un OT créé suit ensuite le circuit existant. La planification par le responsable demeure le point d’entrée qui déclenche la projection d’affectation. Les lectures de planification et de techniciens de [#192](https://github.com/MohamedMBG/Siyana/pull/192), les rapports de [#188](https://github.com/MohamedMBG/Siyana/pull/188) et les temps de [#194](https://github.com/MohamedMBG/Siyana/pull/194) conservent leur contrat.
 
 #### Vérifications à livrer
 
@@ -836,7 +836,7 @@ Les tests d’intégration utilisent PostgreSQL, une horloge injectée et des ba
 1. **Plans (PRE-01, #59)** — V17 pour les plans et leur checklist, contrat de gestion, accès par site, calcul du premier curseur, édition et désactivation. Prévoir environ 390 lignes modifiées hors migration, réparties entre service et routes (220), vérifications (125), contrat OpenAPI et traçabilité (45). Le critère de génération de #59 est couvert au raccordement de la tranche suivante.
 2. **Génération (PRE-04, #60, achèvement de PRE-01)** — V18 pour le lien plan–OT et les occurrences, job, intégration `WorkOrders` et lecture des dates couvertes. Prévoir environ 400 lignes modifiées hors migration, réparties entre intégration, job et lecture (220), vérifications (135), contrat OpenAPI et traçabilité (45). Recompter avant ouverture des PR, y compris l’impact des adaptations héritées, et signaler un dépassement au découpage.
 
-Démarrer la première tranche après la fusion de #192, #188 et #194. La tranche plans dépend de `Accounts.hasLockedSite` livré par #188. Point de départ vérifié sur `origin/main` à `4648713`. V14 y est la dernière migration. #188 réserve V15, #194 reprend V15 et ajoute V16. Les autres PR ouvertes inspectées ne réclament pas V17 ni V18. Revérifier les numéros au démarrage de chaque tranche et intégrer les prédécesseurs avant la livraison.
+La tranche plans utilise `Accounts.hasLockedSite` livré par #188. V17 a été intégrée par #200. V18 est libre sur la base de la tranche génération (`f998765`).
 
 #### Point ouvert pour EQ-05
 

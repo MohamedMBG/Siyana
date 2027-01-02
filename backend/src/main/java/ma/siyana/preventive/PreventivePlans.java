@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class PreventivePlans {
     private static final ZoneId SITE_ZONE = ZoneId.of("Africa/Casablanca");
-    private static final LocalDate LAST_DATE = LocalDate.of(9999, 12, 31);
+    static final LocalDate LAST_DATE = LocalDate.of(9999, 12, 31);
     private final JdbcClient jdbc;
     private final Clock clock;
     private final Accounts accounts;
@@ -246,6 +246,14 @@ class PreventivePlans {
 
     static LocalDate siteDay(Instant instant) {
         return instant.atZone(SITE_ZONE).toLocalDate();
+    }
+
+    static OffsetDateTime deadline(LocalDate due) {
+        return due.plusDays(1)
+                .atStartOfDay(SITE_ZONE)
+                .toInstant()
+                .minus(1, ChronoUnit.MINUTES)
+                .atOffset(ZoneOffset.UTC);
     }
 
     static LocalDate firstDate(LocalDate anchor, int interval, LocalDate from) {
