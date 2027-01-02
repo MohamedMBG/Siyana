@@ -262,6 +262,34 @@ Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-gén�
 
 Les occurrences sont des lignes historiques. Le job inscrit les dates manquantes et avance `next_due_date` dans la même transaction que la création ou le rattachement à un OT. Le curseur technique ne modifie ni la version métier du plan ni sa date de modification. Une nouvelle règle ou une désactivation ne modifie ni leurs dates ni leurs liens. Le rattrapage couvre uniquement les dates survenues depuis le jour de création pendant l’activité du plan. Pour un OT automatique, `work_orders.due_at` (`timestamptz`) représente la dernière minute de la plus ancienne journée locale couverte. Le serveur retranche une minute au premier instant valide du jour local suivant dans le fuseau IANA du site et enregistre le résultat en UTC. Un rattachement ultérieur conserve cette échéance. Dans le périmètre calendrier, l’OT n’embarque aucune copie de la checklist.
 
+### Modèle proposé des épisodes de panne (V19)
+
+La migration envisagée dans [ADR-048](decisions.md#adr-048--épisodes-de-panne-et-remise-en-service-56-57) ajoute une table dans `siyana` et deux liens facultatifs. Les heures métier et serveur utilisent `timestamptz`, en UTC. Les identifiants référencent des lignes existantes avec `ON DELETE NO ACTION`. Les options métier en attente figurent dans l’ADR.
+
+| Table | Colonne | Type et règle proposée |
+|---|---|---|
+| `failure_episodes` | `id` | `uuid`, clé primaire attribuée par le serveur. Une ligne représente une panne. |
+| | `equipment_id`, `site_id` | `uuid` obligatoires. FK composite `(equipment_id, site_id)` vers `equipment(id, site_id)`. La machine et le site sont repris de la DI et restent fixes. |
+| | `started_at` | `timestamptz` obligatoire. Début effectif validé à l’acceptation et corrigeable par commande motivée. La DI conserve l’heure déclarée d’origine. |
+| | `validated_by`, `validated_at` | `uuid` obligatoire référant `users.id` et `timestamptz` obligatoire. Auteur de session et date serveur de la première validation. L’audit trace les corrections suivantes. |
+| | `restored_at`, `restored_by` | `timestamptz` et `uuid` référant `users.id`. Tous deux nuls pendant l’arrêt, puis renseignés ensemble. L’heure de remise en service est l’heure métier, au plus tôt égale au début. La trace d’audit contient séparément l’heure d’enregistrement. |
+| | `version` | `bigint`, obligatoire, initialisée à 0, `CHECK (version >= 0)`. Incrément par correction ou remise en service. |
+| `intervention_requests` | `failure_episode_id` | `uuid` facultatif. FK `(failure_episode_id, site_id, equipment_id)` vers `failure_episodes(id, site_id, equipment_id)`. `CHECK (failure_episode_id IS NULL OR status = 'ACCEPTED')`. |
+| `work_orders` | `failure_episode_id` | `uuid` facultatif. FK `(request_id, failure_episode_id)` vers `intervention_requests(id, failure_episode_id)` et `CHECK (failure_episode_id IS NULL OR request_id IS NOT NULL)`. La FK V13 garantit le site et la machine de la DI et la contrainte V13 impose un OT correctif lorsqu’une DI est liée. Le service copie le lien lors de la création depuis la DI. |
+
+La base vérifie `(restored_at IS NULL) = (restored_by IS NULL)` et `restored_at IS NULL OR restored_at >= started_at`. La borne `started_at <= validated_at` reste soumise à A4b, ainsi que le refus d’une remise en service postérieure à sa validation serveur dans le service. Les unicités `failure_episodes(id, site_id, equipment_id)` et `intervention_requests(id, failure_episode_id)` servent de cibles aux FK composites. Aucun lien d’épisode n’est rempli pour l’historique existant. Une FK nullable ne force pas l’héritage de l’épisode dans un OT dont le lien est vide. Cette copie et l’immuabilité des liens après leur établissement relèvent des commandes.
+
+Proposer les index `failure_episodes(site_id, equipment_id, id)` pour la liste paginée, `intervention_requests(failure_episode_id)` et `work_orders(failure_episode_id)` pour retrouver les liens renseignés. La recherche des candidats se limite à la machine. L’unicité éventuelle d’un épisode ouvert par machine reste soumise à A2a.
+
+| Action dans `audit_events` | Ressource | `details` |
+|---|---|---|
+| `FAILURE_EPISODE_STARTED` | `FAILURE_EPISODE` | `requestId`, `declaredStoppedAt`, `startedAt`, `startReason` si l’heure diffère. |
+| `FAILURE_EPISODE_START_CORRECTED` | `FAILURE_EPISODE` | `previousStartedAt`, `startedAt`, `reason` et `version`. |
+| `FAILURE_EPISODE_RESTORED` | `FAILURE_EPISODE` | `restoredAt` et `version`. |
+| `REQUEST_ACCEPTED` | `INTERVENTION_REQUEST` | Champs existants et `failureEpisodeId` en cas de rattachement. |
+
+Les lignes `downtime_intervals` et `repair_sessions` restent conceptuelles jusqu’à PAN-04.
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |
