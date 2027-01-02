@@ -6,7 +6,7 @@ import static ma.siyana.assets.SiteIntegrationTest.assign;
 import static ma.siyana.assets.SiteIntegrationTest.equipment;
 import static ma.siyana.assets.SiteIntegrationTest.line;
 import static ma.siyana.assets.SiteIntegrationTest.login;
-import static ma.siyana.assets.SiteIntegrationTest.run;
+import static ma.siyana.assets.SiteIntegrationTest.runWithContext;
 import static ma.siyana.assets.SiteIntegrationTest.send;
 import static ma.siyana.assets.SiteIntegrationTest.sendDuringSiteRemoval;
 import static ma.siyana.assets.SiteIntegrationTest.site;
@@ -46,6 +46,7 @@ class WorkOrderPlanningIntegrationTest {
 
     /** One site with its machine, a manager and two technicians, all logged in. */
     record Site(
+            WorkOrders orders,
             JdbcTemplate jdbc,
             HttpClient http,
             String api,
@@ -117,7 +118,7 @@ class WorkOrderPlanningIntegrationTest {
     }
 
     static void withSite(SiteScenario scenario) throws Exception {
-        run((jdbc, http, api) -> {
+        runWithContext((context, jdbc, http, api) -> {
             UUID casablanca = site(jdbc, "CAS");
             UUID machine = equipment(jdbc, casablanca, line(jdbc, casablanca, "CAS-L1"));
             UUID manager = account(jdbc, "manager@example.invalid", "MAINTENANCE_MANAGER");
@@ -128,6 +129,7 @@ class WorkOrderPlanningIntegrationTest {
             }
             scenario.run(
                     new Site(
+                            context.getBean(WorkOrders.class),
                             jdbc,
                             http,
                             api,

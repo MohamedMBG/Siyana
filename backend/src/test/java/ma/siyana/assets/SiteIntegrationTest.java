@@ -36,6 +36,12 @@ public class SiteIntegrationTest {
         void run(JdbcTemplate jdbc, HttpClient http, String api) throws Exception;
     }
 
+    public interface ContextScenario {
+        void run(
+                WebServerApplicationContext context, JdbcTemplate jdbc, HttpClient http, String api)
+                throws Exception;
+    }
+
     public interface Request {
         HttpResponse<String> send() throws Exception;
     }
@@ -312,6 +318,10 @@ public class SiteIntegrationTest {
     }
 
     public static void run(Scenario scenario) throws Exception {
+        runWithContext((context, jdbc, http, api) -> scenario.run(jdbc, http, api));
+    }
+
+    public static void runWithContext(ContextScenario scenario) throws Exception {
         String base = "jdbc:postgresql://127.0.0.1:54329/";
         String database = "site_test_" + UUID.randomUUID().toString().replace("-", "");
         var server =
@@ -332,6 +342,7 @@ public class SiteIntegrationTest {
                                         + Base64.getEncoder().encodeToString(key));
                 var http = HttpClient.newHttpClient()) {
             scenario.run(
+                    (WebServerApplicationContext) context,
                     context.getBean(JdbcTemplate.class),
                     http,
                     "http://127.0.0.1:"
