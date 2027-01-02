@@ -551,6 +551,20 @@ section.card .badges + dl {
   padding: 0 1.25rem;
 }
 
+.machine-label {
+  display: grid;
+  justify-items: center;
+  width: 8cm;
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.machine-label svg {
+  width: 6cm;
+  max-width: 100%;
+}
+
 table {
   width: 100%;
   margin-top: 1rem;
@@ -764,5 +778,20 @@ dt, dd {
 
   .columns form > :is(h2, p, fieldset, .actions, .wide) {
     grid-column: 1 / -1;
+  }
+}
+
+/* Only the label goes on paper. */
+@media print {
+  :root:has(.machine-label), body:has(.machine-label) {
+    background: #fff;
+  }
+
+  .shell:has(.machine-label) {
+    display: block;
+  }
+
+  .shell:has(.machine-label) .sidebar, .shell main:has(.machine-label) > :not(.machine-label) {
+    display: none;
   }
 }

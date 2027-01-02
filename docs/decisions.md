@@ -67,6 +67,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | acceptée | 2027-01-01 |
 | ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | proposée | 2027-01-01 |
 | ADR-046 | Plans préventifs calendrier et génération idempotente | V17 acceptée, V18 en attente d’accord | 2027-01-02 |
+| ADR-047 | Étiquette QR imprimable d’une machine (#49) | acceptée | 2027-01-02 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -842,3 +843,18 @@ La tranche plans utilise `Accounts.hasLockedSite` livré par #188. V17 a été i
 L’archivage de la machine est hors périmètre de cette décision. EQ-05 doit trancher le devenir des plans actifs lorsqu’une machine est archivée, en particulier la suspension de la génération et la conservation de l’historique. L’état courant `OUT_OF_SERVICE` est distinct de l’archivage (ADR-036).
 
 La liste d’occurrences matérialise le rattrapage sans dupliquer ses dates sur l’OT. Une colonne d’OT courant sur le plan, un OT par date manquée et un verrou global de job ajouteraient des écritures ou des blocages sans fournir de garantie supplémentaire. Réexaminer le lot par plan si un rattrapage mesuré à la volumétrie cible retarde le passage suivant, et les états ouverts à l’intégration des transitions de fin et de clôture.
+
+### ADR-047 — Étiquette QR imprimable d’une machine (#49)
+
+- Date : 2027-01-02
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests), pour la dépendance `uqr`. Aucune revue du développeur B n’est enregistrée.
+- Exigences concernées : EQ-03, MOB-02, R34.
+- Contexte : EQ-03 demande un QR imprimable depuis le web. [ADR-042](#adr-042--scan-des-qr-codes-et-recherche-par-code-dans-lapplication-mobile-63-186) fixe son contenu : l’UUID de la machine seul. Le back-office n’a aucun composant qui dessine un QR.
+- Décision :
+  1. La liste des équipements ouvre l’étiquette d’une machine : QR de 6 cm, code et nom. L’impression passe par le navigateur et ne garde que l’étiquette.
+  2. Le QR est calculé dans le navigateur à partir de la liste déjà chargée, avec le niveau de correction Q, qui tolère environ 25 % de perte sur une étiquette salie, et la marge de 4 modules de la norme. Aucune route ni donnée n’est ajoutée.
+  3. Ajouter `uqr` 0.1.3 aux dépendances d’exécution du back-office : licence MIT, aucune dépendance, 79 278 octets décompressés selon le registre npm. [uqr](https://www.npmjs.com/package/uqr/v/0.1.3)
+- Alternatives écartées : `qrcode`, qui apporte trois dépendances ; `qrcode-generator`, sans dépendance mais sept fois plus volumineux ; un encodeur écrit dans le projet, à maintenir et à vérifier soi-même ; une image produite par le serveur, qui ajouterait une route et une dépendance au backend.
+- Conséquences : les étiquettes s’impriment une par une. Une étiquette reste valable quand le code ou le nom change, mais le texte imprimé devient ancien.
+- Condition de réexamen : avis de sécurité ou abandon de `uqr`, besoin d’imprimer plusieurs étiquettes à la fois, ou lecture difficile d’une étiquette papier lors de R34.
