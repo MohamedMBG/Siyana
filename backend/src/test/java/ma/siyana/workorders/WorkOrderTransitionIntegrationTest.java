@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import ma.siyana.assets.SiteIntegrationTest.Request;
 import ma.siyana.workorders.WorkOrderPlanningIntegrationTest.Site;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class WorkOrderTransitionIntegrationTest {
     private static final List<String> COMMANDS =
@@ -403,7 +404,7 @@ class WorkOrderTransitionIntegrationTest {
         });
     }
 
-    private static HttpResponse<String> sendDuringRoleRemoval(
+    static HttpResponse<String> sendDuringRoleRemoval(
             Site site, String id, UUID account, String role, Request request) throws Exception {
         try (var pool = Executors.newSingleThreadExecutor();
                 var connection = site.jdbc().getDataSource().getConnection()) {
@@ -437,16 +438,18 @@ class WorkOrderTransitionIntegrationTest {
                                                     """
                                                     SELECT count(*) FROM pg_stat_activity
                                                     WHERE ? = ANY(pg_blocking_pids(pid))
-                                                      AND query LIKE '%FOR NO KEY UPDATE OF o%'
                                                     """,
-                                                    Integer.class, blocker)
+                                                    Integer.class,
+                                                    blocker)
                                     == 1);
+            // The waiting command must not hold the role: the removal fails instead of hanging.
+            var removal = new JdbcTemplate(site.jdbc().getDataSource());
+            removal.setQueryTimeout(10);
             assertThat(
-                            site.jdbc()
-                                    .update(
-                                            "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = ?",
-                                            account,
-                                            role))
+                            removal.update(
+                                    "DELETE FROM siyana.user_roles WHERE user_id = ? AND role = ?",
+                                    account,
+                                    role))
                     .isEqualTo(1);
             connection.rollback();
             return response.get(30, TimeUnit.SECONDS);

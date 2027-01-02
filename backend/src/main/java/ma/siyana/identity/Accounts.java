@@ -90,6 +90,20 @@ public class Accounts {
         }
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hasLockedSite(UUID account, UUID site) {
+        return jdbc.sql(
+                        """
+                        SELECT 1 FROM siyana.user_sites
+                        WHERE user_id = :account AND site_id = :site FOR KEY SHARE
+                        """)
+                .param("account", account)
+                .param("site", site)
+                .query(Integer.class)
+                .optional()
+                .isPresent();
+    }
+
     /** Holds the required role until the caller's mutation commits or rolls back. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireLocked(UUID account, Role role) {
@@ -248,13 +262,21 @@ public class Accounts {
                 .query(UUID.class)
                 .optional()
                 .orElseThrow(NotFound::new);
-        jdbc.sql("DELETE FROM siyana.user_sites WHERE user_id = :account")
+        // A concurrent command can still lock a retained assignment.
+        jdbc.sql(
+                        sites.isEmpty()
+                                ? "DELETE FROM siyana.user_sites WHERE user_id = :account"
+                                : "DELETE FROM siyana.user_sites WHERE user_id = :account AND site_id NOT IN (:kept)")
                 .param("account", account)
+                .param("kept", sites)
                 .update();
         for (UUID site : sites) {
             try {
                 jdbc.sql(
-                                "INSERT INTO siyana.user_sites (user_id, site_id) VALUES (:account, :site)")
+                                """
+                                INSERT INTO siyana.user_sites (user_id, site_id) VALUES (:account, :site)
+                                ON CONFLICT (user_id, site_id) DO NOTHING
+                                """)
                         .param("account", account)
                         .param("site", site)
                         .update();
