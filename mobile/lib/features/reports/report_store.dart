@@ -9,6 +9,8 @@ class ReportStore {
 
   static const demoAccountId = 'g2-fictional-account';
   static const maxNarrativeLength = 4000;
+  static const workReportType = 'WORK_REPORT';
+  static const _workReportPrefix = 'work-report:';
   final Database db;
   final String _accountId;
   String get accountId => _accountId;
@@ -37,7 +39,7 @@ class ReportStore {
       factory.openDatabase(
         path,
         options: OpenDatabaseOptions(
-          version: 5,
+          version: 6,
           onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
           onUpgrade: (db, oldVersion, newVersion) async {
             // A v1 reinstall resets the version but keeps the new name.
@@ -63,6 +65,9 @@ class ReportStore {
                 .isEmpty) {
               await _addRound(db);
             }
+            if (!drafts.any((column) => column['name'] == 'type')) {
+              await _addWorkReports(db);
+            }
           },
           onCreate: (db, version) async {
             await db.execute('''
@@ -84,6 +89,7 @@ class ReportStore {
           ''');
             await _addSync(db);
             await _addRound(db);
+            await _addWorkReports(db);
           },
         ),
       );
@@ -97,18 +103,65 @@ class ReportStore {
     required String narrative,
   }) async {
     if ([reportId, workOrderId, narrative.trim()].any((v) => v.isEmpty) ||
+        reportId.startsWith(_workReportPrefix) ||
         baseVersion < 0 ||
         narrative.characters.length > maxNarrativeLength) {
       throw ArgumentError('Invalid report draft');
     }
+    return _saveDraft(reportId, workOrderId, baseVersion, narrative: narrative);
+  }
 
+  Future<String> saveWorkReport({
+    required String workOrderId,
+    required int baseVersion,
+    required String? diagnosis,
+    required String? actions,
+  }) async {
+    if (workOrderId.isEmpty ||
+        baseVersion < 0 ||
+        (diagnosis == null && actions == null) ||
+        !_validReportText(diagnosis) ||
+        !_validReportText(actions)) {
+      throw ArgumentError('Invalid work report draft');
+    }
+    return _saveDraft(
+      '$_workReportPrefix$workOrderId',
+      workOrderId,
+      baseVersion,
+      type: workReportType,
+      diagnosis: diagnosis,
+      actions: actions,
+    );
+  }
+
+  static bool _validReportText(String? text) {
+    if (text == null) return true;
+    final codePoints = text.runes;
+    return text.trim().isNotEmpty &&
+        codePoints.length <= maxNarrativeLength &&
+        !codePoints.any(
+          (point) => point == 0 || (point >= 0xD800 && point <= 0xDFFF),
+        );
+  }
+
+  Future<String> _saveDraft(
+    String reportId,
+    String workOrderId,
+    int baseVersion, {
+    String narrative = '',
+    String? type,
+    String? diagnosis,
+    String? actions,
+  }) {
     final observedAt = DateTime.now().toUtc().toIso8601String();
     return db.transaction((txn) async {
+      const byReport = 'account_id = ? AND report_id = ?';
+      final reportKey = [_accountId, reportId];
       final existing = await txn.query(
         'pending_operations',
         columns: ['operation_id', 'state'],
-        where: 'account_id = ? AND report_id = ?',
-        whereArgs: [_accountId, reportId],
+        where: byReport,
+        whereArgs: reportKey,
       );
       final draft = {
         'account_id': _accountId,
@@ -117,18 +170,34 @@ class ReportStore {
         'base_version': baseVersion,
         'narrative': narrative,
         'observed_at': observedAt,
+        'type': type,
+        'diagnosis': diagnosis,
+        'actions': actions,
       };
       if (existing.isNotEmpty) {
-        if (existing.single['state'] != 'draft') {
+        final state = existing.single['state'];
+        final nextRevision = type == workReportType && state == 'sent';
+        if (state != 'draft' && !nextRevision) {
           throw StateError('Operation already submitted');
+        }
+        if (type == workReportType && !nextRevision) {
+          draft.remove('base_version');
         }
         await txn.update(
           'report_draft',
           draft,
-          where: 'account_id = ? AND report_id = ?',
-          whereArgs: [_accountId, reportId],
+          where: byReport,
+          whereArgs: reportKey,
         );
-        return existing.single['operation_id'] as String;
+        if (!nextRevision) return existing.single['operation_id'] as String;
+        final operation = newId();
+        await txn.update(
+          'pending_operations',
+          {'operation_id': operation, 'state': 'draft'},
+          where: byReport,
+          whereArgs: reportKey,
+        );
+        return operation;
       }
       await txn.insert('report_draft', draft);
       final operation = newId();
@@ -141,10 +210,18 @@ class ReportStore {
     });
   }
 
+  static const _operationFields = '''
+    p.operation_id, d.work_order_id, d.base_version,
+    d.narrative, d.type, d.diagnosis, d.actions
+  ''';
+
+  static const _operationSource = '''
+    FROM pending_operations p JOIN report_draft d
+    ON d.account_id = p.account_id AND d.report_id = p.report_id
+  ''';
+
   Future<List<Map<String, Object?>>> pending() => db.rawQuery(
-    '''SELECT p.operation_id, d.report_id, d.work_order_id, d.base_version,
-       d.narrative, d.observed_at FROM pending_operations p JOIN report_draft d
-       ON d.account_id = p.account_id AND d.report_id = p.report_id
+    '''SELECT $_operationFields, d.report_id, d.observed_at $_operationSource
        WHERE p.account_id = ? AND p.state IN ('draft', 'frozen') ORDER BY p.rowid''',
     [_accountId],
   );
@@ -193,6 +270,19 @@ class ReportStore {
     ''');
   }
 
+  static Future<void> _addWorkReports(DatabaseExecutor db) async {
+    for (final column in ['type', 'diagnosis', 'actions']) {
+      await db.execute('ALTER TABLE report_draft ADD COLUMN $column TEXT');
+    }
+    await db.execute('''
+      CREATE TABLE pilot_work_report (
+        account_id TEXT NOT NULL, work_order_id TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK (version > 0), diagnosis TEXT, actions TEXT,
+        PRIMARY KEY (account_id, work_order_id)
+      )
+    ''');
+  }
+
   Future<String> deviceId() => db.transaction((txn) async {
     final current = await _meta(txn, 'device');
     if (current != null) return current;
@@ -214,6 +304,7 @@ class ReportStore {
       'pilot_work_order',
       'pilot_equipment',
       'pilot_change',
+      'pilot_work_report',
     ]) {
       await txn.delete(table, where: 'account_id = ?', whereArgs: [account]);
     }
@@ -233,6 +324,7 @@ class ReportStore {
       });
     }
     for (final change in changes) {
+      await _applyWorkReport(txn, account, change);
       await txn.insert('pilot_change', {
         'account_id': account,
         'revision': change['revision'],
@@ -259,9 +351,12 @@ class ReportStore {
   Future<PilotAccount> cachedAccount() => db.transaction((txn) async {
     final id = _accountId;
     final rows = await txn.rawQuery(
-      '''SELECT w.*, e.code, e.name AS machine_name
+      '''SELECT w.*, e.code, e.name AS machine_name,
+                r.version AS report_version, r.diagnosis, r.actions
          FROM pilot_work_order w LEFT JOIN pilot_equipment e
          ON e.account_id = w.account_id AND e.id = w.equipment_id
+         LEFT JOIN pilot_work_report r
+         ON r.account_id = w.account_id AND r.work_order_id = w.id
          WHERE w.account_id = ? ORDER BY w.planned_at, w.id''',
       [id],
     );
@@ -282,6 +377,14 @@ class ReportStore {
               status: r['status'] as String?,
               dueAt: _instant(r['due_at']),
               plannedAt: _instant(r['planned_at']),
+              workReport: switch (r['report_version']) {
+                final int version => PilotWorkReport(
+                  diagnosis: r['diagnosis'] as String?,
+                  actions: r['actions'] as String?,
+                  version: version,
+                ),
+                _ => null,
+              },
             ),
           )
           .toList(),
@@ -330,7 +433,9 @@ class ReportStore {
     List<Map<String, dynamic>> changes, {
     DateTime? syncedAt,
   }) => db.transaction((txn) async {
+    if (account != _accountId) throw StateError('Account mismatch');
     for (final change in changes) {
+      await _applyWorkReport(txn, account, change);
       await txn.insert('pilot_change', {
         'account_id': account,
         'revision': change['revision'],
@@ -350,6 +455,58 @@ class ReportStore {
       );
     }
   });
+
+  static Future<void> _applyWorkReport(
+    DatabaseExecutor db,
+    String account,
+    Map<String, dynamic> change,
+  ) async {
+    if (change['type'] == null) return;
+    final order = change['workOrderId'];
+    final version = change['reportVersion'];
+    final orderVersion = change['version'];
+    final diagnosis = change['diagnosis'];
+    final actions = change['actions'];
+    if (change['type'] != workReportType ||
+        order is! String ||
+        order.isEmpty ||
+        version is! int ||
+        version < 1 ||
+        orderVersion is! int ||
+        orderVersion < 0 ||
+        (diagnosis != null && diagnosis is! String) ||
+        (actions != null && actions is! String) ||
+        (diagnosis == null && actions == null)) {
+      throw const FormatException('Invalid work report change');
+    }
+    await _projectWorkReport(
+      db,
+      account,
+      order,
+      version,
+      diagnosis as String?,
+      actions as String?,
+    );
+  }
+
+  static Future<void> _projectWorkReport(
+    DatabaseExecutor db,
+    String account,
+    String order,
+    int version,
+    String? diagnosis,
+    String? actions,
+  ) async {
+    await db.rawInsert(
+      '''INSERT OR REPLACE INTO pilot_work_report
+         (account_id, work_order_id, version, diagnosis, actions)
+         SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (
+           SELECT 1 FROM pilot_work_report
+           WHERE account_id = ? AND work_order_id = ? AND version >= ?
+         )''',
+      [account, order, version, diagnosis, actions, account, order, version],
+    );
+  }
 
   static Future<String?> _meta(DatabaseExecutor db, String key) async {
     final rows = await db.query(
@@ -374,9 +531,7 @@ class ReportStore {
   Future<Map<String, Object?>?> freezeOperation(String account, String id) =>
       db.transaction((txn) async {
         final rows = await txn.rawQuery(
-          '''SELECT p.operation_id, d.work_order_id, d.base_version, d.narrative, d.observed_at
-             FROM pending_operations p JOIN report_draft d
-               ON d.account_id = p.account_id AND d.report_id = p.report_id
+          '''SELECT $_operationFields, d.observed_at $_operationSource
              WHERE p.account_id = ? AND p.operation_id = ?
                AND (p.state = 'frozen' OR (p.state = 'draft' AND d.observed_at IS NOT NULL))''',
           [account, id],
@@ -401,10 +556,39 @@ class ReportStore {
     );
   }
 
+  Future<void> markWorkReportSent(String account, String id, int version) =>
+      db.transaction((txn) async {
+        if (account != _accountId) throw StateError('Account mismatch');
+        final rows = await txn.rawQuery(
+          '''SELECT d.work_order_id, d.base_version, d.diagnosis, d.actions
+             $_operationSource
+             WHERE p.account_id = ? AND p.operation_id = ?
+               AND p.state = 'frozen' AND d.type = ?''',
+          [account, id, workReportType],
+        );
+        if (rows.isEmpty) return;
+        final row = rows.single;
+        if (version != (row['base_version'] as int) + 1) {
+          throw const FormatException('Invalid work report acknowledgement');
+        }
+        await _projectWorkReport(
+          txn,
+          account,
+          row['work_order_id'] as String,
+          version,
+          row['diagnosis'] as String?,
+          row['actions'] as String?,
+        );
+        await txn.update(
+          'pending_operations',
+          {'state': 'sent'},
+          where: 'account_id = ? AND operation_id = ?',
+          whereArgs: [account, id],
+        );
+      });
+
   Future<List<Map<String, Object?>>> reports() => db.rawQuery(
-    '''SELECT p.operation_id, p.state, d.report_id, d.work_order_id, d.base_version,
-       d.narrative FROM pending_operations p JOIN report_draft d
-       ON d.account_id = p.account_id AND d.report_id = p.report_id
+    '''SELECT $_operationFields, p.state, d.report_id $_operationSource
        WHERE p.account_id = ? ORDER BY p.rowid''',
     [_accountId],
   );
@@ -481,6 +665,7 @@ class PilotWorkOrder {
     this.status,
     this.dueAt,
     this.plannedAt,
+    this.workReport,
   });
   final String id;
   final int version;
@@ -492,9 +677,22 @@ class PilotWorkOrder {
   final String? status;
   final DateTime? dueAt;
   final DateTime? plannedAt;
+  final PilotWorkReport? workReport;
 
   String get label =>
       equipmentCode == null ? equipmentName : '$equipmentCode · $equipmentName';
+}
+
+class PilotWorkReport {
+  const PilotWorkReport({
+    required this.diagnosis,
+    required this.actions,
+    required this.version,
+  });
+
+  final String? diagnosis;
+  final String? actions;
+  final int version;
 }
 
 class PilotEquipment {

@@ -59,7 +59,7 @@
 | MOB-01 | P0 | 3 | R02 (G3) | Côté serveur : `MOB01_SOC02_bootstrapServesOnlyTheCallersRoundWithItsMachines` vérifie que le chargement initial porte les OT planifiés, en cours ou en attente de pièce du technicien, avec machine, type, priorité, état, échéance et date prévue, et la fiche de leurs machines ([ADR-039](decisions.md#adr-039--enregistrement-de-lappareil-et-contenu-du-chargement-initial-61-62)). Côté téléphone : [Tournée enregistrée et relue hors ligne après redémarrage, remplacement sans toucher aux brouillons ni à la file, chargement invalide refusé sans rien appliquer, migration SQLite v4 vers v5](../mobile/test/sync_pilot_test.dart) (`MOB01_round_is_stored_and_readable_after_an_offline_restart`, `MOB01_bootstrap_replaces_the_server_copy_but_never_drafts`, `MOB01_malformed_round_rejects_the_whole_load`, `MOB01_upgrade_from_v4_keeps_drafts_queue_and_cached_orders`) · [Machine, priorité, échéance et état sur la carte](../mobile/test/work_orders_ui_test.dart) (`MOB01_card_shows_machine_priority_due_date_and_status`). Les checklists manquent encore : elles n’existent pas côté serveur (INT-06, PRE-01). | R02 non exécuté |
 | MOB-02 | P0 | 3 | R26 (G3) | [Recherche par code ou par QR hors ligne, machine non téléchargée, QR étranger, caméra refusée ou indisponible, lectures répétées](../mobile/test/machine_ui_test.dart) · [Fiche ouverte depuis l’onglet Scanner et fermée à la fin de la session](../mobile/test/pilot_screen_test.dart) | R26 sur appareil physique non exécuté |
 | MOB-03 | P0 | 2 | [R04](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 (tranche), G5) | [Restitution exacte du texte, migration, reprise après retour à l’ancien APK, isolation, limite de saisie et rollback SQLite](../mobile/test/widget_test.dart) · [Confirmation, reprise, changement de compte et refus d’un rapport vide dans le formulaire](../mobile/test/report_screen_test.dart) · [Distinction entre confirmation locale et réception serveur](../mobile/test/report_ui_test.dart) · [Synchronisation lancée après la connexion et tournée non signalée à jour après un échec](../mobile/test/pilot_screen_test.dart) | Reprise locale R04 (tranche G2) réussie sur Android physique le 24 décembre 2026 et [mise à jour sans désinstallation](../mobile/README.md#mise-à-jour-de-lapk-de-démonstration-r04) réussie le 20 décembre 2026 (relevés du [24 décembre](sprints/sprint-02.md#recette-sur-android-physique-du-24-décembre-2026) et du [20 décembre](sprints/sprint-02.md#recette-sur-android-physique-du-20-décembre-2026)). G5 non exécuté. |
-| MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | À écrire | Non exécuté |
+| MOB-04 | P0 | 5 | R04 (G2 (tranche), G5), R09 (G5), R19 (G5) | Tranche INT-06 : [diagnostic et actions modifiables hors ligne](#r04-r31-et-r41--parcours-mobile), reprise de l’envoi et comparaison du brouillon en conflit. | Recette G5 non exécutée |
 | MOB-05 | P0 | 4 | [R05](sync-protocol.md#preuves-sur-android-réel-à-g2) (G2 et G5), R06 (G4), R12 (G5) | [Reprise après perte de l’accusé, migration du pilote v2 et date de dernière synchronisation conservée hors ligne par compte](../mobile/test/sync_pilot_test.dart) · [Signaux d’attente, de blocage et de réception dans la file](../mobile/test/session_ui_test.dart) · [Date de la tournée en cache après un échec d’actualisation](../mobile/test/work_orders_ui_test.dart) | R05 (tranche G2) réussi sur Android physique le 24 décembre 2026 ([relevé](sprints/sprint-02.md#recette-sur-android-physique-du-24-décembre-2026)). G5 non exécuté. |
 | MOB-06 | P0 | 5 | R07 (G5) | À écrire | Non exécuté |
 | MOB-07 | P0 | 5 | R18 (G5) | [Date de synchronisation isolée par compte](../mobile/test/sync_pilot_test.dart) | R18 complet à exécuter en G5 |
@@ -117,6 +117,17 @@ réseau, synchroniser et vérifier que la ligne est associée au bon OT et au
 bon technicien.
 
 ### R04, R31 et R41 — parcours mobile
+
+Pour la tranche INT-06 de R04, synchroniser un OT déjà démarré, passer en
+mode avion, remplir le diagnostic et les actions et enregistrer. Relancer
+l’application, rouvrir l’OT et modifier le brouillon avant son envoi.
+Réactiver le réseau et vérifier que le serveur reçoit la dernière saisie.
+Avec une réponse perdue, vérifier que l’envoi rejoué conserve l’UUID et
+que le serveur n’ajoute qu’une révision. En cas de version périmée,
+comparer les textes locaux conservés et la copie serveur affichée.
+Les tests automatisent [l’édition et la comparaison](../mobile/test/pilot_screen_test.dart),
+[la migration et les transactions SQLite](../mobile/test/work_report_store_test.dart)
+ainsi que [la reprise, les conflits et la pagination](../mobile/test/work_report_sync_test.dart).
 
 Pour R04, après une synchronisation complète, relancer sans réseau et
 vérifier que « Synchro » affiche encore sa date. Pour R41, vérifier que le

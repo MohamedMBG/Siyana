@@ -225,6 +225,19 @@ class ReportLocalizations {
   String get keepDraftsAndSignOut => 'Conserver les brouillons et quitter';
 
   String get reportTitle => 'Rapport d’intervention';
+  String get diagnosis => 'Diagnostic';
+  String get actions => 'Actions réalisées';
+  String get legacyNote => 'Note d’intervention';
+  String get workReport => 'Diagnostic et actions';
+  String get localReportCopy => 'Saisie conservée sur cet appareil';
+  String get serverReportCopy => 'Version du serveur';
+  String get noServerReport => 'Aucun rapport du serveur en cache.';
+  String get reportFieldEmpty => 'Non renseigné';
+  String get reportTextTooLong =>
+      'Texte trop long : certains caractères, comme les émojis, comptent '
+      'double ou plus. Raccourcissez-le pour l’enregistrer.';
+  String get reportRequiresStartedOrder =>
+      'Démarrez l’OT pour modifier le rapport.';
   String get backToTour => 'Retour à la tournée';
   String get viewPendingUploads => 'Voir les envois en attente';
   String get sentReportTitle => 'Rapport synchronisé';

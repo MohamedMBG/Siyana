@@ -329,6 +329,16 @@ garde les brouillons, la file, les `operationId` et l’UUID de l’appareil. Le
 OT déjà en cache gardent leurs nouvelles colonnes vides et restent ouvrables
 hors ligne jusqu’au prochain chargement initial.
 
+SQLite v6 (INT-06) ajoute `type`, `diagnosis` et `actions` à
+`report_draft`. Un brouillon `WORK_REPORT` et une note peuvent coexister
+sur le même OT. Les lignes historiques gardent leurs textes, dates, états
+et identifiants d’opération. `pilot_work_report` conserve par compte et OT
+le diagnostic, les actions et leur version côté serveur. Un téléchargement
+ne remplace pas un brouillon. Un acquittement met à jour la file et cette
+copie dans la même transaction, sans faire reculer la version du rapport.
+Une modification conserve sa version de départ et son UUID jusqu’au premier
+envoi, puis le contenu est figé pour les reprises.
+
 ## 4. Contraintes communes
 
 - Utiliser des UUID pour les ressources créables depuis le mobile, notamment rapports, temps, relevés et pièces déclarées.
