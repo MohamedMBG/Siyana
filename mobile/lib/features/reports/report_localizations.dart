@@ -81,6 +81,7 @@ class ReportLocalizations {
   String get tourTab => 'Tournée';
   String get syncTab => 'Synchro';
   String get accountTab => 'Compte';
+  String get scanTab => 'Scanner';
   String get online => 'En ligne';
   String get offline => 'Hors ligne';
   String get ordersTitle => 'Mes interventions';
@@ -123,6 +124,40 @@ class ReportLocalizations {
       }}';
   String orderDue(DateTime date) =>
       'Échéance le ${day(date).toLowerCase()} à ${time(date)}';
+
+  String get scanTitle => 'Scanner un équipement';
+  String get scanOrCode => 'ou code\u00a0:';
+  String get machineCode => 'Code de la machine';
+  String get machineSearch => 'Rechercher';
+  String get machineNotDownloaded => 'Équipement non téléchargé';
+  String machineNotDownloadedDetail({required bool online}) => online
+      ? 'Synchronisez votre tournée, puis réessayez.'
+      : 'Connectez-vous pour l’obtenir.';
+  String get qrUnknown => 'QR non reconnu';
+  String get qrUnknownDetail =>
+      'Ce code ne correspond pas à une machine Siyana.';
+  String get cameraStarting => 'Démarrage de la caméra';
+  String get cameraDenied => 'Accès à la caméra refusé';
+  String get cameraDeniedDetail =>
+      'Saisissez le code de la machine ou autorisez la caméra dans les réglages d’Android.';
+  String get cameraUnavailable => 'Caméra indisponible';
+  String get cameraUnavailableDetail => 'Saisissez le code de la machine.';
+  String get machineCardTitle => 'Fiche équipement';
+  String get backToScan => 'Retour au scan';
+  String get machineModel => 'Modèle';
+  String get machineSerial => 'Numéro de série';
+  String get machineLocation => 'Emplacement';
+  String get notProvided => 'Non renseigné';
+  String get machineDownloaded =>
+      'Fiche téléchargée lors de la dernière synchronisation.';
+  String machineCriticality(String criticality) =>
+      'Criticité\u00a0: ${switch (criticality) {
+        'HIGH' => 'Haute',
+        'MEDIUM' => 'Moyenne',
+        _ => 'Faible',
+      }}';
+  String machineState(String state) =>
+      state == 'IN_SERVICE' ? 'En service' : 'Hors service';
 
   String get sync => 'Synchroniser';
   String get syncTitle => 'Synchronisation';

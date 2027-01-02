@@ -14,6 +14,8 @@ import 'features/reports/report_store.dart';
 import 'features/sync/pilot_api.dart';
 import 'features/sync/sync_pilot.dart';
 import 'ui/access_ui.dart';
+import 'ui/machine_ui.dart';
+import 'ui/qr_scanner.dart';
 import 'ui/report_ui.dart';
 import 'ui/session_ui.dart';
 import 'ui/siyana_theme.dart';
@@ -258,10 +260,15 @@ _connectPilot() async {
 }
 
 class PilotScreen extends StatefulWidget {
-  const PilotScreen({super.key, this.connect = _connectPilot});
+  const PilotScreen({
+    super.key,
+    this.connect = _connectPilot,
+    this.scannerBuilder = mobileQrScanner,
+  });
 
   final Future<({AuthClient auth, PilotIndex index, PilotApi api})?> Function()
   connect;
+  final QrScannerBuilder scannerBuilder;
 
   @override
   State<PilotScreen> createState() => _PilotScreenState();
@@ -279,6 +286,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   AuthClient? auth;
   PilotApi? api;
   PilotIndex? index;
+  Route<void>? machineRoute;
   bool dirty = false;
   PilotAccount? account;
   MobileSession? session;
@@ -303,7 +311,7 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   bool signOutOpen = false;
   bool savedLocally = false;
   int tab = 0;
-  final tabControllers = List.generate(3, (_) => ScrollController());
+  final tabControllers = List.generate(4, (_) => ScrollController());
 
   @override
   void initState() {
@@ -544,6 +552,11 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
   }
 
   void clearScreen() {
+    // The card is a page above this screen: it must not outlive the session.
+    if (machineRoute case final route? when route.isActive) {
+      Navigator.of(context).removeRoute(route);
+    }
+    machineRoute = null;
     final previous = store;
     store = null;
     if (previous != null) unawaited(previous.close());
@@ -756,6 +769,16 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> openMachine(PilotEquipment machine) {
+    final route = machineRoute = MaterialPageRoute<void>(
+      builder: (context) => SiyanaMachineCard(
+        machine: machine,
+        onBack: Navigator.of(context).pop,
+      ),
+    );
+    return Navigator.of(context).push(route);
+  }
+
   Future<void> closeReport({int destination = 0}) async {
     if (busy && !refreshing) return;
     if (dirty) {
@@ -954,6 +977,14 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
                 onSignOut: available ? openSignOut : null,
                 onViewSync: () => setState(() => tab = 1),
               ),
+              SiyanaScan(
+                active: tab == 3 && !showingReport,
+                isOnline: hasLink,
+                scannerBuilder: widget.scannerBuilder,
+                findByCode: (code) async => await store?.machineByCode(code),
+                findById: (id) async => await store?.machineById(id),
+                onOpen: openMachine,
+              ),
             ].indexed)
               ExcludeFocus(
                 excluding: showingReport || tab != index,
@@ -984,6 +1015,10 @@ class _PilotScreenState extends State<PilotScreen> with WidgetsBindingObserver {
             NavigationDestination(
               icon: const Icon(Icons.person_outline),
               label: strings.accountTab,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.qr_code_scanner),
+              label: strings.scanTab,
             ),
           ],
         ),
