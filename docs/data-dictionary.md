@@ -205,6 +205,15 @@ La migration `V13__work_order_request_link.sql` relie un OT correctif à la DI a
 
 L’état `ACCEPTED` de la DI est contrôlé par le serveur à la création de l’OT, sous un verrou partagé de la ligne de la DI ; une DI acceptée ne change plus d’état. La création d’un OT n’écrit pas d’événement d’audit.
 
+### Rapports d’intervention créés par V15 (INT-06)
+
+La migration `V15__work_reports.sql` crée les tables suivantes dans le schéma `siyana` ([ADR-043](decisions.md#adr-043--rapport-dintervention--diagnostic-actions-et-temps-55)). Le technicien affecté écrit son rapport uniquement par la commande de synchronisation `WORK_REPORT`. Les temps, les résultats de checklist, les pièces et les photos ne sont pas encore portés par ces tables.
+
+| Table | Colonnes et contraintes |
+|---|---|
+| `work_reports` | Clé primaire `(work_order_id, technician_id)` : un rapport par OT et par technicien. `work_order_id` UUID, clé étrangère vers `work_orders.id`. `technician_id` UUID, clé étrangère vers `users.id`, auteur tiré de la session. `diagnosis` et `actions` textes facultatifs de 4 000 caractères au plus, conservés tels que saisis ; une contrainte exige que l’un des deux soit renseigné. `version` entier, 1 à la création, augmenté de 1 à chaque modification acceptée. `revision` entier unique, révision du journal de la dernière modification. `operation_id` UUID de la dernière commande appliquée. `observed_at` date du téléphone et `received_at` date d’enregistrement serveur de la dernière modification, en `timestamptz`. |
+| `work_report_operations` | Reçu idempotent et entrée de journal de chaque commande de rapport appliquée. Clé primaire `(account_id, operation_id)`. `device_id`, `work_order_id`, `base_version` (0 ou plus), `diagnosis`, `actions` et `observed_at` conservent le contenu qu’une reprise doit reproduire. `revision` entier unique et `acknowledged_version`, égale à `base_version + 1`, forment l’accusé initial. `received_at` conserve la date d’enregistrement de cette révision côté serveur. L’index `(account_id, revision)` sert la lecture du journal. La clé étrangère `(work_order_id, account_id)` vers `work_reports (work_order_id, technician_id)` rattache le reçu à son rapport. |
+
 ## 3. Tables de synchronisation
 
 | Serveur | Fonction |
@@ -247,6 +256,13 @@ Toutes les colonnes sont obligatoires.
 | `registered_at` | Date UTC du premier enregistrement par le serveur (`timestamptz`). |
 | `last_registered_at` | Date UTC du dernier enregistrement par le serveur (`timestamptz`), seule valeur modifiée par une répétition. |
 | Clé primaire `(account_id, device_id)` | Le même appareil enregistré par deux comptes donne deux lignes. |
+
+Depuis V15, le journal incrémental réunit les notes de `sync_report` et les
+modifications acceptées de `work_report_operations`, ordonnées par révision.
+Le chargement initial avec `includeWorkReports=true` utilise `work_reports.revision` pour servir le dernier
+état de chaque rapport dans son instantané. Un même
+`operation_id` ne sert qu’une fois par compte, note ou rapport
+([ADR-043](decisions.md#adr-043--rapport-dintervention--diagnostic-actions-et-temps-55)).
 
 | SQLite | Fonction |
 |---|---|

@@ -446,7 +446,7 @@ class SyncFirstLoadIntegrationTest {
     }
 
     @Test
-    void SYN01_snapshotOverTheLimitIsRefusedWithoutPartialResult() throws Exception {
+    void SYN01_INT06_snapshotLimitPreservesTheLegacyNotesAllowance() throws Exception {
         withRound(round -> {
             var jdbc = round.jdbc();
             UUID press = machine(jdbc, round.site(), round.line(), "PRESS", null, null);
@@ -474,7 +474,43 @@ class SyncFirstLoadIntegrationTest {
             assertThat((List<?>) JsonPath.read(notes, "$.changes")).hasSize(500);
             assertThat((Integer) JsonPath.read(notes, "$.nextCursor")).isEqualTo(500);
 
-            notesInBulk(jdbc, round, 501, 501);
+            String order =
+                    jdbc.queryForObject(
+                            "SELECT id FROM siyana.work_orders WHERE status = 'PLANNED' LIMIT 1",
+                            String.class);
+            round.status(order, "IN_PROGRESS");
+            var report =
+                    round.call(
+                            "POST",
+                            "sync/operations",
+                            round.technicianToken(),
+                            """
+                            {"type":"WORK_REPORT","deviceId":"%s","operationId":"%s","workOrderId":"%s","baseVersion":0,"observedAt":"2027-06-01T08:00:00Z","diagnosis":"Fuite"}
+                            """
+                                    .formatted(UUID.randomUUID(), UUID.randomUUID(), order));
+            assertThat(report.statusCode()).isEqualTo(200);
+            String legacy = round.bootstrap(round.technicianToken());
+            assertThat(JsonPath.<List<String>>read(legacy, "$.changes[*].narrative")).hasSize(500);
+            assertThat(JsonPath.<List<String>>read(legacy, "$.changes[*].type")).isEmpty();
+            assertThat(JsonPath.<Integer>read(legacy, "$.nextCursor")).isEqualTo(501);
+            assertProblem(
+                    round.call(
+                            "GET",
+                            "sync/bootstrap?includeWorkReports=true",
+                            round.technicianToken(),
+                            null),
+                    409,
+                    "SNAPSHOT_TOO_LARGE");
+            assertProblem(
+                    round.call(
+                            "GET",
+                            "sync/bootstrap?includeWorkReports=invalid",
+                            round.technicianToken(),
+                            null),
+                    400,
+                    "INVALID_REQUEST");
+
+            notesInBulk(jdbc, round, 502, 502);
             var tooManyNotes = round.call("GET", "sync/bootstrap", round.technicianToken(), null);
             assertProblem(tooManyNotes, 409, "SNAPSHOT_TOO_LARGE");
             assertThat(tooManyNotes.body())

@@ -1,5 +1,6 @@
 package ma.siyana.sync;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -10,8 +11,10 @@ import java.util.UUID;
 import ma.siyana.JsonRequests;
 import ma.siyana.identity.Accounts;
 import ma.siyana.identity.Role;
+import ma.siyana.workorders.WorkOrderReportAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,11 +33,20 @@ public class SyncService {
     private final Clock clock;
 
     private final Accounts accounts;
+    private final WorkReports reports;
+    private final WorkOrderReportAccess reportAccess;
 
-    public SyncService(JdbcClient jdbc, Clock clock, Accounts accounts) {
+    public SyncService(
+            JdbcClient jdbc,
+            Clock clock,
+            Accounts accounts,
+            WorkReports reports,
+            WorkOrderReportAccess reportAccess) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.accounts = accounts;
+        this.reports = reports;
+        this.reportAccess = reportAccess;
     }
 
     public record Operation(
@@ -47,14 +59,23 @@ public class SyncService {
 
     public record Ack(UUID operationId, long revision, long version) {}
 
+    /**
+     * A journal entry: a note, or a report ({@code type} WORK_REPORT, ADR-043). The journal returns
+     * every accepted revision of a report, the initial load only its current state. The fields that
+     * do not apply to the entry are left out of the JSON.
+     */
     public record Change(
             long revision,
             UUID operationId,
             UUID workOrderId,
             long version,
-            String narrative,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String narrative,
             OffsetDateTime observedAt,
-            OffsetDateTime receivedAt) {}
+            OffsetDateTime receivedAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String type,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long reportVersion,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String diagnosis,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String actions) {}
 
     public record Page(
             int protocolVersion, List<Change> changes, long nextCursor, boolean hasMore) {
@@ -79,7 +100,7 @@ public class SyncService {
             long revision,
             long acknowledgedVersion) {}
 
-    private static boolean validNarrative(String narrative) {
+    static boolean validNarrative(String narrative) {
         return narrative != null
                 && !narrative.isBlank()
                 && narrative.codePointCount(0, narrative.length()) <= 4000
@@ -180,6 +201,9 @@ public class SyncService {
             return new Ack(
                     operation.operationId(), applied.revision(), applied.acknowledgedVersion());
         }
+        if (reports.usedByReport(account, operation.operationId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "OPERATION_ID_REUSED");
+        }
         if (observedAt == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
@@ -216,7 +240,7 @@ public class SyncService {
         return new Ack(operation.operationId(), revision, version);
     }
 
-    private static OffsetDateTime parseObservedAt(String value) {
+    static OffsetDateTime parseObservedAt(String value) {
         // A missing date is allowed only when replaying a receipt from the old pilot.
         if (value == null) return null;
         try {
@@ -227,7 +251,7 @@ public class SyncService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Page changes(UUID account, long cursor, long limit) {
+    public Page changes(UUID account, long cursor, long limit, boolean includeWorkReports) {
         accounts.require(account, Role.TECHNICIAN);
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
@@ -237,7 +261,13 @@ public class SyncService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR_OR_LIMIT");
         }
         int pageSize = (int) limit;
-        List<Change> rows = journal(account, cursor, watermark, pageSize + 1);
+        List<Change> rows =
+                journal(
+                        account,
+                        cursor,
+                        watermark,
+                        pageSize + 1,
+                        includeWorkReports ? ReportChanges.ALL : ReportChanges.NONE);
         boolean more = rows.size() > pageSize;
         return new Page(
                 0,
@@ -246,11 +276,23 @@ public class SyncService {
                 more);
     }
 
-    private List<Change> journal(UUID account, long cursor, long watermark, int limit) {
+    private enum ReportChanges {
+        NONE,
+        CURRENT,
+        ALL
+    }
+
+    private List<Change> journal(
+            UUID account, long cursor, long watermark, int limit, ReportChanges reports) {
+        List<UUID> reportOrders =
+                reports == ReportChanges.NONE ? List.of() : reportAccess.visibleOrderIds(account);
         return jdbc.sql(
                         """
-                        select r.revision, r.operation_id, r.work_order_id, r.acknowledged_version,
-                               r.narrative, r.observed_at, r.received_at
+                        select r.revision, r.operation_id, r.work_order_id,
+                               r.acknowledged_version as version, r.narrative, r.observed_at,
+                               r.received_at, cast(null as text) as type,
+                               cast(null as bigint) as report_version,
+                               cast(null as text) as diagnosis, cast(null as text) as actions
                         from siyana.sync_report r
                         join siyana.sync_work_order w on w.id = r.work_order_id
                         """
@@ -258,21 +300,40 @@ public class SyncService {
                                 + """
                                 where r.account_id = :account and w.account_id = :account
                                   and r.revision > :cursor and r.revision <= :watermark
-                                order by r.revision limit :limit
+                                union all
+                                select k.revision, k.operation_id, k.work_order_id, w.version,
+                                       cast(null as text), k.observed_at, k.received_at,
+                                       'WORK_REPORT', k.acknowledged_version, k.diagnosis, k.actions
+                                from siyana.work_report_operations k
+                                join siyana.work_reports report
+                                  on report.work_order_id = k.work_order_id
+                                  and report.technician_id = k.account_id
+                                join siyana.sync_work_order w on w.id = k.work_order_id
+                                where k.account_id = :account and w.account_id = :account
+                                  and k.work_order_id = any(:reportOrders)
+                                  and (not :currentReportsOnly or report.revision = k.revision)
+                                  and k.revision > :cursor and k.revision <= :watermark
+                                order by revision limit :limit
                                 """)
                 .param("account", account)
                 .param("cursor", cursor)
                 .param("watermark", watermark)
                 .param("limit", limit)
+                .param("reportOrders", new SqlArrayValue("uuid", reportOrders.toArray()))
+                .param("currentReportsOnly", reports == ReportChanges.CURRENT)
                 .query((row, index) ->
                         new Change(
                                 row.getLong("revision"),
                                 row.getObject("operation_id", UUID.class),
                                 row.getObject("work_order_id", UUID.class),
-                                row.getLong("acknowledged_version"),
+                                row.getLong("version"),
                                 row.getString("narrative"),
                                 row.getObject("observed_at", OffsetDateTime.class),
-                                row.getObject("received_at", OffsetDateTime.class)))
+                                row.getObject("received_at", OffsetDateTime.class),
+                                row.getString("type"),
+                                row.getObject("report_version", Long.class),
+                                row.getString("diagnosis"),
+                                row.getString("actions")))
                 .list();
     }
 
@@ -307,23 +368,29 @@ public class SyncService {
     }
 
     /**
-     * Reads the account's round, its machines, its visible notes and the journal watermark in one
-     * snapshot (SYN-01, MOB-01). A collection over the limit refuses the whole load.
+     * Reads the account's round, machines, visible notes, requested reports and journal watermark
+     * in one snapshot (SYN-01, MOB-01). A collection over the limit refuses the whole load.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Bootstrap bootstrap(UUID account) {
+    public Bootstrap bootstrap(UUID account, boolean includeWorkReports) {
         accounts.require(account, Role.TECHNICIAN);
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
                         .query(Long.class)
                         .single();
-        var reports = journal(account, 0, watermark, SNAPSHOT_LIMIT + 1);
+        var changes =
+                journal(
+                        account,
+                        0,
+                        watermark,
+                        SNAPSHOT_LIMIT + 1,
+                        includeWorkReports ? ReportChanges.CURRENT : ReportChanges.NONE);
         var orders = workOrders(account);
-        if (orders.size() > SNAPSHOT_LIMIT || reports.size() > SNAPSHOT_LIMIT) {
+        if (orders.size() > SNAPSHOT_LIMIT || changes.size() > SNAPSHOT_LIMIT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SNAPSHOT_TOO_LARGE");
         }
         // At most one machine per listed work order, so the machines stay within the limit.
-        return new Bootstrap(account, orders, machines(account), reports, watermark);
+        return new Bootstrap(account, orders, machines(account), changes, watermark);
     }
 
     public record WorkOrder(
