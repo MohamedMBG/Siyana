@@ -396,9 +396,10 @@ class SyncIntegrationTest {
                         ResponseStatusException.class,
                         refused ->
                                 assertThat(refused.getReason()).isEqualTo("WORK_ORDER_NOT_FOUND"));
-        assertThat(sync.bootstrap(owner).workOrders()).isEmpty();
-        assertThat(sync.bootstrap(owner).equipment()).isEmpty();
-        assertThat(sync.changes(owner, 0, 50).changes()).isEmpty();
+        var bootstrap = sync.bootstrap(owner, false, false);
+        assertThat(bootstrap.workOrders()).isEmpty();
+        assertThat(bootstrap.equipment()).isEmpty();
+        assertThat(sync.changes(owner, 0, 50, false, false).changes()).isEmpty();
         assertThat(sync.equipment(owner)).isEmpty();
         assertThat(jdbc.sql("select count(*) from siyana.sync_report").query(Long.class).single())
                 .isEqualTo(1L);
@@ -409,10 +410,23 @@ class SyncIntegrationTest {
         workOrder(template, order, site, machine, owner);
         assign(template, owner, site);
         assertThat(sync.submit(owner, command)).isEqualTo(new SyncService.Ack(operation, 1, 4));
-        assertThat(sync.changes(owner, 0, 50).changes())
+        assertThat(sync.changes(owner, 0, 50, false, false).changes())
                 .containsExactly(
                         new SyncService.Change(
-                                1, operation, order, 4, "Historical note", null, null));
+                                1,
+                                operation,
+                                order,
+                                4,
+                                "Historical note",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null));
     }
 
     private static ConfigurableApplicationContext startBackend(String url) {
