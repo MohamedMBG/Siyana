@@ -93,6 +93,81 @@ paths:
                         enum: [REQUEST_NOT_ACCEPTED]
         default:
           $ref: './auth.yml#/components/responses/Error'
+    get:
+      operationId: listWorkOrders
+      summary: Lister les OT des sites du responsable dans un état
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER ; le rôle ADMIN seul ne suffit pas. Renvoie les OT des
+        sites affectés au compte, de l’échéance la plus proche à la plus lointaine (ADR-044).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/WorkOrderStatus'
+      responses:
+        '200':
+          description: OT dans l’état demandé.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkOrder'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: './auth.yml#/components/responses/Error'
+  /api/v1/work-orders/{workOrderId}/technicians:
+    get:
+      operationId: listAssignableTechnicians
+      summary: Lister les techniciens affectables à un OT
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER ; le rôle ADMIN seul ne suffit pas. Renvoie, triés par
+        adresse, les comptes actifs qui détiennent le rôle TECHNICIAN et le site de l’OT : ceux que
+        `assignWorkOrder` accepte (ADR-044).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkOrderId'
+      responses:
+        '200':
+          description: Techniciens affectables.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Technician'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >-
+            OT inconnu ou rattaché à un site non affecté au compte. La réponse est identique dans
+            les deux cas, hormis le chemin repris dans `instance`.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [WORK_ORDER_NOT_FOUND]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
   /api/v1/work-orders/{workOrderId}:
     get:
       operationId: getWorkOrder
@@ -264,6 +339,64 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: './auth.yml#/components/responses/Error'
+  /api/v1/work-orders/{workOrderId}/reports:
+    get:
+      operationId: listWorkReports
+      summary: Lire les rapports d’un OT
+      description: >-
+        Réservé au rôle MAINTENANCE_MANAGER ; le rôle ADMIN seul ne suffit pas. Renvoie le
+        rapport de chaque technicien qui en a écrit un sur l’OT (INT-06, ADR-043), y compris
+        après une annulation ou une interruption, triés par date de dernière réception puis par
+        technicien. Le technicien écrit son rapport par la commande de synchronisation
+        `WORK_REPORT` (openapi-v0.yml). Le rôle du responsable, son affectation au site et les rapports
+        sont lus dans le même instantané.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkOrderId'
+      responses:
+        '200':
+          description: Rapports de l’OT, liste vide si aucun n’a été écrit.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkReport'
+        '400':
+          description: Identifiant d’OT invalide, signalé après le contrôle du rôle.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [INVALID_REQUEST]
+        '401':
+          $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: >-
+            OT inconnu ou rattaché à un site non affecté au compte. La réponse est identique dans
+            les deux cas, hormis le chemin de la requête repris dans `instance`.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: './auth.yml#/components/schemas/Problem'
+                  - type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [WORK_ORDER_NOT_FOUND]
+        default:
+          $ref: './auth.yml#/components/responses/Error'
 components:
   parameters:
     WorkOrderId:
@@ -315,7 +448,7 @@ components:
                     type: string
                     enum: [VERSION_CONFLICT, TRANSITION_NOT_ALLOWED]
                   currentStatus:
-                    $ref: '#/components/schemas/Status'
+                    $ref: '#/components/schemas/WorkOrderStatus'
                   currentVersion:
                     type: integer
                     format: int64
@@ -344,7 +477,7 @@ components:
       description: >-
         Basse, normale, haute ou critique (ADR-033). Une priorité critique ne déclare pas un arrêt
         de production (CDC, section 8).
-    Status:
+    WorkOrderStatus:
       type: string
       enum: [NEW, PLANNED, IN_PROGRESS, WAITING_PART, CANCELLED]
       description: >-
@@ -386,6 +519,17 @@ components:
             Obligatoire pour `cancel` et `interrupt`, interdit pour les autres commandes. Débarrassé
             des espaces de début et de fin, non vide, 1 000 caractères au plus, sans caractère de
             contrôle ni demi-paire de substitution. Conservé dans l’événement d’audit.
+    Technician:
+      type: object
+      required: [id, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          description: Adresse du compte, seul libellé d’un compte dans Siyana.
     WorkOrderInput:
       type: object
       additionalProperties: false
@@ -452,7 +596,7 @@ components:
           type: string
           format: date-time
         status:
-          $ref: '#/components/schemas/Status'
+          $ref: '#/components/schemas/WorkOrderStatus'
         assigneeId:
           type: string
           format: uuid
@@ -476,3 +620,43 @@ components:
           type: string
           format: date-time
           description: Date UTC d’enregistrement par le serveur.
+    WorkReport:
+      type: object
+      description: >-
+        État courant du rapport d’un technicien sur l’OT. Au moins l’un des deux textes est
+        renseigné.
+      required:
+        - technicianId
+        - diagnosis
+        - actions
+        - version
+        - observedAt
+        - receivedAt
+      properties:
+        technicianId:
+          type: string
+          format: uuid
+          description: Technicien auteur du rapport, tiré de sa session.
+        diagnosis:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: Diagnostic tel que saisi, retours à la ligne compris ; `null` s’il est vide.
+        actions:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: Actions réalisées telles que saisies ; `null` si elles sont vides.
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Vaut 1 à la création et augmente de 1 à chaque modification acceptée.
+        observedAt:
+          type: string
+          format: date-time
+          description: Date relevée sur le téléphone lors de l’enregistrement local de la dernière modification, en UTC.
+        receivedAt:
+          type: string
+          format: date-time
+          description: Date UTC d’enregistrement de la dernière modification par le serveur.
