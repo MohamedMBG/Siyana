@@ -66,7 +66,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-043 | Rapport d’intervention : diagnostic, actions et temps (#55) | acceptée | 2026-12-28 |
 | ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | acceptée | 2027-01-01 |
 | ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | proposée | 2027-01-01 |
-| ADR-046 | Plans préventifs calendrier et génération idempotente | proposée | 2027-01-01 |
+| ADR-046 | Plans préventifs calendrier et génération idempotente | acceptée | 2027-01-02 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -773,9 +773,9 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 
 ### ADR-046 — Plans préventifs calendrier et génération idempotente
 
-- **Date** 2027-01-01
-- **Statut** proposée
-- **Décideur** développeur A selon ADR-032. La décision reste proposée jusqu’à la revue de la PR.
+- **Date** 2027-01-02
+- **Statut** acceptée
+- **Décideur** Mohamed BAGHDAD (développeur A), décision du 2027-01-02 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée. L’accord porte sur les tables `preventive_plans` et `checklist_items` de V17. La migration V18 sera soumise à son accord avec la tranche de génération.
 - **Exigences** PRE-01 ([#59](https://github.com/MohamedMBG/Siyana/issues/59)), PRE-04 ([#60](https://github.com/MohamedMBG/Siyana/issues/60)), SOC-02, NFR-SEC-01, R15 (calendrier à G3), R35 (G4).
 - **Contexte** Le CDC validé, sections 3, 7 et 8, et les ADR-004 et ADR-011 imposent un plan ancré, une occurrence au plus par date, le rattachement à l’OT ouvert du même plan et le contrôle des sites. Le [dictionnaire](data-dictionary.md#modèle-proposé-pour-les-plans-calendrier-et-leurs-occurrences-pre-01-pre-04) fixe le schéma proposé. Le périmètre couvre la checklist du plan et le backend calendrier. Les compteurs, la vue des échéances et retards PRE-05, la copie et l’exécution de la checklist et les changements de synchronisation, de mobile et de back-office relèvent de livraisons ultérieures.
 
