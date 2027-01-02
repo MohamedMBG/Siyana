@@ -342,6 +342,112 @@ class WorkOrderPlanningIntegrationTest {
     }
 
     @Test
+    void INT04_managersListTheirWorkOrdersByStateAndDueDate() throws Exception {
+        withSite(site -> {
+            var jdbc = site.jdbc();
+            String later = site.create();
+            String urgent = site.create();
+            String planned = site.create();
+            jdbc.update(
+                    "UPDATE siyana.work_orders SET due_at = '2027-06-02T00:00:00Z' WHERE id = ?",
+                    UUID.fromString(urgent));
+            assertThat(site.plan(planned, site.technician(), JUNE, 0).statusCode()).isEqualTo(200);
+
+            var fresh = site.call("GET", "work-orders?status=NEW", site.managerToken(), null);
+            assertThat(fresh.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.<List<String>>read(fresh.body(), "$[*].id"))
+                    .containsExactly(urgent, later);
+            String one =
+                    site.call("GET", "work-orders/" + planned, site.managerToken(), null).body();
+            assertThat(
+                            site.call(
+                                            "GET",
+                                            "work-orders?status=PLANNED",
+                                            site.managerToken(),
+                                            null)
+                                    .body())
+                    .isEqualTo("[" + one + "]");
+            for (String invalid : List.of("", "?status=", "?status=new", "?status=CLOSED")) {
+                assertProblem(
+                        site.call("GET", "work-orders" + invalid, site.managerToken(), null),
+                        400,
+                        "INVALID_REQUEST");
+            }
+        });
+    }
+
+    @Test
+    void INT04_assignableTechniciansAreExactlyThoseThePlanningAccepts() throws Exception {
+        withSite(site -> {
+            var jdbc = site.jdbc();
+            UUID elsewhere = account(jdbc, "rabat.technician@example.invalid", "TECHNICIAN");
+            UUID disabled = account(jdbc, "disabled@example.invalid", "TECHNICIAN");
+            assign(jdbc, account(jdbc, "operator@example.invalid", "OPERATOR"), site.siteId());
+            assign(jdbc, elsewhere, site(jdbc, "RAB"));
+            assign(jdbc, disabled, site.siteId());
+            jdbc.update("UPDATE siyana.users SET enabled = false WHERE id = ?", disabled);
+            String path = "work-orders/" + site.create() + "/technicians";
+
+            var found = site.call("GET", path, site.managerToken(), null);
+            assertThat(found.statusCode()).isEqualTo(200);
+            assertThat(found.body())
+                    .isEqualTo(
+                            "[{\"id\":\"%s\",\"email\":\"colleague@example.invalid\"},{\"id\":\"%s\",\"email\":\"technician@example.invalid\"}]"
+                                    .formatted(site.colleague(), site.technician()));
+            unassign(jdbc, site.technician(), site.siteId());
+            assertThat(
+                            JsonPath.<List<String>>read(
+                                    site.call("GET", path, site.managerToken(), null).body(),
+                                    "$[*].id"))
+                    .containsExactly(site.colleague().toString());
+            assertProblem(
+                    site.call(
+                            "GET", "work-orders/not-a-uuid/technicians", site.managerToken(), null),
+                    400,
+                    "INVALID_REQUEST");
+        });
+    }
+
+    @Test
+    void NFRSEC01_workOrderListsStayWithinTheManagerRoleAndSites() throws Exception {
+        withSite(site -> {
+            var jdbc = site.jdbc();
+            assign(
+                    jdbc,
+                    account(jdbc, "rabat.manager@example.invalid", "MAINTENANCE_MANAGER"),
+                    site(jdbc, "RAB"));
+            account(jdbc, "admin@example.invalid", "ADMIN");
+            String rabatToken = login(site.http(), site.api(), "rabat.manager@example.invalid");
+            String adminToken = login(site.http(), site.api(), "admin@example.invalid");
+            String id = site.create();
+            String unknownId = UUID.randomUUID().toString();
+            String list = "work-orders?status=NEW";
+            String technicians = "work-orders/" + id + "/technicians";
+
+            assertThat(site.call("GET", list, rabatToken, null).body()).isEqualTo("[]");
+            var unknown = site.call("GET", technicians.replace(id, unknownId), rabatToken, null);
+            assertProblem(unknown, 404, "WORK_ORDER_NOT_FOUND");
+            assertThat(
+                            site.call("GET", technicians, rabatToken, null)
+                                    .body()
+                                    .replace(id, unknownId))
+                    .isEqualTo(unknown.body());
+            for (String path : List.of(list, technicians)) {
+                assertProblem(site.call("GET", path, null, null), 401, "SESSION_REJECTED");
+                for (String token : List.of(site.technicianToken(), adminToken)) {
+                    assertProblem(site.call("GET", path, token, null), 403, "ACCESS_DENIED");
+                }
+            }
+            unassign(jdbc, site.manager(), site.siteId());
+            assertThat(site.call("GET", list, site.managerToken(), null).body()).isEqualTo("[]");
+            assertProblem(
+                    site.call("GET", technicians, site.managerToken(), null),
+                    404,
+                    "WORK_ORDER_NOT_FOUND");
+        });
+    }
+
+    @Test
     void INT04_concurrentPlanningsOnOneVersionLetExactlyOneWin() throws Exception {
         withSite(site -> {
             String id = site.create();
