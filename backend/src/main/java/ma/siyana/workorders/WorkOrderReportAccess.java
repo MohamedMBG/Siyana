@@ -23,18 +23,24 @@ public class WorkOrderReportAccess {
 
     private record AssignedOrder(UUID site, String status) {}
 
-    /** Reads the technician's report scope in the caller's sync snapshot. */
+    /**
+     * Reads the technician's report scope in the caller's sync snapshot, limited to the OTs planned
+     * or started when {@code activeOnly} is set.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<UUID> visibleOrderIds(UUID technician) {
+    public List<UUID> visibleOrderIds(UUID technician, boolean activeOnly) {
         var sites = accounts.sites(technician);
         if (sites.isEmpty()) return List.of();
         return jdbc.sql(
                         """
                         SELECT id FROM siyana.work_orders
                         WHERE assignee_id = :technician AND site_id = ANY(:sites)
+                          AND (NOT :activeOnly
+                               OR status IN ('PLANNED', 'IN_PROGRESS', 'WAITING_PART'))
                         """)
                 .param("technician", technician)
                 .param("sites", new SqlArrayValue("uuid", sites.toArray()))
+                .param("activeOnly", activeOnly)
                 .query(UUID.class)
                 .list();
     }

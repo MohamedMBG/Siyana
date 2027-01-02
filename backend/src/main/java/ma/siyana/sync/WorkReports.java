@@ -94,10 +94,7 @@ public class WorkReports {
         if (observedAt == null || observedAt.getYear() < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
-        // Always take the clock first; every publishing transaction holds it through commit.
-        jdbc.sql("select revision from siyana.sync_clock where singleton for update")
-                .query(Long.class)
-                .single();
+        SyncService.lockJournal(jdbc);
         // Do not hold the role while waiting for the OT, as with a transition.
         String status = reportAccess.lockAssignedStatus(account, command.workOrderId());
         accounts.requireLocked(account, Role.TECHNICIAN);
@@ -114,13 +111,10 @@ public class WorkReports {
             return new SyncService.Ack(
                     command.operationId(), receipt.revision(), receipt.acknowledgedVersion());
         }
-        if (usedByNote(account, command.operationId())) {
+        if (SyncService.operationAlreadyUsed(jdbc, account, command.operationId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "OPERATION_ID_REUSED");
         }
-        // Work is reported while the OT is executed; a cancelled OT keeps its report (ADR-002).
-        if (!status.equals("IN_PROGRESS") && !status.equals("WAITING_PART")) {
-            throw new Conflict("REPORT_NOT_ALLOWED", "currentStatus", status);
-        }
+        requireActive(status);
         long current =
                 jdbc.sql(
                                 """
@@ -135,14 +129,7 @@ public class WorkReports {
         if (current != command.baseVersion()) {
             throw new Conflict("VERSION_CONFLICT", "currentVersion", current);
         }
-        long revision =
-                jdbc.sql(
-                                """
-                                update siyana.sync_clock set revision = revision + 1 where singleton
-                                returning revision
-                                """)
-                        .query(Long.class)
-                        .single();
+        long revision = SyncService.nextRevision(jdbc);
         long version = current + 1;
         var receivedAt = clock.instant().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
         jdbc.sql(
@@ -190,11 +177,6 @@ public class WorkReports {
         return new SyncService.Ack(command.operationId(), revision, version);
     }
 
-    /** True when the account already used the identifier for a report command. */
-    boolean usedByReport(UUID account, UUID operation) {
-        return receipt(account, operation) != null;
-    }
-
     private Applied receipt(UUID account, UUID operation) {
         return jdbc.sql(
                         """
@@ -219,16 +201,11 @@ public class WorkReports {
                 .orElse(null);
     }
 
-    private boolean usedByNote(UUID account, UUID operation) {
-        return jdbc.sql(
-                        """
-                        select exists (select 1 from siyana.sync_report
-                                       where account_id = :account and operation_id = :operation)
-                        """)
-                .param("account", account)
-                .param("operation", operation)
-                .query(Boolean.class)
-                .single();
+    // A cancelled OT keeps the work already reported (ADR-002).
+    static void requireActive(String status) {
+        if (!status.equals("IN_PROGRESS") && !status.equals("WAITING_PART")) {
+            throw new Conflict("REPORT_NOT_ALLOWED", "currentStatus", status);
+        }
     }
 
     /**

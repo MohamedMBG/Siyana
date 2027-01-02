@@ -33,19 +33,13 @@ public class SyncService {
     private final Clock clock;
 
     private final Accounts accounts;
-    private final WorkReports reports;
     private final WorkOrderReportAccess reportAccess;
 
     public SyncService(
-            JdbcClient jdbc,
-            Clock clock,
-            Accounts accounts,
-            WorkReports reports,
-            WorkOrderReportAccess reportAccess) {
+            JdbcClient jdbc, Clock clock, Accounts accounts, WorkOrderReportAccess reportAccess) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.accounts = accounts;
-        this.reports = reports;
         this.reportAccess = reportAccess;
     }
 
@@ -60,9 +54,10 @@ public class SyncService {
     public record Ack(UUID operationId, long revision, long version) {}
 
     /**
-     * A journal entry: a note, or a report ({@code type} WORK_REPORT, ADR-043). The journal returns
-     * every accepted revision of a report, the initial load only its current state. The fields that
-     * do not apply to the entry are left out of the JSON.
+     * A journal entry: a note, a report ({@code type} WORK_REPORT) or a time entry ({@code type}
+     * WORK_TIME, ADR-043). The journal returns every accepted revision of a report, the initial
+     * load only its current state. The fields that do not apply to the entry are left out of the
+     * JSON.
      */
     public record Change(
             long revision,
@@ -75,7 +70,10 @@ public class SyncService {
             @JsonInclude(JsonInclude.Include.NON_NULL) String type,
             @JsonInclude(JsonInclude.Include.NON_NULL) Long reportVersion,
             @JsonInclude(JsonInclude.Include.NON_NULL) String diagnosis,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String actions) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) String actions,
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID entryId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime startedAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer durationMinutes) {}
 
     public record Page(
             int protocolVersion, List<Change> changes, long nextCursor, boolean hasMore) {
@@ -146,10 +144,7 @@ public class SyncService {
         }
         OffsetDateTime observedAt = parseObservedAt(operation.observedAt());
         UUID order = operation.workOrderId();
-        // Always take the clock first; every publishing transaction holds it through commit.
-        jdbc.sql("select revision from siyana.sync_clock where singleton for update")
-                .query(Long.class)
-                .single();
+        lockJournal(jdbc);
         // Locking the role and the site assignment makes a concurrent removal wait for this commit.
         accounts.requireLocked(account, Role.TECHNICIAN);
         long version =
@@ -201,21 +196,14 @@ public class SyncService {
             return new Ack(
                     operation.operationId(), applied.revision(), applied.acknowledgedVersion());
         }
-        if (reports.usedByReport(account, operation.operationId())) {
+        if (operationAlreadyUsed(jdbc, account, operation.operationId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "OPERATION_ID_REUSED");
         }
         if (observedAt == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_OPERATION");
         }
 
-        long revision =
-                jdbc.sql(
-                                """
-                                update siyana.sync_clock set revision = revision + 1 where singleton
-                                returning revision
-                                """)
-                        .query(Long.class)
-                        .single();
+        long revision = nextRevision(jdbc);
         // The note row also serves as its journal entry and original receipt.
         jdbc.sql(
                         """
@@ -250,8 +238,50 @@ public class SyncService {
         }
     }
 
+    // Publishing transactions acquire the clock before any other lock and hold it through commit.
+    static void lockJournal(JdbcClient jdbc) {
+        jdbc.sql("select revision from siyana.sync_clock where singleton for update")
+                .query(Long.class)
+                .single();
+    }
+
+    static long nextRevision(JdbcClient jdbc) {
+        return jdbc.sql(
+                        """
+                        update siyana.sync_clock set revision = revision + 1 where singleton
+                        returning revision
+                        """)
+                .query(Long.class)
+                .single();
+    }
+
+    static boolean operationAlreadyUsed(JdbcClient jdbc, UUID account, UUID operation) {
+        return jdbc.sql(
+                        """
+                        select exists (
+                            select 1 from siyana.sync_report
+                            where account_id = :account and operation_id = :operation
+                            union all
+                            select 1 from siyana.work_report_operations
+                            where account_id = :account and operation_id = :operation
+                            union all
+                            select 1 from siyana.work_time_entries
+                            where account_id = :account and operation_id = :operation
+                        )
+                        """)
+                .param("account", account)
+                .param("operation", operation)
+                .query(Boolean.class)
+                .single();
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Page changes(UUID account, long cursor, long limit, boolean includeWorkReports) {
+    public Page changes(
+            UUID account,
+            long cursor,
+            long limit,
+            boolean includeWorkReports,
+            boolean includeWorkTimes) {
         accounts.require(account, Role.TECHNICIAN);
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
@@ -267,7 +297,9 @@ public class SyncService {
                         cursor,
                         watermark,
                         pageSize + 1,
-                        includeWorkReports ? ReportChanges.ALL : ReportChanges.NONE);
+                        includeWorkReports ? ReportChanges.ALL : ReportChanges.NONE,
+                        includeWorkTimes,
+                        false);
         boolean more = rows.size() > pageSize;
         return new Page(
                 0,
@@ -283,16 +315,26 @@ public class SyncService {
     }
 
     private List<Change> journal(
-            UUID account, long cursor, long watermark, int limit, ReportChanges reports) {
-        List<UUID> reportOrders =
-                reports == ReportChanges.NONE ? List.of() : reportAccess.visibleOrderIds(account);
+            UUID account,
+            long cursor,
+            long watermark,
+            int limit,
+            ReportChanges reports,
+            boolean includeWorkTimes,
+            boolean activeOrdersOnly) {
+        List<UUID> visibleOrders =
+                reports != ReportChanges.NONE || includeWorkTimes
+                        ? reportAccess.visibleOrderIds(account, activeOrdersOnly)
+                        : List.of();
         return jdbc.sql(
                         """
                         select r.revision, r.operation_id, r.work_order_id,
                                r.acknowledged_version as version, r.narrative, r.observed_at,
                                r.received_at, cast(null as text) as type,
                                cast(null as bigint) as report_version,
-                               cast(null as text) as diagnosis, cast(null as text) as actions
+                               cast(null as text) as diagnosis, cast(null as text) as actions,
+                               cast(null as uuid) as entry_id, cast(null as timestamptz) as started_at,
+                               cast(null as integer) as duration_minutes
                         from siyana.sync_report r
                         join siyana.sync_work_order w on w.id = r.work_order_id
                         """
@@ -303,7 +345,8 @@ public class SyncService {
                                 union all
                                 select k.revision, k.operation_id, k.work_order_id, w.version,
                                        cast(null as text), k.observed_at, k.received_at,
-                                       'WORK_REPORT', k.acknowledged_version, k.diagnosis, k.actions
+                                       'WORK_REPORT', k.acknowledged_version, k.diagnosis, k.actions,
+                                       null, null, null
                                 from siyana.work_report_operations k
                                 join siyana.work_reports report
                                   on report.work_order_id = k.work_order_id
@@ -313,14 +356,33 @@ public class SyncService {
                                   and k.work_order_id = any(:reportOrders)
                                   and (not :currentReportsOnly or report.revision = k.revision)
                                   and k.revision > :cursor and k.revision <= :watermark
+                                union all
+                                select t.revision, t.operation_id, t.work_order_id, w.version,
+                                       null, t.observed_at, t.received_at, 'WORK_TIME',
+                                       null, null, null, t.entry_id, t.started_at, t.duration_minutes
+                                from siyana.work_time_entries t
+                                join siyana.sync_work_order w on w.id = t.work_order_id
+                                where t.account_id = :account and w.account_id = :account
+                                  and t.work_order_id = any(:timeOrders)
+                                  and t.revision > :cursor and t.revision <= :watermark
                                 order by revision limit :limit
                                 """)
                 .param("account", account)
                 .param("cursor", cursor)
                 .param("watermark", watermark)
                 .param("limit", limit)
-                .param("reportOrders", new SqlArrayValue("uuid", reportOrders.toArray()))
+                .param(
+                        "reportOrders",
+                        new SqlArrayValue(
+                                "uuid",
+                                reports == ReportChanges.NONE
+                                        ? new Object[0]
+                                        : visibleOrders.toArray()))
                 .param("currentReportsOnly", reports == ReportChanges.CURRENT)
+                .param(
+                        "timeOrders",
+                        new SqlArrayValue(
+                                "uuid", includeWorkTimes ? visibleOrders.toArray() : new Object[0]))
                 .query((row, index) ->
                         new Change(
                                 row.getLong("revision"),
@@ -333,7 +395,10 @@ public class SyncService {
                                 row.getString("type"),
                                 row.getObject("report_version", Long.class),
                                 row.getString("diagnosis"),
-                                row.getString("actions")))
+                                row.getString("actions"),
+                                row.getObject("entry_id", UUID.class),
+                                row.getObject("started_at", OffsetDateTime.class),
+                                row.getObject("duration_minutes", Integer.class)))
                 .list();
     }
 
@@ -369,10 +434,11 @@ public class SyncService {
 
     /**
      * Reads the account's round, machines, visible notes, requested reports and journal watermark
-     * in one snapshot (SYN-01, MOB-01). A collection over the limit refuses the whole load.
+     * in one snapshot (SYN-01, MOB-01). Reports and times are those of the OTs of the round, so
+     * that finished work never fills the load. A collection over the limit refuses the whole load.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Bootstrap bootstrap(UUID account, boolean includeWorkReports) {
+    public Bootstrap bootstrap(UUID account, boolean includeWorkReports, boolean includeWorkTimes) {
         accounts.require(account, Role.TECHNICIAN);
         long watermark =
                 jdbc.sql("select revision from siyana.sync_clock where singleton")
@@ -384,7 +450,9 @@ public class SyncService {
                         0,
                         watermark,
                         SNAPSHOT_LIMIT + 1,
-                        includeWorkReports ? ReportChanges.CURRENT : ReportChanges.NONE);
+                        includeWorkReports ? ReportChanges.CURRENT : ReportChanges.NONE,
+                        includeWorkTimes,
+                        true);
         var orders = workOrders(account);
         if (orders.size() > SNAPSHOT_LIMIT || changes.size() > SNAPSHOT_LIMIT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SNAPSHOT_TOO_LARGE");
