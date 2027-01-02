@@ -1,24 +1,21 @@
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useState, type FormEvent } from 'react';
 import { fr } from '../../app/fr';
 import {
   ApiError, listMachines, listMyInterventionRequests, Severity, submitInterventionRequest,
-  type InterventionRequest, type InterventionRequestInput, type MachineSummary, type Session, type Status,
+  type InterventionRequest, type InterventionRequestInput, type MachineSummary, type Status,
 } from '../../shared/api';
+import { connectionError, useTasks, type SectionProps } from '../../shared/section';
+import {
+  Badge, DataTable, Details, Feedback, fieldError, Icon, levelTones, machineLabel, Notice, PageHeader, SendButton, type Tone,
+} from '../../shared/ui';
 import { isSiteTime, siteTime, siteTimeToUtc } from '../../shared/siteTime';
 
 const severityLabels: Record<Severity, string> = fr.severityLabels;
 const statusLabels: Record<Status, string> = fr.statusLabels;
+const statusTones: Record<Status, Tone> = { SUBMITTED: 'blue', ACCEPTED: 'green', REJECTED: 'red' };
 
 type Field = keyof InterventionRequestInput;
 type Refusal = { field: Field; message: string };
-
-export const requestErrorId = 'request-error';
-
-// Marks the control of a refused field and ties it to the alert, keeping the description it already had.
-export function fieldError(invalid: Field | undefined, field: Field, described?: string) {
-  if (invalid !== field) return described ? { 'aria-describedby': described } : {};
-  return { 'aria-invalid': true as const, 'aria-describedby': [described, requestErrorId].filter(Boolean).join(' ') };
-}
 
 // Mirrors the server rules of INT-01 (ADR-037) so that an incomplete request is refused before sending.
 export function readRequest(data: FormData): InterventionRequestInput | Refusal {
@@ -46,7 +43,7 @@ export function requestFailureMessage(failure: unknown) {
     if (failure.code === 'EQUIPMENT_NOT_FOUND') return fr.requestEquipmentNotFound;
     if (failure.code === 'ACCESS_DENIED') return fr.requestsForbidden;
   }
-  return navigator.onLine ? fr.unavailable : fr.offline;
+  return connectionError();
 }
 
 // The API has no idempotency key: a submission that got no answer, or whose answer was lost behind a gateway,
@@ -55,27 +52,20 @@ export function submitFailureMessage(failure: unknown) {
   return failure instanceof ApiError && failure.status >= 400 && failure.status < 500 ? requestFailureMessage(failure) : fr.submitUncertain;
 }
 
-const machineLabel = (machine: MachineSummary) => `${machine.code} — ${machine.name}`;
-
-export function RequestForm({ machines, busy, invalid, onSubmit }: {
+export function RequestForm({ machines, busy, invalid, onSubmit, onCancel }: {
   machines: MachineSummary[];
   busy: boolean;
   invalid?: Field;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => Promise<boolean>;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onCancel: () => void;
 }) {
   const [stopped, setStopped] = useState(false);
   if (machines.length === 0) return <p>{fr.noMachines}</p>;
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    const form = event.currentTarget;
-    if (await onSubmit(event)) {
-      form.reset();
-      setStopped(false);
-    }
-  }
-
   return (
-    <form noValidate onSubmit={submit}>
+    <form className="card" noValidate onSubmit={onSubmit}>
+      <h2>{fr.requestReport}</h2>
+      <p>{fr.requestReportIntro}</p>
       <label>
         {fr.equipmentField}{' '}
         <select name="equipmentId" required disabled={busy} defaultValue="" {...fieldError(invalid, 'equipmentId')}>
@@ -84,16 +74,16 @@ export function RequestForm({ machines, busy, invalid, onSubmit }: {
         </select>
       </label>
       <label>
-        {fr.symptom} <input name="symptom" required disabled={busy} {...fieldError(invalid, 'symptom', 'symptom-rule')} />
-      </label>
-      <p id="symptom-rule">{fr.symptomRule}</p>
-      <label>
         {fr.severity}{' '}
         <select name="severity" required disabled={busy} defaultValue="" {...fieldError(invalid, 'severity')}>
           <option value="" disabled>{fr.chooseSeverity}</option>
           {Severity.map((level) => <option key={level} value={level}>{severityLabels[level]}</option>)}
         </select>
       </label>
+      <label className="wide">
+        {fr.symptom} <input name="symptom" required disabled={busy} {...fieldError(invalid, 'symptom', 'symptom-rule')} />
+      </label>
+      <p className="hint" id="symptom-rule">{fr.symptomRule}</p>
       <fieldset disabled={busy}>
         <legend>{fr.machineStopped}</legend>
         <label>
@@ -110,148 +100,143 @@ export function RequestForm({ machines, busy, invalid, onSubmit }: {
           {fr.stoppedAt} <input name="stoppedAt" type="datetime-local" required disabled={busy} {...fieldError(invalid, 'stoppedAt')} />
         </label>
       )}
-      <button type="submit" disabled={busy}>{fr.submitRequest}</button>
+      <div className="actions">
+        <button type="button" className="secondary" disabled={busy} onClick={onCancel}>{fr.cancel}</button>
+        <SendButton type="submit" disabled={busy}>{fr.submitRequest}</SendButton>
+      </div>
     </form>
   );
 }
 
-export function RequestTable({ items, machines }: { items: InterventionRequest[]; machines: MachineSummary[] }) {
-  if (items.length === 0) return <p>{fr.emptyRequests}</p>;
+export function RequestTable({ items, machines, busy, onOpen }: {
+  items: InterventionRequest[]; machines: MachineSummary[]; busy: boolean; onOpen: (item: InterventionRequest) => void;
+}) {
+  if (items.length === 0) return <p className="card empty">{fr.emptyRequests}</p>;
   const labels = new Map(machines.map((machine) => [machine.id, machineLabel(machine)]));
   return (
-    <table>
-      <thead>
-        <tr>
-          {[fr.requestedAt, fr.equipmentField, fr.symptom, fr.severity, fr.machineStopped, fr.status, fr.decidedBy,
-            fr.decisionReason].map((title) => <th key={title} scope="col">{title}</th>)}
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((item) => (
-          <tr key={item.id}>
-            <td>{siteTime(item.requestedAt)}</td>
-            <td>{labels.get(item.equipmentId) ?? item.equipmentId}</td>
-            <td>{item.symptom}</td>
-            <td>{severityLabels[item.severity]}</td>
-            <td>{item.stoppedAt ? fr.stoppedSince(siteTime(item.stoppedAt)) : fr.no}</td>
-            <td>{statusLabels[item.status]}</td>
-            <td>{item.decidedBy ?? fr.notDecided}</td>
-            <td>{item.decisionReason ?? fr.notDecided}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <DataTable title={fr.myRequests} count={fr.count(items.length, 'demande', 'demandes')} items={items}
+      columns={[
+        { title: fr.requestColumn, cell: (item) => <strong>{item.symptom}</strong> },
+        { title: fr.severity, cell: (item) => <Badge tone={levelTones[item.severity]}>{severityLabels[item.severity]}</Badge> },
+        { title: fr.equipmentField, cell: (item) => labels.get(item.equipmentId) ?? item.equipmentId },
+        { title: fr.status, cell: (item) => <Badge tone={statusTones[item.status]}>{statusLabels[item.status]}</Badge> },
+        { title: fr.requestedAt, cell: (item) => siteTime(item.requestedAt) },
+      ]}
+      action={{ title: fr.follow, cell: (item) => (
+        <button type="button" className="link" disabled={busy} aria-label={`${fr.follow} : ${item.symptom}`} onClick={() => onOpen(item)}>
+          {fr.follow}<Icon name="chevron" />
+        </button>
+      ) }} />
   );
 }
 
-type Props = {
-  session: Session;
-  keep: (renewed: Session) => void;
-  // Returns true when the failure ended or restricted the session and the app has handled it.
-  onSessionFailure: (failure: unknown) => boolean;
-  onSubmittingChange: (submitting: boolean) => void;
-};
+export function RequestDetail({ item, machines }: { item: InterventionRequest; machines: MachineSummary[] }) {
+  const machine = machines.find((candidate) => candidate.id === item.equipmentId);
+  return (
+    <section className="card" aria-label={fr.requestReport}>
+      <p className="badges">
+        <Badge tone={statusTones[item.status]}>{statusLabels[item.status]}</Badge>
+        <Badge tone={levelTones[item.severity]}>{severityLabels[item.severity]}</Badge>
+      </p>
+      <h2>{item.symptom}</h2>
+      <Details entries={[
+        [fr.equipmentField, machine ? machineLabel(machine) : item.equipmentId],
+        [fr.machineStopped, item.stoppedAt ? fr.stoppedSince(siteTime(item.stoppedAt)) : fr.no],
+        [fr.requestedBy, item.requestedBy],
+      ]} />
+      <h2>{fr.decision}</h2>
+      {item.decidedBy && item.decidedAt ? (
+        <Details entries={[[fr.decidedBy, item.decidedBy], [fr.decisionDate, siteTime(item.decidedAt)], [fr.decisionReason, item.decisionReason]]} />
+      ) : <p>{fr.notDecided}</p>}
+    </section>
+  );
+}
 
-export function Requests({ session, keep, onSessionFailure, onSubmittingChange }: Props) {
+export function Requests(props: SectionProps) {
+  const { busy, error, notice, report, run } = useTasks(props);
   const [machines, setMachines] = useState<MachineSummary[]>();
   const [items, setItems] = useState<InterventionRequest[]>();
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState('');
   const [invalid, setInvalid] = useState<Field>();
-  const [notice, setNotice] = useState('');
-  const mounted = useRef(false);
+  const [page, setPage] = useState<'list' | 'new' | InterventionRequest>('list');
 
   function fail(failure: unknown, message = requestFailureMessage) {
-    if (!mounted.current || onSessionFailure(failure)) return;
     if (failure instanceof ApiError && failure.code === 'ACCESS_DENIED') {
       setItems(undefined);
       setMachines(undefined);
+      setPage('list');
     }
-    setError(message(failure));
+    report(message(failure));
   }
 
-  async function load() {
-    let current = session;
-    const renew = (renewed: Session) => {
-      current = renewed;
-      if (mounted.current) keep(renewed);
-    };
-    try {
-      const mine = await listMyInterventionRequests(current, renew);
-      const scope = await listMachines(current, renew);
-      if (!mounted.current) return;
+  function load() {
+    return run(async (call) => {
+      const mine = await call(listMyInterventionRequests);
+      const scope = await call(listMachines);
       setItems(mine);
       setMachines(scope);
-    } catch (failure) {
-      fail(failure);
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
+    }, fail);
   }
 
   const loadOnOpen = useEffectEvent(load);
-  useEffect(() => {
-    mounted.current = true;
-    void loadOnOpen();
-    return () => { mounted.current = false; };
-  }, []);
+  useEffect(() => { void loadOnOpen(); }, []);
 
-  async function reload() {
-    setBusy(true);
-    setError('');
+  function show(next: typeof page) {
+    setPage(next);
     setInvalid(undefined);
-    setNotice('');
-    await load();
+    report('');
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return false;
     const form = event.currentTarget;
     const input = readRequest(new FormData(form));
-    setNotice('');
     if ('message' in input) {
-      setError(input.message);
+      report(input.message);
       setInvalid(input.field);
       form.querySelector<HTMLElement>(`[name="${input.field}"]`)?.focus();
-      return false;
+      return;
     }
-    setBusy(true);
-    setError('');
     setInvalid(undefined);
-    onSubmittingChange(true);
-    try {
-      const created = await submitInterventionRequest(session, (renewed) => {
-        if (mounted.current) keep(renewed);
-      }, input);
-      if (!mounted.current) return false;
+    void run(async (call) => {
+      const created = await call((session, keep) => submitInterventionRequest(session, keep, input));
       setItems((list) => [created, ...(list ?? [])]);
-      setNotice(fr.requestSubmitted);
-      return true;
-    } catch (failure) {
-      fail(failure, submitFailureMessage);
-      return false;
-    } finally {
-      onSubmittingChange(false);
-      if (mounted.current) setBusy(false);
-    }
+      setPage('list');
+      report('', fr.requestSubmitted);
+    }, (failure) => fail(failure, submitFailureMessage), true);
   }
 
+  const feedback = <Feedback busy={busy} error={error} notice={notice} />;
+  const back = { label: fr.requests, disabled: busy, onClick: () => show('list') };
+  if (page === 'new' && machines) {
+    return (
+      <>
+        <PageHeader key="new" title={fr.newRequest} intro={fr.newRequestIntro} back={back} />
+        {feedback}
+        <div className="columns">
+          <RequestForm machines={machines} busy={busy} invalid={invalid} onSubmit={submit} onCancel={back.onClick} />
+          <Notice tone="blue" title={fr.afterSubmit}>{fr.afterSubmitNotice}</Notice>
+        </div>
+      </>
+    );
+  }
+  if (typeof page === 'object' && machines) {
+    return (
+      <>
+        <PageHeader key={page.id} title={fr.requestDetail} intro={`${fr.requestedAt} ${siteTime(page.requestedAt)}`} back={back} />
+        <RequestDetail item={page} machines={machines} />
+      </>
+    );
+  }
   return (
-    <section aria-labelledby="requests-title">
-      <h2 id="requests-title">{fr.requests}</h2>
-      {error && <p id={requestErrorId} role="alert">{error}</p>}
-      {busy && <p role="status">{fr.loading}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <button disabled={busy} onClick={reload}>{fr.refresh}</button>
-      {items && machines && (
-        <>
-          <h3>{fr.newRequest}</h3>
-          <RequestForm machines={machines} busy={busy} invalid={invalid} onSubmit={submit} />
-          <h3>{fr.myRequests}</h3>
-          <RequestTable items={items} machines={machines} />
-        </>
-      )}
-    </section>
+    <>
+      <PageHeader key="list" title={fr.requests} intro={fr.requestsIntro} action={(
+        <div className="actions">
+          <button className="secondary" disabled={busy} onClick={load}>{fr.refresh}</button>
+          <button disabled={busy || !machines} onClick={() => show('new')}><Icon name="plus" />{fr.newRequest}</button>
+        </div>
+      )} />
+      {feedback}
+      {items && machines && <RequestTable items={items} machines={machines} busy={busy} onOpen={show} />}
+    </>
   );
 }

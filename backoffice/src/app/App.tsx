@@ -1,14 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  AccountChanged, ApiError, changePassword, closeSession, listMachines, login, passwordChangeRequired,
-  refresh, unauthorized, type MachineSummary, type Session,
+  AccountChanged, ApiError, changePassword, closeSession, login, passwordChangeRequired, refresh, unauthorized, type Session,
 } from '../shared/api';
-import { Requests } from '../features/requests/Requests';
+import { connectionError } from '../shared/section';
+import { Icon, Logo, Notice, PasswordField, useOnline } from '../shared/ui';
 import { fr } from './fr';
-
-function connectionError(onlineMessage = fr.unavailable) {
-  return navigator.onLine ? onlineMessage : fr.offline;
-}
+import { allowedSections, type Section } from './sections';
 
 export function failureMessage(failure: unknown) {
   if (failure instanceof ApiError && failure.status === 429) return fr.throttled;
@@ -34,50 +31,74 @@ export function passwordFailureMessage(failure: unknown) {
   return failureMessage(failure);
 }
 
-type View = 'equipment' | 'requests';
-
-export function SectionNavigation({ view, busy, show, signOut }: {
-  view: View;
+export function SectionNavigation({ sections, view, busy, show, signOut }: {
+  sections: Section[];
+  view: string;
   busy: boolean;
-  show: (view: View) => void;
+  show: (view: string) => void;
   signOut: () => void;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <nav aria-label={fr.navigation}>
-      <button aria-pressed={view === 'equipment'} disabled={busy} onClick={() => show('equipment')}>{fr.equipment}</button>{' '}
-      <button aria-pressed={view === 'requests'} disabled={busy} onClick={() => show('requests')}>{fr.requests}</button>{' '}
-      <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
-    </nav>
+    <header className="sidebar">
+      <div className="brand">
+        <Logo />
+        <button className="menu" aria-expanded={open} aria-controls="sections" disabled={busy} onClick={() => setOpen(!open)}>
+          <Icon name="menu" /><span className="visually-hidden">{fr.menu}</span>
+        </button>
+      </div>
+      <nav id="sections" aria-label={fr.navigation} data-open={open}>
+        {sections.map(({ id, icon, label }) => (
+          <button key={id} aria-current={view === id ? 'page' : undefined} disabled={busy}
+            onClick={() => { setOpen(false); show(id); }}><Icon name={icon} />{label}</button>
+        ))}
+        <button className="sign-out" disabled={busy} onClick={signOut}><Icon name="exit" />{fr.signOut}</button>
+      </nav>
+    </header>
+  );
+}
+
+function Access({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+  return (
+    <div className="access">
+      <div className="showcase">
+        <div className="brand"><Logo /><span aria-hidden="true">{fr.productName.toLowerCase()}</span></div>
+        <p className="tagline">{fr.tagline}</p>
+        <p>{fr.scope}</p>
+      </div>
+      <main>
+        <h1>{title}</h1>
+        <p>{intro}</p>
+        {children}
+      </main>
+    </div>
   );
 }
 
 export function App() {
   const [session, setSession] = useState<Session>();
-  const [items, setItems] = useState<MachineSummary[]>();
+  const [sections, setSections] = useState<Section[]>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
-  const [view, setView] = useState<View>('equipment');
-  const [submittingRequest, setSubmittingRequest] = useState(false);
+  const [view, setView] = useState('equipment');
+  const [submitting, setSubmitting] = useState(false);
+  const online = useOnline();
 
   function endSession(message: string) {
     setSession(undefined);
-    setItems(undefined);
+    setSections(undefined);
     setView('equipment');
     setError(message);
   }
 
-  async function showEquipment(current: Session) {
-    setItems(await listMachines(current, setSession));
-  }
-
   function requirePasswordChange() {
     setSession((current) => current && { ...current, passwordChangeRequired: true });
-    setItems(undefined);
+    setSections(undefined);
   }
 
   async function enter(current: Session) {
     setSession(current);
-    if (!current.passwordChangeRequired) await showEquipment(current);
+    if (!current.passwordChangeRequired) setSections(await allowedSections(current, setSession));
   }
 
   function sessionFailure(failure: unknown) {
@@ -97,7 +118,7 @@ export function App() {
     if (!sessionFailure(failure)) setError(message(failure));
   }
 
-  function show(next: typeof view) {
+  function show(next: string) {
     setView(next);
     setError('');
   }
@@ -110,15 +131,14 @@ export function App() {
         if (!active) return;
         setSession(current);
         if (current.passwordChangeRequired) return;
-        const items = await listMachines(current, (renewed) => {
+        const allowed = await allowedSections(current, (renewed) => {
           if (active) setSession(renewed);
         });
-        if (active) setItems(items);
+        if (active) setSections(allowed);
       } catch (failure) {
         if (!active) return;
         if (unauthorized(failure) || failure instanceof AccountChanged) {
           setSession(undefined);
-          setItems(undefined);
         } else if (passwordChangeRequired(failure)) {
           requirePasswordChange();
         } else {
@@ -175,19 +195,6 @@ export function App() {
     }
   }
 
-  async function refreshList() {
-    if (!session) return;
-    setBusy(true);
-    setError('');
-    try {
-      await showEquipment(session);
-    } catch (failure) {
-      showFailure(failure);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function signOut() {
     if (!session) return;
     setBusy(true);
@@ -203,54 +210,49 @@ export function App() {
     }
   }
 
-  return (
+  const feedback = (
     <>
-      <header>{fr.productName}</header>
-      <main>
-        <h1>{fr.heading}</h1>
-        {error && <p role="alert">{error}</p>}
-        {busy && <p role="status">{fr.loading}</p>}
-        {session?.passwordChangeRequired ? (
-          <section aria-labelledby="password-title">
-            <h2 id="password-title">{fr.passwordChange}</h2>
-            <p>{fr.passwordChangeRequired}</p>
-            <form onSubmit={submitPasswordChange}>
-              <label>{fr.currentPassword} <input name="currentPassword" type="password" autoComplete="current-password" required /></label>
-              <label>
-                {fr.newPassword}{' '}
-                <input name="newPassword" type="password" autoComplete="new-password" aria-describedby="password-rule" required />
-              </label>
-              <p id="password-rule">{fr.passwordRule}</p>
-              <label>{fr.confirmPassword} <input name="confirmation" type="password" autoComplete="new-password" required /></label>
-              <button type="submit" disabled={busy}>{fr.passwordChange}</button>
-            </form>
-            <button disabled={busy} onClick={signOut}>{fr.signOut}</button>
-          </section>
-        ) : session ? (
-          <>
-            <SectionNavigation view={view} busy={busy || submittingRequest} show={show} signOut={signOut} />
-            {view === 'requests' ? (
-              <Requests session={session} keep={setSession} onSessionFailure={sessionFailure}
-                onSubmittingChange={setSubmittingRequest} />
-            ) : (
-              <section aria-labelledby="equipment-title">
-                <h2 id="equipment-title">{fr.equipment}</h2>
-                <button disabled={busy} onClick={refreshList}>{fr.refresh}</button>
-                {items?.length === 0 && <p>{fr.emptyEquipment}</p>}
-                {items && items.length > 0 && (
-                  <ul>{items.map((item) => <li key={item.id}>{item.code} — {item.name}</li>)}</ul>
-                )}
-              </section>
-            )}
-          </>
-        ) : (
-          <form onSubmit={signIn}>
-            <label>{fr.email} <input name="email" type="email" autoComplete="username" required /></label>
-            <label>{fr.password} <input name="password" type="password" autoComplete="current-password" required /></label>
-            <button type="submit" disabled={busy}>{fr.signIn}</button>
-          </form>
-        )}
-      </main>
+      {error && <Notice tone="red" role="alert">{error}</Notice>}
+      {busy && <p role="status">{fr.loading}</p>}
     </>
+  );
+  if (!session) {
+    return (
+      <Access key="sign-in" title={fr.signInTitle} intro={fr.signInIntro}>
+        {feedback}
+        <form onSubmit={signIn}>
+          <label>{fr.email} <input name="email" type="email" autoComplete="username" required /></label>
+          <PasswordField label={fr.password} name="password" autoComplete="current-password" />
+          <button type="submit" disabled={busy}>{fr.signIn}</button>
+        </form>
+        <p className="hint">{fr.passwordHelp}</p>
+      </Access>
+    );
+  }
+  if (session.passwordChangeRequired) {
+    return (
+      <Access key="password" title={fr.passwordChange} intro={fr.passwordChangeRequired}>
+        {feedback}
+        <form onSubmit={submitPasswordChange}>
+          <PasswordField label={fr.currentPassword} name="currentPassword" autoComplete="current-password" />
+          <PasswordField label={fr.newPassword} name="newPassword" autoComplete="new-password" describedBy="password-rule" />
+          <p className="hint" id="password-rule">{fr.passwordRule}</p>
+          <PasswordField label={fr.confirmPassword} name="confirmation" autoComplete="new-password" />
+          <button type="submit" disabled={busy}>{fr.passwordChange}</button>
+          <button type="button" className="secondary" disabled={busy} onClick={signOut}>{fr.signOut}</button>
+        </form>
+      </Access>
+    );
+  }
+  const Page = sections?.find((section) => section.id === view)?.Page;
+  return (
+    <div className="shell">
+      <SectionNavigation sections={sections ?? []} view={view} busy={busy || submitting} show={show} signOut={signOut} />
+      <main>
+        {!online && <Notice tone="red" role="alert" title={fr.connectionLost}>{fr.connectionLostNotice}</Notice>}
+        {feedback}
+        {Page && <Page session={session} keep={setSession} onSessionFailure={sessionFailure} onSubmittingChange={setSubmitting} />}
+      </main>
+    </div>
   );
 }
