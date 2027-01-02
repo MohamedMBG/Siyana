@@ -1,10 +1,13 @@
 import {
-  operations, Severity, Status, webClientHeader, type Credentials, type InterventionRequest,
-  type InterventionRequestInput, type MachineSummary, type PasswordChange, type RequestDecision, type Tokens,
+  Kind, operations, Priority, Severity, Status, webClientHeader, WorkOrderStatus, type Credentials,
+  type InterventionRequest, type InterventionRequestInput, type MachineSummary, type PasswordChange,
+  type RequestDecision, type Tokens, type WorkOrder, type WorkOrderInput,
 } from './openapi';
 
-export { Severity, Status } from './openapi';
-export type { InterventionRequest, InterventionRequestInput, MachineSummary, RequestDecision } from './openapi';
+export { Kind, Priority, Severity, Status, WorkOrderStatus } from './openapi';
+export type {
+  InterventionRequest, InterventionRequestInput, MachineSummary, RequestDecision, WorkOrder, WorkOrderInput,
+} from './openapi';
 
 type Operation = Omit<(typeof operations)[keyof typeof operations], 'path'> & { path: string };
 
@@ -102,6 +105,7 @@ const isId: Check = (value) => typeof value === 'string' && uuid.test(value);
 // The contract fixes the UTC form (requests.yml); Date.parse alone also reads free text such as "Dec 25 2026".
 const utcInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 const isInstant: Check = (value) => typeof value === 'string' && utcInstant.test(value) && !Number.isNaN(Date.parse(value));
+const isVersion: Check = (value) => Number.isSafeInteger(value) && Number(value) >= 0;
 const orNull = (check: Check): Check => (value) => value === null || check(value);
 const oneOf = (values: readonly string[]): Check => (value) => typeof value === 'string' && values.includes(value);
 
@@ -126,7 +130,23 @@ const isInterventionRequest = matches<InterventionRequest>({
   decidedBy: orNull(isId),
   decidedAt: orNull(isInstant),
   decisionReason: orNull(isText),
-  version: (value) => Number.isSafeInteger(value) && Number(value) >= 0,
+  version: isVersion,
+});
+
+const isWorkOrder = matches<WorkOrder>({
+  id: isId,
+  siteId: isId,
+  equipmentId: isId,
+  requestId: orNull(isId),
+  kind: oneOf(Kind),
+  priority: oneOf(Priority),
+  dueAt: isInstant,
+  status: oneOf(WorkOrderStatus),
+  assigneeId: orNull(isId),
+  plannedAt: orNull(isInstant),
+  version: isVersion,
+  createdBy: isId,
+  createdAt: isInstant,
 });
 
 function bearer(accessToken: string, body?: unknown): RequestInit {
@@ -254,4 +274,22 @@ export function submitInterventionRequest(
     if (!isInterventionRequest(created)) throw new Error('Invalid intervention request response');
     return created;
   });
+}
+
+export function listWorkOrders(current: Session, keep: (renewed: Session) => void, status: WorkOrderStatus) {
+  const route = withStatus(operations.listWorkOrders, status);
+  return authorized(current, keep, (accessToken) => readList(route, accessToken,
+    (item): item is WorkOrder => isWorkOrder(item) && item.status === status));
+}
+
+async function sendWorkOrder(operation: Operation, accessToken: string, input: unknown, expected: (order: WorkOrder) => boolean) {
+  const response = await request(operation, bearer(accessToken, input));
+  const order: unknown = await response.json();
+  if (!isWorkOrder(order) || !expected(order)) throw new Error('Invalid work order response');
+  return order;
+}
+
+export function createWorkOrder(current: Session, keep: (renewed: Session) => void, input: WorkOrderInput) {
+  return authorized(current, keep, (accessToken) => sendWorkOrder(operations.createWorkOrder, accessToken, input,
+    (order) => order.status === 'NEW' && order.equipmentId === input.equipmentId && order.requestId === (input.requestId ?? null)));
 }

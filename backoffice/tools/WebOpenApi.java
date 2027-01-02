@@ -23,7 +23,9 @@ class WebOpenApi {
                     "listMyInterventionRequests",
                     "listInterventionRequests",
                     "acceptInterventionRequest",
-                    "rejectInterventionRequest");
+                    "rejectInterventionRequest",
+                    "listWorkOrders",
+                    "createWorkOrder");
 
     private static final Pattern PATH_REFERENCE = Pattern.compile("\\./openapi/([a-z-]+\\.yml)#/paths/(.+)");
 
@@ -139,6 +141,14 @@ class WebOpenApi {
             throw new IllegalArgumentException("Expected the same intervention request and decision schemas");
         }
         appendType(generated, enums, requests, "RequestDecision", requestSchema(accept));
+        var create = operations.get("createWorkOrder");
+        var orders = create.document();
+        var order = responseSchema(create);
+        if (!order.equals(arrayItems(operations.get("listWorkOrders")))) {
+            throw new IllegalArgumentException("Expected the same work order schema");
+        }
+        appendType(generated, enums, orders, "WorkOrderInput", requestSchema(create));
+        appendType(generated, enums, orders, "WorkOrder", order);
         Files.writeString(Path.of("backoffice/src/shared/openapi.ts"), generated);
     }
 
