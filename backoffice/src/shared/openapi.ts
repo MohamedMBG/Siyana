@@ -10,6 +10,7 @@ export const operations = {
   listInterventionRequests: { method: 'GET', path: '/api/v1/intervention-requests', status: 200 },
   acceptInterventionRequest: { method: 'POST', path: '/api/v1/intervention-requests/{requestId}/accept', status: 200 },
   rejectInterventionRequest: { method: 'POST', path: '/api/v1/intervention-requests/{requestId}/reject', status: 200 },
+  listFailureEpisodes: { method: 'GET', path: '/api/v1/failure-episodes', status: 200 },
   listWorkOrders: { method: 'GET', path: '/api/v1/work-orders', status: 200 },
   createWorkOrder: { method: 'POST', path: '/api/v1/work-orders', status: 201 },
   getWorkOrder: { method: 'GET', path: '/api/v1/work-orders/{workOrderId}', status: 200 },
@@ -79,10 +80,30 @@ export type InterventionRequest = {
   decidedAt: string | null;
   decisionReason: string | null;
   version: number;
+  failureEpisodeId?: string;
 };
 
 export type RequestDecision = {
   reason: string;
+};
+
+export type AcceptRequestDecision = {
+  reason: string;
+  startedAt?: string;
+  startReason?: string;
+  failureEpisodeId?: string;
+};
+
+export type FailureEpisode = {
+  id: string;
+  equipmentId: string;
+  siteId: string;
+  startedAt: string;
+  validatedAt: string;
+  validatedBy: string;
+  restoredAt: string | null;
+  restoredBy: string | null;
+  version: number;
 };
 
 export const Kind = ['CORRECTIVE', 'PREVENTIVE'] as const;

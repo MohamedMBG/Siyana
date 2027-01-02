@@ -149,26 +149,26 @@ paths:
       description: >-
         Réservé au rôle MAINTENANCE_MANAGER. Le serveur fixe l’état ACCEPTED, l’auteur de la
         décision d’après la session, la date de décision et le motif, et incrémente la version.
-        L’acceptation ne crée aucun OT.
+        Pour une DI avec arrêt, choisir explicitement un début validé ou un épisode existant.
       security:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
       requestBody:
-        $ref: '#/components/requestBodies/Decision'
+        $ref: '#/components/requestBodies/Acceptance'
       responses:
         '200':
           $ref: '#/components/responses/Decided'
         '400':
-          $ref: '#/components/responses/InvalidRequest'
+          description: INVALID_REQUEST ou FAILURE_EPISODE_EQUIPMENT_MISMATCH.
         '401':
           $ref: "../openapi-v0.yml#/components/responses/SessionRejected"
         '403':
           $ref: '#/components/responses/ManagerOnly'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: REQUEST_NOT_FOUND ou FAILURE_EPISODE_NOT_FOUND.
         '409':
-          $ref: '#/components/responses/AlreadyDecided'
+          description: DI déjà décidée (REQUEST_ALREADY_DECIDED) ou épisode déjà ouvert (FAILURE_EPISODE_ALREADY_OPEN).
         default:
           $ref: './auth.yml#/components/responses/Error'
   /api/v1/intervention-requests/{requestId}/reject:
@@ -199,6 +199,47 @@ paths:
           $ref: '#/components/responses/AlreadyDecided'
         default:
           $ref: './auth.yml#/components/responses/Error'
+  /api/v1/failure-episodes:
+    get:
+      operationId: listFailureEpisodes
+      summary: Lister les épisodes d’une machine de son site
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: equipmentId, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: after, in: query, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: Page triée par identifiant, épisodes ouverts et remis en service inclus.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextAfter]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/FailureEpisode'}}
+                  nextAfter: {type: string, format: uuid, nullable: true}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '../openapi-v0.yml#/components/responses/SessionRejected'}
+        '403': {$ref: '#/components/responses/ManagerOnly'}
+        '404': {description: Machine inconnue ou hors site (EQUIPMENT_NOT_FOUND).}
+  /api/v1/failure-episodes/{episodeId}:
+    get:
+      operationId: getFailureEpisode
+      summary: Lire un épisode de panne
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: episodeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Épisode de panne.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FailureEpisode'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '../openapi-v0.yml#/components/responses/SessionRejected'}
+        '403': {$ref: '#/components/responses/ManagerOnly'}
+        '404': {description: Épisode inconnu ou hors site (FAILURE_EPISODE_NOT_FOUND).}
 components:
   parameters:
     RequestId:
@@ -210,6 +251,33 @@ components:
         type: string
         format: uuid
   requestBodies:
+    Acceptance:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [reason]
+            description: >-
+              Un arrêt déclaré exige startedAt ou failureEpisodeId. Sans arrêt, reason suffit,
+              ou failureEpisodeId rattache la DI. Si startedAt diffère de l’heure déclarée,
+              fournir startReason. Les deux choix sont exclusifs.
+            properties:
+              reason: {$ref: '#/components/schemas/Text'}
+              startedAt: {type: string, format: date-time}
+              startReason: {$ref: '#/components/schemas/Text'}
+              failureEpisodeId: {type: string, format: uuid}
+            oneOf:
+              - maxProperties: 1
+              - required: [startedAt]
+                properties: {startedAt: {type: string}}
+                not:
+                  required: [failureEpisodeId]
+                  properties: {failureEpisodeId: {type: string}}
+              - required: [failureEpisodeId]
+                properties: {failureEpisodeId: {type: string}}
+                maxProperties: 2
     Decision:
       required: true
       content:
@@ -286,6 +354,19 @@ components:
                     type: string
                     enum: [REQUEST_ALREADY_DECIDED]
   schemas:
+    FailureEpisode:
+      type: object
+      required: [id, equipmentId, siteId, startedAt, validatedAt, validatedBy, restoredAt, restoredBy, version]
+      properties:
+        id: {type: string, format: uuid}
+        equipmentId: {type: string, format: uuid}
+        siteId: {type: string, format: uuid}
+        startedAt: {type: string, format: date-time}
+        validatedAt: {type: string, format: date-time}
+        validatedBy: {type: string, format: uuid}
+        restoredAt: {type: string, format: date-time, nullable: true}
+        restoredBy: {type: string, format: uuid, nullable: true}
+        version: {type: integer, format: int64, minimum: 0}
     AccessDenied:
       allOf:
         - $ref: './auth.yml#/components/schemas/Problem'
@@ -401,3 +482,7 @@ components:
           type: integer
           format: int64
           minimum: 0
+        failureEpisodeId:
+          type: string
+          format: uuid
+          description: Épisode lié, réservé au responsable maintenance.

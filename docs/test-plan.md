@@ -69,7 +69,7 @@
 | PIL-04 | P1 | 6 | R29 (G6) | À écrire | Non exécuté |
 | IA-01 | P1 | 6 | R21 (G6) | À écrire | Non exécuté |
 | IA-02 | P1 | 6 | R21 (G6, anomalie, score ancien et échec du job) | À écrire | Non exécuté |
-| PAN-01 | P0 | 3 | R33 (G3) | À écrire | Non exécuté |
+| PAN-01 | P0 | 3 | R33 (G3) | `PAN01_requiresAnExplicitChoiceAndKeepsOneEpisodeAcrossRequestsAndOrders` : ouverture, lien via la DI, audit de l’heure et DI non liée. `PAN01_concurrentOpeningsLeaveOneDecisionAndAllowLateJoining` : conflit concurrent, épisode unique et lien tardif. `PAN01_episodeReadsRequireTheRoleAndSite` : accès à la liste et au détail. Sur le web, les tests `PAN01_` contrôlent le choix explicite, le motif d’écart et la conservation du formulaire lors du conflit. | R33 à compléter avec PAN-02 et PAN-04 |
 | PAN-02 | P0 | 3 | R33 (G3) | À écrire | Non exécuté |
 | PAN-03 | P1 | 5 | R16 (G6) | À écrire | Non exécuté |
 | PAN-04 | P1 | 3 | R16 (G6), R33 (G3) | À écrire | Non exécuté |

@@ -1,15 +1,19 @@
 package ma.siyana.workorders;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import ma.siyana.identity.Accounts;
 import ma.siyana.identity.AuditTrail;
+import ma.siyana.identity.Role;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,10 +27,20 @@ class InterventionRequests {
     private final Clock clock;
     private final AuditTrail audit;
 
-    InterventionRequests(JdbcClient jdbc, Clock clock, AuditTrail audit) {
+    private final Accounts accounts;
+    private final FailureEpisodes episodes;
+
+    InterventionRequests(
+            JdbcClient jdbc,
+            Clock clock,
+            AuditTrail audit,
+            Accounts accounts,
+            FailureEpisodes episodes) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.audit = audit;
+        this.accounts = accounts;
+        this.episodes = episodes;
     }
 
     static final class NotFound extends RuntimeException {
@@ -65,7 +79,8 @@ class InterventionRequests {
             UUID decidedBy,
             OffsetDateTime decidedAt,
             String decisionReason,
-            long version) {}
+            long version,
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID failureEpisodeId) {}
 
     /**
      * Submits the DI on the machine's site if that site is assigned to the requester. An unknown
@@ -130,7 +145,7 @@ class InterventionRequests {
                         ORDER BY r.requested_at DESC, r.id
                         """)
                 .param("requester", requester)
-                .query(InterventionRequests::row)
+                .query((row, index) -> row(row, false))
                 .list();
     }
 
@@ -167,50 +182,59 @@ class InterventionRequests {
                 .param("reader", reader)
                 .param("id", id)
                 .param("any", anyRequester)
-                .query(InterventionRequests::row)
+                .query((row, index) -> row(row, anyRequester))
                 .optional()
                 .orElseThrow(NotFound::new);
     }
 
     /**
-     * Decides a submitted DI of the manager's sites. The status condition lets exactly one of two
-     * concurrent decisions update the row; the other finds it decided and gets {@link
-     * AlreadyDecided}. The assignment rows are locked as for a submission.
+     * Decides a submitted DI of the manager's sites. The row lock lets exactly one of two
+     * concurrent decisions through; the other then reads it decided and gets {@link
+     * AlreadyDecided}. The DI is locked before the assignment and the episode.
      */
     @Transactional
-    InterventionRequest decide(UUID manager, UUID id, Status decision, String reason) {
-        InterventionRequest decided =
+    InterventionRequest decide(
+            UUID manager, UUID id, Status decision, String reason, FailureEpisodes.Choice choice) {
+        var request =
                 jdbc.sql(
                                 """
-                                WITH scope AS (
-                                    SELECT site_id FROM siyana.user_sites
-                                    WHERE user_id = :manager FOR KEY SHARE
+                                SELECT r.* FROM siyana.intervention_requests r
+                                WHERE r.id = :id AND EXISTS (
+                                    SELECT 1 FROM siyana.user_sites s WHERE s.user_id = :manager AND s.site_id = r.site_id
                                 )
-                                UPDATE siyana.intervention_requests
-                                SET status = :decision, decided_by = :manager, decided_at = :now,
-                                    decision_reason = :reason, version = version + 1
-                                WHERE id = :id AND status = 'SUBMITTED'
-                                  AND site_id IN (SELECT site_id FROM scope)
-                                RETURNING *
+                                FOR UPDATE OF r
                                 """)
-                        .param("manager", manager)
-                        .param("decision", decision.name())
-                        .param("now", now())
-                        .param("reason", reason)
                         .param("id", id)
+                        .param("manager", manager)
                         .query(InterventionRequests::row)
                         .optional()
-                        .orElseThrow(() -> {
-                            // NotFound outside the manager's sites; only a visible DI gets 409.
-                            find(manager, id, true);
-                            return new AlreadyDecided();
-                        });
-        audit.record(
-                manager,
-                "REQUEST_" + decision.name(),
-                RESOURCE,
-                id,
-                Map.of("status", decided.status(), "reason", reason));
+                        .orElseThrow(NotFound::new);
+        if (!accounts.hasLockedSite(manager, request.siteId())) throw new NotFound();
+        accounts.requireLocked(manager, Role.MAINTENANCE_MANAGER);
+        if (request.status() != Status.SUBMITTED) throw new AlreadyDecided();
+        OffsetDateTime now = now();
+        UUID episode =
+                decision == Status.ACCEPTED ? episodes.choose(manager, request, choice, now) : null;
+        var decided =
+                jdbc.sql(
+                                """
+                                UPDATE siyana.intervention_requests
+                                SET status = :decision, decided_by = :manager, decided_at = :now, decision_reason = :reason,
+                                    version = version + 1, failure_episode_id = :episode
+                                WHERE id = :id RETURNING *
+                                """)
+                        .param("decision", decision.name())
+                        .param("manager", manager)
+                        .param("now", now)
+                        .param("reason", reason)
+                        .param("episode", episode)
+                        .param("id", id)
+                        .query(InterventionRequests::row)
+                        .single();
+        Map<String, Object> details =
+                new HashMap<>(Map.of("status", decided.status(), "reason", reason));
+        if (episode != null) details.put("failureEpisodeId", episode);
+        audit.record(manager, "REQUEST_" + decision.name(), RESOURCE, id, details);
         return decided;
     }
 
@@ -219,6 +243,10 @@ class InterventionRequests {
     }
 
     private static InterventionRequest row(ResultSet row, int index) throws SQLException {
+        return row(row, true);
+    }
+
+    private static InterventionRequest row(ResultSet row, boolean showEpisode) throws SQLException {
         return new InterventionRequest(
                 row.getObject("id", UUID.class),
                 row.getObject("site_id", UUID.class),
@@ -233,6 +261,7 @@ class InterventionRequests {
                 row.getObject("decided_by", UUID.class),
                 row.getObject("decided_at", OffsetDateTime.class),
                 row.getString("decision_reason"),
-                row.getLong("version"));
+                row.getLong("version"),
+                showEpisode ? row.getObject("failure_episode_id", UUID.class) : null);
     }
 }

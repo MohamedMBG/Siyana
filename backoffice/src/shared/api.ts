@@ -1,14 +1,14 @@
 import {
-  Kind, operations, Priority, Severity, Status, webClientHeader, WorkOrderStatus, type AssignmentInput,
+  Kind, operations, Priority, Severity, Status, webClientHeader, WorkOrderStatus, type AcceptRequestDecision, type AssignmentInput, type FailureEpisode,
   type Credentials, type InterventionRequest, type InterventionRequestInput, type MachineSummary,
-  type PasswordChange, type PlanDetail, type PlanEdit, type PlanInput, type PlanSummary, type RequestDecision, type Technician, type Tokens, type TransitionInput, type WorkOrder,
+  type PasswordChange, type PlanDetail, type PlanEdit, type PlanInput, type PlanSummary, type Technician, type Tokens, type TransitionInput, type WorkOrder,
   type WorkOrderInput,
 } from './openapi';
 
 export { Kind, Priority, Severity, Status, WorkOrderStatus } from './openapi';
 export type {
   AssignmentInput, InterventionRequest, InterventionRequestInput, MachineSummary, PlanDetail, PlanEdit, PlanInput, PlanSummary,
-  RequestDecision, Technician,
+  AcceptRequestDecision, FailureEpisode, RequestDecision, Technician,
   WorkOrder, WorkOrderInput,
 } from './openapi';
 
@@ -133,7 +133,13 @@ const isInterventionRequest = matches<InterventionRequest>({
   decidedBy: orNull(isId),
   decidedAt: orNull(isInstant),
   decisionReason: orNull(isText),
+  failureEpisodeId: (value) => value === undefined || isId(value),
   version: isVersion,
+});
+
+const isFailureEpisode = matches<FailureEpisode>({
+  id: isId, equipmentId: isId, siteId: isId, startedAt: isInstant, validatedAt: isInstant,
+  validatedBy: isId, restoredAt: orNull(isInstant), restoredBy: orNull(isId), version: isVersion,
 });
 
 const isWorkOrder = matches<WorkOrder>({
@@ -269,7 +275,7 @@ export function listInterventionRequests(current: Session, keep: (renewed: Sessi
 
 export function decideInterventionRequest(
   current: Session, keep: (renewed: Session) => void, id: string,
-  decision: 'accept' | 'reject', input: RequestDecision,
+  decision: 'accept' | 'reject', input: AcceptRequestDecision,
 ) {
   const operation = decision === 'accept' ? operations.acceptInterventionRequest : operations.rejectInterventionRequest;
   const route = withId(operation, 'requestId', id);
@@ -341,25 +347,39 @@ export function endWorkOrder(
     (order) => order.id === id && order.status === 'CANCELLED'));
 }
 
-// Reads every page. A cursor that does not advance is refused, or the same page would be read forever.
-export async function listPlans(current: Session, keep: (renewed: Session) => void) {
-  return authorized(current, keep, async (accessToken) => {
-    const plans: PlanSummary[] = [];
-    let after: string | null = null;
-    do {
-      const path: string = `${operations.listPreventivePlans.path}?limit=100${after ? `&after=${after}` : ''}`;
-      const response = await request({ ...operations.listPreventivePlans, path }, bearer(accessToken));
-      const page = await response.json() as { items?: unknown; nextAfter?: unknown } | null;
-      const next = page?.nextAfter;
-      if (!Array.isArray(page?.items) || !page.items.every(isPlanSummary) ||
-          (next !== null && (page.items.length === 0 || next !== page.items.at(-1)?.id || next === after))) {
-        throw new Error('Invalid preventive plan page');
-      }
-      plans.push(...page.items);
-      after = next as string | null;
-    } while (after);
-    return plans;
-  });
+// A cursor that does not advance is refused, or the same page would be read forever.
+async function readPages<T extends { id: string }>(operation: Operation, accessToken: string,
+  accepts: (item: unknown) => item is T, invalid: string) {
+  const items: T[] = [];
+  let after: string | null = null;
+  do {
+    const path: string = `${operation.path}${after ? `&after=${after}` : ''}`;
+    const response = await request({ ...operation, path }, bearer(accessToken));
+    const page = await response.json() as { items?: unknown; nextAfter?: unknown } | null;
+    const next = page?.nextAfter;
+    if (!Array.isArray(page?.items) || !page.items.every(accepts) ||
+        (next !== null && (page.items.length === 0 || next !== page.items.at(-1)?.id || next === after))) {
+      throw new Error(invalid);
+    }
+    items.push(...page.items);
+    after = next as string | null;
+  } while (after);
+  return items;
+}
+
+export function listPlans(current: Session, keep: (renewed: Session) => void) {
+  const operation = operations.listPreventivePlans;
+  return authorized(current, keep, (accessToken) => readPages(
+    { ...operation, path: `${operation.path}?limit=100` }, accessToken, isPlanSummary, 'Invalid preventive plan page'));
+}
+
+export function listFailureEpisodes(current: Session, keep: (renewed: Session) => void, equipmentId: string) {
+  const operation = operations.listFailureEpisodes;
+  const path = `${operation.path}?equipmentId=${encodeURIComponent(equipmentId)}&limit=100`;
+  return authorized(current, keep, (accessToken) => readPages(
+    { ...operation, path }, accessToken,
+    (item): item is FailureEpisode => isFailureEpisode(item) && item.equipmentId === equipmentId,
+    'Invalid failure episode page'));
 }
 
 async function sendPlan(operation: Operation, accessToken: string, input: unknown, expected: (plan: PlanDetail) => boolean) {

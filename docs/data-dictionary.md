@@ -264,7 +264,7 @@ Les occurrences sont des lignes historiques. Le job inscrit les dates manquantes
 
 ### Épisodes de panne (V19)
 
-La migration définie par [ADR-048](decisions.md#adr-048--épisodes-de-panne-et-remise-en-service-56-57) ajoute une table dans `siyana` et un lien facultatif sur la DI. Les heures utilisent `timestamptz` en UTC. Les clés étrangères utilisent `ON DELETE NO ACTION`.
+La migration `V19__failure_episodes.sql` définie par [ADR-048](decisions.md#adr-048--épisodes-de-panne-et-remise-en-service-56-57) ajoute une table dans `siyana` et un lien facultatif sur la DI. Les heures utilisent `timestamptz` en UTC. Les clés étrangères utilisent `ON DELETE NO ACTION`.
 
 | Table | Colonne | Type et règle |
 |---|---|---|
@@ -278,7 +278,7 @@ La migration définie par [ADR-048](decisions.md#adr-048--épisodes-de-panne-et-
 
 L’unicité `(id, site_id, equipment_id)` sert de cible à la FK. L’index unique partiel `(equipment_id) WHERE restored_at IS NULL` garantit un seul épisode ouvert par machine. Index de lecture `failure_episodes(site_id, equipment_id, id)` et de rattachement `intervention_requests(failure_episode_id)`. Contraintes de paire `(restored_at IS NULL) = (restored_by IS NULL)` et d’ordre `restored_at IS NULL OR restored_at >= started_at`. Le service vérifie les dates au regard de l’horloge serveur et protège la fin contre toute remise à nul.
 
-Les DI historiques gardent un lien nul. La DI est rattachée à l’acceptation et son lien reste ensuite fixe. Un OT accède à l’épisode en suivant la DI liée par V13. V19 ne modifie pas `work_orders`.
+V19 réserve les colonnes de fin et de version pour PAN-02. La première tranche écrit seulement la validation et le rattachement. Les DI historiques gardent un lien nul. La DI est rattachée à l’acceptation et son lien reste ensuite fixe. Un OT accède à l’épisode en suivant la DI liée par V13. V19 ne modifie pas `work_orders`.
 
 | Action d’audit | Ressource | Détails |
 |---|---|---|
