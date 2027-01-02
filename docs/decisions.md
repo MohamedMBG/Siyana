@@ -63,6 +63,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
 | ADR-041 | OT créé depuis une DI acceptée (#52, #51) | acceptée | 2026-12-25 |
 | ADR-043 | Rapport d’intervention : diagnostic, actions et temps (#55) | acceptée | 2026-12-28 |
+| ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | acceptée | 2027-01-01 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -718,3 +719,18 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : traiter le diagnostic et les actions comme des notes additives, ce qui supprimerait le contrôle de version exigé par la section 9.7 ; une version par champ, que le CDC ne demande pas ; une route d’écriture web, que le CDC ne demande pas à ce stade ; accepter le rapport sur un OT planifié, avant le démarrage exigé par la section 8 ; accepter une modification sur un OT annulé, contraire à la décision d’interruption.
 - Conséquences : le module `sync` exporte `WorkReports` et son type `Report`, que `workorders` appelle pour lire les rapports dans le snapshot du contrôle d’accès. Le mobile garde la copie locale d’une modification refusée et l’affiche à comparer ou résoudre. Une application qui omet les deux paramètres de sélection reçoit les changements de note, chacun avec `narrative`. Un client qui active la lecture des rapports ou des temps part du curseur d’un chargement initial avec la même sélection. Les éléments sélectionnés comptent dans la limite de 500 changements du chargement initial. Complément du 2027-01-01, décidé par Mohamed BAGHDAD : le chargement initial ne sert et ne compte les rapports et les temps que pour les OT `PLANNED`, `IN_PROGRESS` ou `WAITING_PART`, les états de la tournée ; le travail des OT sortis de la tournée ne bloque donc plus la synchronisation d’un technicien. Le journal incrémental et la lecture du responsable restent inchangés, et toutes les lignes sont conservées. Les notes gardent leur règle : celles de tous les OT affectés comptent toujours dans la limite. Le rôle de migration doit pouvoir créer l’extension `btree_gist`, ce que permet le droit `CREATE` sur la base. Le curseur de ce chargement reste la révision haute du journal.
 - Condition de réexamen : livraison de PRE-01 (checklists), de la transition qui termine l’OT, de MOB-04 (démarrage hors ligne) ou d’INT-07 (révision et correction), CDC validé qui fixe les champs exigés par type d’intervention, ou besoin de plusieurs techniciens par OT.
+
+### ADR-044 — Lecture des OT et des techniciens affectables par le responsable (#52, #53)
+
+- Date : 2027-01-01
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2027-01-01 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée.
+- Exigences concernées : INT-03, INT-04, SOC-02, NFR-SEC-01, R02.
+- Contexte : le CDC (section 3) donne au responsable maintenance la planification et l’affectation d’un OT. L’API permet de créer, lire et planifier un OT dont l’identifiant est connu ([ADR-038](#adr-038--planification-affectation-et-transitions-dun-ot-53-54)), mais aucune route ne permet au back-office de retrouver les OT à planifier ni de choisir un technicien. La liste des comptes est réservée à l’administrateur.
+- Décision :
+  1. `GET /api/v1/work-orders?status=…` renvoie les OT des sites affectés au responsable dans un état, triés par échéance puis par identifiant. L’état est obligatoire, comme pour la liste des DI ([ADR-037](#adr-037--saisie-suivi-et-décision-dune-di-50-51)).
+  2. `GET /api/v1/work-orders/{workOrderId}/technicians` renvoie l’identifiant et l’adresse des comptes que la planification de cet OT accepte : actifs, avec le rôle `TECHNICIAN` et le site de l’OT. L’adresse est le seul libellé d’un compte ; ni les rôles ni les autres sites ne sont renvoyés.
+  3. Les deux routes sont réservées au rôle `MAINTENANCE_MANAGER`. Un OT inconnu ou d’un autre site reçoit `404 WORK_ORDER_NOT_FOUND`. La planification contrôle à nouveau le technicien : la liste ne donne aucun droit.
+- Alternatives écartées : ouvrir la liste des comptes de l’administrateur au responsable, qui exposerait les rôles et les sites de tous les comptes ; une liste des techniciens par site, qui demanderait au client de répéter la règle d’affectation ; une liste d’OT sans état, qui renverrait aussi les OT annulés.
+- Conséquences : le back-office peut proposer la planification sans saisie d’identifiant. Aucune donnée ni migration n’est ajoutée. La liste n’est pas paginée.
+- Condition de réexamen : volume d’OT par état mesuré au-delà de ce que l’écran affiche dans les objectifs de NFR-PERF-01, ou ajout d’un nom aux comptes.
