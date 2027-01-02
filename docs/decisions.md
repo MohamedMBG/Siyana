@@ -63,6 +63,7 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
 | ADR-041 | OT créé depuis une DI acceptée (#52, #51) | acceptée | 2026-12-25 |
 | ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | acceptée | 2027-01-01 |
+| ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | proposée | 2027-01-01 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -712,3 +713,18 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : ouvrir la liste des comptes de l’administrateur au responsable, qui exposerait les rôles et les sites de tous les comptes ; une liste des techniciens par site, qui demanderait au client de répéter la règle d’affectation ; une liste d’OT sans état, qui renverrait aussi les OT annulés.
 - Conséquences : le back-office peut proposer la planification sans saisie d’identifiant. Aucune donnée ni migration n’est ajoutée. La liste n’est pas paginée.
 - Condition de réexamen : volume d’OT par état mesuré au-delà de ce que l’écran affiche dans les objectifs de NFR-PERF-01, ou ajout d’un nom aux comptes.
+
+### ADR-045 — Données de fuseau du navigateur et heure du Maroc (#98)
+
+- Date : 2027-01-01
+- Statut : proposée
+- Décideur : Mohamed BAGHDAD (développeur A), selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Décision attendue.
+- Exigences concernées : NFR-UX-01, INT-01, INT-03, INT-04.
+- Contexte : le back-office convertit les heures du site avec `Intl` et le fuseau `Africa/Casablanca`, donc avec les données de fuseau du navigateur. Le Maroc reste à UTC+0 depuis le 2026-09-20 à 02:00 ; la base de l’IANA le contient depuis la version 2026c, publiée le 2026-07-08. Node 24.19.0, utilisé par les tests, embarque la version 2026b et calcule encore UTC+1. Un navigateur aux données antérieures à 2026c affiche les dates postérieures à ce changement avec une heure de trop ; une heure d’arrêt, une échéance ou une date prévue saisie dans ce navigateur est enregistrée une heure trop tôt, sans avertissement.
+- Décision proposée :
+  1. Garder `Intl` comme seule source du décalage, sans décalage fixe dans le code, comme le demande le [dictionnaire de données](data-dictionary.md).
+  2. Exiger pour la recette et le déploiement un navigateur dont les données de fuseau sont en version 2026c ou plus récente. Contrôle : `new Date('2026-12-15T09:00Z').toLocaleString('fr', { timeZone: 'Africa/Casablanca' })` doit afficher 09:00.
+  3. Dater les tests de conversion avant le 2026-09-20, où les versions 2026b et 2026c donnent le même résultat, jusqu’à ce que Node embarque la version 2026c.
+- Alternatives : embarquer une base de fuseaux dans le back-office, une dépendance de plus à mettre à jour à chaque changement ; convertir les heures sur le serveur, ce qui change le contrat de l’API et déplace la même mise à jour vers Java et PostgreSQL ; refuser la saisie quand le contrôle du point 2 échoue, une protection dans le code à retenir si le navigateur n’est pas maîtrisé.
+- Conséquences : aucun contrôle automatique ne détecte un navigateur ancien. Les heures déjà enregistrées depuis un tel navigateur ne se distinguent pas des autres.
+- Condition de réexamen : Node embarquant la version 2026c ou plus récente, nouveau changement de l’heure légale au Maroc, navigateur de recette en échec au contrôle du point 2, ou usage depuis des postes non maîtrisés.
