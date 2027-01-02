@@ -229,7 +229,7 @@ La migration `V16__work_time_entries.sql` ajoute `siyana.work_time_entries`. Cha
 
 ### Modèle proposé pour les plans calendrier et leurs occurrences (PRE-01, PRE-04)
 
-Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-génération-idempotente) prévoit trois tables dans `siyana`. V17 introduit le plan et la checklist. V18 introduit les occurrences et leur rattachement à l’OT. Les références utilisent `ON DELETE NO ACTION`. Les UUID sont attribués par le serveur. Les colonnes sont obligatoires sauf mention contraire.
+Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-génération-idempotente) prévoit trois tables dans `siyana`. V17 crée la table du plan, celle de sa checklist et leurs index d’accès. V18 est proposée pour les occurrences, leur rattachement à l’OT et l’index des candidats du job. Les références utilisent `ON DELETE NO ACTION`. Les UUID sont attribués par le serveur. Les colonnes sont obligatoires sauf mention contraire.
 
 | Table | Colonne | Type et contrainte |
 |---|---|---|
@@ -251,9 +251,9 @@ Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-gén�
 
 | Contraintes et index complémentaires | Usage |
 |---|---|
-| `preventive_plans (id, equipment_id, site_id)` unique | Cible de la clé étrangère du lien de génération. |
+| `preventive_plans (id, equipment_id, site_id)` unique (V18 proposée) | Cible de la clé étrangère du lien de génération. |
 | Index `preventive_plans (site_id, id)` et `(equipment_id, site_id)` | Lecture par sites et index de la clé étrangère vers l’équipement. |
-| Index partiel `preventive_plans (next_due_date, id) WHERE active AND next_due_date IS NOT NULL` | Candidats du job, classés par échéance puis par identifiant. |
+| Index partiel `preventive_plans (next_due_date, id) WHERE active AND next_due_date IS NOT NULL` (V18 proposée) | Candidats du job, classés par échéance puis par identifiant. |
 | `work_orders.preventive_plan_id` | `uuid` facultatif. Clé étrangère `(preventive_plan_id, equipment_id, site_id)` vers `preventive_plans (id, equipment_id, site_id)`. Si renseignée, `kind = 'PREVENTIVE'` et `request_id IS NULL`. Les OT existants et manuels gardent `NULL`. Le lien est fixé à la création automatique. |
 | `work_orders (id, preventive_plan_id)` unique | Cible de la clé étrangère des occurrences. |
 | Index `work_orders (preventive_plan_id, equipment_id, site_id) WHERE preventive_plan_id IS NOT NULL` | Accès aux OT d’un plan, ouverts ou historiques, et index de la clé étrangère du lien de génération. |
