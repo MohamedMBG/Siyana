@@ -62,6 +62,8 @@ Ce registre conserve les décisions d'architecture et de périmètre du projet. 
 | ADR-039 | Enregistrement de l’appareil et contenu du chargement initial (#61, #62) | acceptée | 2026-12-25 |
 | ADR-040 | Changement obligatoire du mot de passe dans l’application mobile (#45) | acceptée | 2026-12-25 |
 | ADR-041 | OT créé depuis une DI acceptée (#52, #51) | acceptée | 2026-12-25 |
+| ADR-044 | Lecture des OT et des techniciens affectables par le responsable (#52, #53) | acceptée | 2027-01-01 |
+| ADR-045 | Données de fuseau du navigateur et heure du Maroc (#98) | proposée | 2027-01-01 |
 
 Les entrées ADR-001 à ADR-016 sont acceptées par les développeurs A et B, accord donné hors GitHub le 2026-12-04 ; aucune approbation n'est enregistrée sur GitHub. Leurs règles sont reportées dans le CDC, le planning et les documents qu'elles touchent. Une acceptation qui change le périmètre exige aussi l'accord de l'encadrant.
 
@@ -696,3 +698,33 @@ maintenance prend fin ou si le pilote exige un verrouillage local supplémentair
 - Alternatives écartées : une table d’association entre DI et OT, inutile tant qu’un OT répond à une seule DI ; déduire la machine et le site de la DI sans `equipmentId`, qui ferait de `equipmentId` une clé facultative selon le cas ; contrôler l’état `ACCEPTED` en base par une clé incluant l’état, qui dupliquerait l’état de la DI dans `work_orders` ; créer l’OT automatiquement à l’acceptation, contraire à R01.
 - Conséquences : un OT correctif peut répondre à une DI acceptée de son site et de sa machine, ce que R02 exercera avec la planification d’INT-04. L’épisode de panne validé à l’acceptation (PAN-01, ADR-003) reste à livrer ; il regroupera les DI et les OT d’un même arrêt. La liste des OT d’une DI et l’affichage de l’origine dans le back-office ne sont pas livrés.
 - Condition de réexamen : confirmation ou refus des points 3 et 4, livraison de PAN-01, ou besoin d’un OT qui réponde à plusieurs DI.
+
+### ADR-044 — Lecture des OT et des techniciens affectables par le responsable (#52, #53)
+
+- Date : 2027-01-01
+- Statut : acceptée
+- Décideur : Mohamed BAGHDAD (développeur A), décision du 2027-01-01 prise seul selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Aucune revue du développeur B n’est enregistrée.
+- Exigences concernées : INT-03, INT-04, SOC-02, NFR-SEC-01, R02.
+- Contexte : le CDC (section 3) donne au responsable maintenance la planification et l’affectation d’un OT. L’API permet de créer, lire et planifier un OT dont l’identifiant est connu ([ADR-038](#adr-038--planification-affectation-et-transitions-dun-ot-53-54)), mais aucune route ne permet au back-office de retrouver les OT à planifier ni de choisir un technicien. La liste des comptes est réservée à l’administrateur.
+- Décision :
+  1. `GET /api/v1/work-orders?status=…` renvoie les OT des sites affectés au responsable dans un état, triés par échéance puis par identifiant. L’état est obligatoire, comme pour la liste des DI ([ADR-037](#adr-037--saisie-suivi-et-décision-dune-di-50-51)).
+  2. `GET /api/v1/work-orders/{workOrderId}/technicians` renvoie l’identifiant et l’adresse des comptes que la planification de cet OT accepte : actifs, avec le rôle `TECHNICIAN` et le site de l’OT. L’adresse est le seul libellé d’un compte ; ni les rôles ni les autres sites ne sont renvoyés.
+  3. Les deux routes sont réservées au rôle `MAINTENANCE_MANAGER`. Un OT inconnu ou d’un autre site reçoit `404 WORK_ORDER_NOT_FOUND`. La planification contrôle à nouveau le technicien : la liste ne donne aucun droit.
+- Alternatives écartées : ouvrir la liste des comptes de l’administrateur au responsable, qui exposerait les rôles et les sites de tous les comptes ; une liste des techniciens par site, qui demanderait au client de répéter la règle d’affectation ; une liste d’OT sans état, qui renverrait aussi les OT annulés.
+- Conséquences : le back-office peut proposer la planification sans saisie d’identifiant. Aucune donnée ni migration n’est ajoutée. La liste n’est pas paginée.
+- Condition de réexamen : volume d’OT par état mesuré au-delà de ce que l’écran affiche dans les objectifs de NFR-PERF-01, ou ajout d’un nom aux comptes.
+
+### ADR-045 — Données de fuseau du navigateur et heure du Maroc (#98)
+
+- Date : 2027-01-01
+- Statut : proposée
+- Décideur : Mohamed BAGHDAD (développeur A), selon [ADR-032](#adr-032--développement-en-solo-et-revue-des-pull-requests). Décision attendue.
+- Exigences concernées : NFR-UX-01, INT-01, INT-03, INT-04.
+- Contexte : le back-office convertit les heures du site avec `Intl` et le fuseau `Africa/Casablanca`, donc avec les données de fuseau du navigateur. Le Maroc reste à UTC+0 depuis le 2026-09-20 à 02:00 ; la base de l’IANA le contient depuis la version 2026c, publiée le 2026-07-08. Node 24.19.0, utilisé par les tests, embarque la version 2026b et calcule encore UTC+1. Un navigateur aux données antérieures à 2026c affiche les dates postérieures à ce changement avec une heure de trop ; une heure d’arrêt, une échéance ou une date prévue saisie dans ce navigateur est enregistrée une heure trop tôt, sans avertissement.
+- Décision proposée :
+  1. Garder `Intl` comme seule source du décalage, sans décalage fixe dans le code, comme le demande le [dictionnaire de données](data-dictionary.md).
+  2. Exiger pour la recette et le déploiement un navigateur dont les données de fuseau sont en version 2026c ou plus récente. Contrôle : `new Date('2026-12-15T09:00Z').toLocaleString('fr', { timeZone: 'Africa/Casablanca' })` doit afficher 09:00.
+  3. Dater les tests de conversion avant le 2026-09-20, où les versions 2026b et 2026c donnent le même résultat, jusqu’à ce que Node embarque la version 2026c.
+- Alternatives : embarquer une base de fuseaux dans le back-office, une dépendance de plus à mettre à jour à chaque changement ; convertir les heures sur le serveur, ce qui change le contrat de l’API et déplace la même mise à jour vers Java et PostgreSQL ; refuser la saisie quand le contrôle du point 2 échoue, une protection dans le code à retenir si le navigateur n’est pas maîtrisé.
+- Conséquences : aucun contrôle automatique ne détecte un navigateur ancien. Les heures déjà enregistrées depuis un tel navigateur ne se distinguent pas des autres.
+- Condition de réexamen : Node embarquant la version 2026c ou plus récente, nouveau changement de l’heure légale au Maroc, navigateur de recette en échec au contrôle du point 2, ou usage depuis des postes non maîtrisés.
