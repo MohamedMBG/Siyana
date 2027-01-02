@@ -34,7 +34,8 @@ erDiagram
     EQUIPMENT ||--o{ PREVENTIVE_PLANS : planifie
     PREVENTIVE_PLANS ||--o{ CHECKLIST_ITEMS : definit
     PREVENTIVE_PLANS ||--o{ PREVENTIVE_OCCURRENCES : produit
-    WORK_ORDERS |o--o{ PREVENTIVE_OCCURRENCES : couvre
+    WORK_ORDERS ||--o{ PREVENTIVE_OCCURRENCES : couvre
+    PREVENTIVE_PLANS |o--o{ WORK_ORDERS : génère
     EQUIPMENT ||--o{ EQUIPMENT_COUNTERS : possede
     EQUIPMENT_COUNTERS ||--o{ COUNTER_READINGS : releve
     PARTS ||--o{ STOCK_BALANCES : solde
@@ -225,6 +226,41 @@ La migration `V16__work_time_entries.sql` ajoute `siyana.work_time_entries`. Cha
 | `work_order_id`, `device_id`, `operation_id` | UUID obligatoires. `work_order_id` référence `work_orders.id`. La contrainte d’unicité `(account_id, operation_id)` permet de retrouver le reçu. |
 | `started_at`, `ended_at`, `duration_minutes` | Début et fin en `timestamptz`, durée entière de 0 à 2 147 483 647 minutes. La base impose que la durée corresponde à l’écart entre la fin et le début. L’index `(account_id, started_at)` sert à rechercher les chevauchements. Le serveur vérifie cette règle sur tous les OT du technicien sous le verrou du journal. La contrainte d’exclusion `work_time_entries_no_overlap` (extension `btree_gist`) la garantit dans la base pour les durées non nulles, sur l’intervalle semi-ouvert `[started_at, ended_at)` de chaque compte. |
 | `observed_at`, `received_at`, `revision` | Date de saisie sur le téléphone, date d’enregistrement côté serveur en `timestamptz`, et révision positive unique du journal. Les trois valeurs sont obligatoires. Le reçu garde la révision initiale et renvoie la version fixe 1. |
+
+### Modèle proposé pour les plans calendrier et leurs occurrences (PRE-01, PRE-04)
+
+Le modèle [ADR-046](decisions.md#adr-046--plans-préventifs-calendrier-et-génération-idempotente) prévoit trois tables dans `siyana`. V17 crée la table du plan, celle de sa checklist et leurs index d’accès. V18 est proposée pour les occurrences, leur rattachement à l’OT et l’index des candidats du job. Les références utilisent `ON DELETE NO ACTION`. Les UUID sont attribués par le serveur. Les colonnes sont obligatoires sauf mention contraire.
+
+| Table | Colonne | Type et contrainte |
+|---|---|---|
+| `preventive_plans` | `id` | `uuid`, clé primaire. |
+| | `equipment_id`, `site_id` | `uuid`. Clé étrangère composite vers `equipment (id, site_id)`. Site dérivé de l’équipement et couple immuable après la création. |
+| | `frequency_days` | `integer`, strictement positif. |
+| | `anchor_date` | `date` civile de site, entre `0001-01-01` et `9999-12-31`. Fixe la phase. Une date antérieure à la création ne crée aucune occurrence historique. |
+| | `next_due_date` | `date` civile, nullable lorsqu’aucune autre date de la règle n’est représentable. Si renseignée, au moins égale à `anchor_date`, au plus égale à `9999-12-31` et écart en jours divisible par `frequency_days`. Curseur technique. À la création, première date alignée au plus tôt le jour local de `created_at`. Après une modification acceptée du calendrier, première date alignée au plus tôt le lendemain local de la modification. |
+| | `active` | `boolean`, vrai par défaut. |
+| | `version` | `bigint`, positif ou nul, 0 par défaut. |
+| | `created_by` | `uuid`, clé étrangère vers `users.id`, auteur issu de la session. |
+| | `created_at`, `updated_at` | `timestamptz`, dates serveur en UTC. À la création, les deux valeurs sont identiques. Seule une modification métier actualise `updated_at`. |
+| `checklist_items` | `plan_id` | `uuid`, clé étrangère vers `preventive_plans.id`. |
+| | `position` | `integer`, de 1 à 100. Clé primaire `(plan_id, position)`. Le serveur numérote les positions sans trou lors du remplacement de la liste. Une checklist vide ne produit aucune ligne. |
+| | `label` | `varchar(160)`, avec `CHECK (label = btrim(label) AND char_length(label) > 0)`. Le serveur valide et normalise le libellé avant écriture. |
+| `preventive_occurrences` | `plan_id` | `uuid`, clé étrangère vers `preventive_plans.id`. |
+| | `due_date` | `date` civile de site, entre `0001-01-01` et `9999-12-31`. Clé primaire `(plan_id, due_date)`. |
+| | `work_order_id` | `uuid`. Clé étrangère composite `(work_order_id, plan_id)` vers `work_orders (id, preventive_plan_id)`. Un OT couvre une ou plusieurs occurrences après le commit de sa génération. |
+
+| Contraintes et index complémentaires | Usage |
+|---|---|
+| `preventive_plans (id, equipment_id, site_id)` unique (V18 proposée) | Cible de la clé étrangère du lien de génération. |
+| Index `preventive_plans (site_id, id)` et `(equipment_id, site_id)` | Lecture par sites et index de la clé étrangère vers l’équipement. |
+| Index partiel `preventive_plans (next_due_date, id) WHERE active AND next_due_date IS NOT NULL` (V18 proposée) | Candidats du job, classés par échéance puis par identifiant. |
+| `work_orders.preventive_plan_id` | `uuid` facultatif. Clé étrangère `(preventive_plan_id, equipment_id, site_id)` vers `preventive_plans (id, equipment_id, site_id)`. Si renseignée, `kind = 'PREVENTIVE'` et `request_id IS NULL`. Les OT existants et manuels gardent `NULL`. Le lien est fixé à la création automatique. |
+| `work_orders (id, preventive_plan_id)` unique | Cible de la clé étrangère des occurrences. |
+| Index `work_orders (preventive_plan_id, equipment_id, site_id) WHERE preventive_plan_id IS NOT NULL` | Accès aux OT d’un plan, ouverts ou historiques, et index de la clé étrangère du lien de génération. |
+| Index unique partiel `work_orders (preventive_plan_id) WHERE preventive_plan_id IS NOT NULL AND status NOT IN ('CANCELLED', 'CLOSED')` | Un seul OT ouvert par plan, avec les états terminaux prévus par le CDC. L’état `CLOSED` sera introduit par une autre livraison. |
+| Index `preventive_occurrences (work_order_id, due_date)` | Lecture des dates couvertes dans l’ordre civil et index de la clé étrangère, puisque chaque `work_order_id` désigne un seul plan. |
+
+Les occurrences sont des lignes historiques. Une nouvelle règle ou une désactivation ne modifie ni leurs dates ni leurs liens. Le rattrapage couvre uniquement les dates survenues depuis le jour de création pendant l’activité du plan. Pour un OT automatique, `work_orders.due_at` (`timestamptz`) représente la dernière minute de la plus ancienne journée locale couverte. Le serveur retranche une minute au premier instant valide du jour local suivant dans le fuseau IANA du site et enregistre le résultat en UTC. Un rattachement ultérieur conserve cette échéance. Dans le périmètre calendrier, l’OT n’embarque aucune copie de la checklist.
 
 ## 3. Tables de synchronisation
 
